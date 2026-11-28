@@ -749,51 +749,86 @@ p {
     font-size: 12.5px;
 }
 
+/*
+ * Mobile-first card layout (up to 640px): an explicit single-column
+ * grid keeps the order title -> description -> photo -> recipe ->
+ * price/actions. Grid areas are assigned explicitly so the photo
+ * cannot be auto-placed into a text cell.
+ */
+.dish-card.has-photo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "head"
+        "photo"
+        "content";
+    row-gap: 0;
+}
+
+.dish-card.has-photo .dish-head {
+    grid-area: head;
+    min-width: 0;
+}
+
+.dish-card.has-photo .dish-content {
+    grid-area: content;
+    min-width: 0;
+}
+
+.dish-card.has-photo .dish-recipe {
+    margin-top: 0;
+}
+
+.dish-card.has-photo .dish-emoji {
+    display: none;
+}
+
 .dish-photo {
-    width: 100%;
-    max-width: 440px;
-    aspect-ratio: 4 / 3;
-    margin: 18px auto 0;
+    grid-area: photo;
+    align-self: center;
+    justify-self: center;
+    width: calc(100% - 32px);
+    max-width: 320px;
+    margin: 18px 0;
+    aspect-ratio: 1 / 1;
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 16px;
     background: var(--bg);
 }
 
-.dish-card.is-expanded .dish-photo {
-    animation: reveal 0.28s ease;
-}
-
-.dish-photo-reveal {
-    max-height: 0;
-    overflow: hidden;
-    visibility: hidden;
-    transition: max-height 0.32s ease, visibility 0s linear 0.32s;
-}
-
-.dish-photo-reveal-inner {
-    overflow: hidden;
-}
-
-.dish-card.is-expanded .dish-photo-reveal {
-    max-height: 400px;
-    visibility: visible;
-    transition: max-height 0.32s ease, visibility 0s;
-}
-
 .dish-photo img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
 }
 
-@keyframes reveal {
-    from {
-        transform: translateY(-6px);
+/*
+ * Desktop layout (641px and wider): the photo is the sole left-column
+ * item, while the head and the whole text block sit in the right
+ * column. Keeping these rules inside a min-width query prevents them
+ * from leaking into the mobile layout.
+ */
+@media (min-width: 641px) {
+    .dish-card.has-photo {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+        grid-template-areas:
+            "photo head"
+            "photo content";
+        column-gap: 22px;
+        align-items: start;
     }
 
-    to {
-        transform: translateY(0);
+    .dish-card.has-photo .dish-recipe {
+        margin-top: 16px;
+    }
+
+    .dish-card.has-photo .dish-photo {
+        align-self: center;
+        width: 100%;
+        max-width: none;
+        margin: 0;
     }
 }
 
@@ -1830,6 +1865,10 @@ body.has-floating-cart {
         padding: 20px;
     }
 
+    .dish-card.has-photo {
+        column-gap: 16px;
+    }
+
     .dish-footer {
         align-items: center;
     }
@@ -1918,6 +1957,10 @@ body.has-floating-cart {
 
     .dish-head {
         gap: 10px;
+    }
+
+    .dish-card.has-photo {
+        column-gap: 12px;
     }
 
     .dish-emoji {

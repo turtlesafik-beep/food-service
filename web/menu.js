@@ -538,22 +538,18 @@ function dishCardHtml(dish) {
 
     const photoHtml = photoUrl
         ? `
-            <div class="dish-photo-reveal">
-                <div class="dish-photo-reveal-inner">
-                    <div class="dish-photo">
-                        <img
-                            src="${escapeHtml(photoUrl)}"
-                            alt="Фотография блюда «${escapeHtml(name)}»"
-                            loading="lazy"
-                        >
-                    </div>
-                </div>
+            <div class="dish-photo">
+                <img
+                    src="${escapeHtml(photoUrl)}"
+                    alt="Фотография блюда «${escapeHtml(name)}»"
+                    loading="lazy"
+                >
             </div>
         `
         : "";
 
     return `
-        <article class="dish-card" id="dish-card-${dish.id}" data-dish-id="${dish.id}">
+        <article class="dish-card${photoUrl ? " has-photo" : ""}" id="dish-card-${dish.id}" data-dish-id="${dish.id}">
             <div class="dish-head">
                 <span class="dish-emoji" aria-hidden="true">${escapeHtml(emoji)}</span>
                 <div class="dish-title-wrap">
@@ -562,27 +558,30 @@ function dishCardHtml(dish) {
                 </div>
             </div>
 
-            ${recipeHtml}
             ${photoHtml}
 
-            <div class="dish-footer">
-                <div class="dish-price-block">
-                    ${showPrices() ? `<span class="dish-price">${formatMoney(price)}</span>` : ""}
-                    ${weight ? `<span class="dish-weight">${weight}</span>` : ""}
-                </div>
+            <div class="dish-content">
+                ${recipeHtml}
 
-                <div class="dish-actions">
-                    <button
-                        class="dish-details-button"
-                        type="button"
-                        data-action="details"
-                        aria-expanded="false"
-                    >Подробнее</button>
-                    <div
-                        class="dish-cart-control"
-                        data-dish-control="${dish.id}"
-                        data-quantity="${cartQuantityFor(Number(dish.id))}"
-                    >${dishCartControlHtml(dish)}</div>
+                <div class="dish-footer">
+                    <div class="dish-price-block">
+                        ${showPrices() ? `<span class="dish-price">${formatMoney(price)}</span>` : ""}
+                        ${weight ? `<span class="dish-weight">${weight}</span>` : ""}
+                    </div>
+
+                    <div class="dish-actions">
+                        <button
+                            class="dish-details-button"
+                            type="button"
+                            data-action="details"
+                            aria-expanded="false"
+                        >Подробнее</button>
+                        <div
+                            class="dish-cart-control"
+                            data-dish-control="${dish.id}"
+                            data-quantity="${cartQuantityFor(Number(dish.id))}"
+                        >${dishCartControlHtml(dish)}</div>
+                    </div>
                 </div>
             </div>
         </article>
@@ -630,12 +629,9 @@ function renderMenu() {
 
     menuList.querySelectorAll(".dish-photo img").forEach((image) => {
         image.addEventListener("error", () => {
-            const reveal = image.closest(".dish-photo-reveal");
-            if (reveal) {
-                reveal.remove();
-            } else {
-                image.closest(".dish-photo")?.remove();
-            }
+            const card = image.closest(".dish-card");
+            image.closest(".dish-photo")?.remove();
+            card?.classList.remove("has-photo");
         }, { once: true });
     });
 }
