@@ -18,6 +18,7 @@ import (
 
 	"food-service/internal/database"
 	"food-service/internal/orders"
+	"food-service/internal/settings"
 )
 
 func newTestDB(t *testing.T) *sql.DB {
@@ -246,6 +247,7 @@ func newTestNotifier(
 	return &Notifier{
 		db:            db,
 		orders:        &orders.Service{DB: db},
+		siteSettings:  &settings.Service{DB: db},
 		client:        &Client{token: "TEST_TOKEN", baseURL: serverURL, httpClient: &http.Client{}},
 		recipients:    recipients,
 		publicBaseURL: "https://example.test",
@@ -487,6 +489,186 @@ func TestNotifierHonorsRetryAfter(t *testing.T) {
 	status, attempts, _ = outboxState(t, db, 101)
 	if status != "sent" || attempts != 2 {
 		t.Fatalf("after retry_after = (%q, %d), want (sent, 2)", status, attempts)
+	}
+}
+
+func TestNotifierHidesPricesWhenSiteSettingDisabled(t *testing.T) {
+	db := newTestDB(t)
+	fake, server := newFakeServer(t)
+	seedOrderWithOutbox(t, db, []int64{101})
+
+	if _, err := db.Exec(`UPDATE site_settings SET show_prices = 0 WHERE id = 1`); err != nil {
+		t.Fatalf("disable prices: %v", err)
+	}
+
+	notifier := newTestNotifier(t, db, server.URL, []int64{101})
+	notifier.process(context.Background())
+
+	messages := fake.messagesFor(101)
+	if len(messages) != 1 {
+		t.Fatalf("messages = %d, want 1", len(messages))
+	}
+	message := messages[0].Text
+
+	for _, check := range []string{"Новый заказ #", "Борщ", "2 порц.", "Свёкла"} {
+		if !strings.Contains(message, check) {
+			t.Errorf("message does not contain %q:\n%s", check, message)
+		}
+	}
+	for _, forbidden := range []string{"₽", "Итого", "×"} {
+		if strings.Contains(message, forbidden) {
+			t.Errorf("message contains %q with prices disabled:\n%s", forbidden, message)
+		}
+	}
+}
+
+func TestNotifierShowsPricesWhenSiteSettingEnabled(t *testing.T) {
+	db := newTestDB(t)
+	fake, server := newFakeServer(t)
+	seedOrderWithOutbox(t, db, []int64{101})
+
+	notifier := newTestNotifier(t, db, server.URL, []int64{101})
+	notifier.process(context.Background())
+
+	messages := fake.messagesFor(101)
+	if len(messages) != 1 {
+		t.Fatalf("messages = %d, want 1", len(messages))
+	}
+	message := messages[0].Text
+
+	for _, check := range []string{"2 порц. × 300\u00a0₽ = 600\u00a0₽", "Итого: 600\u00a0₽"} {
+		if !strings.Contains(message, check) {
+			t.Errorf("message does not contain %q:\n%s", check, message)
+		}
+	}
+}
+
+func TestNotifierUsesSiteCurrencyFromDatabase(t *testing.T) {
+	cases := []struct {
+		name       string
+		currency   string
+		amount     string
+		lineAmount string
+	}{
+		{name: "RUB", currency: settings.CurrencyRUB, amount: "300\u00a0₽", lineAmount: "600\u00a0₽"},
+		{name: "USD", currency: settings.CurrencyUSD, amount: "$300", lineAmount: "$600"},
+		{name: "ARS", currency: settings.CurrencyARS, amount: "ARS 300", lineAmount: "ARS 600"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newTestDB(t)
+			fake, server := newFakeServer(t)
+			seedOrderWithOutbox(t, db, []int64{101})
+
+			if _, err := db.Exec(
+				`UPDATE site_settings SET currency = ? WHERE id = 1`,
+				tc.currency,
+			); err != nil {
+				t.Fatalf("set currency: %v", err)
+			}
+
+			notifier := newTestNotifier(t, db, server.URL, []int64{101})
+			notifier.process(context.Background())
+
+			messages := fake.messagesFor(101)
+			if len(messages) != 1 {
+				t.Fatalf("messages = %d, want 1", len(messages))
+			}
+			message := messages[0].Text
+
+			checks := []string{
+				"2 порц. × " + tc.amount + " = " + tc.lineAmount,
+				"Итого: " + tc.lineAmount,
+			}
+			for _, check := range checks {
+				if !strings.Contains(message, check) {
+					t.Errorf("message does not contain %q:\n%s", check, message)
+				}
+			}
+		})
+	}
+}
+
+func TestNotifierReloadsCurrencyForEachBatch(t *testing.T) {
+	db := newTestDB(t)
+	fake, server := newFakeServer(t)
+	orderID := seedOrderWithOutbox(t, db, []int64{101})
+
+	if _, err := db.Exec(
+		`UPDATE site_settings SET currency = ? WHERE id = 1`,
+		settings.CurrencyRUB,
+	); err != nil {
+		t.Fatalf("set RUB: %v", err)
+	}
+
+	notifier := newTestNotifier(t, db, server.URL, []int64{101, 202})
+	notifier.process(context.Background())
+
+	if _, err := db.Exec(
+		`INSERT INTO notification_outbox (order_id, recipient_id, next_attempt_at)
+		 VALUES (?, 202, '2000-01-01 00:00:00')`,
+		orderID,
+	); err != nil {
+		t.Fatalf("insert second outbox row: %v", err)
+	}
+	if _, err := db.Exec(
+		`UPDATE site_settings SET currency = ? WHERE id = 1`,
+		settings.CurrencyUSD,
+	); err != nil {
+		t.Fatalf("set USD: %v", err)
+	}
+
+	notifier.process(context.Background())
+
+	rubMessages := fake.messagesFor(101)
+	if len(rubMessages) != 1 || !strings.Contains(rubMessages[0].Text, "Итого: 600\u00a0₽") {
+		t.Fatalf("first batch does not use RUB: %+v", rubMessages)
+	}
+	usdMessages := fake.messagesFor(202)
+	if len(usdMessages) != 1 || !strings.Contains(usdMessages[0].Text, "Итого: $600") {
+		t.Fatalf("second batch does not use the new USD setting: %+v", usdMessages)
+	}
+}
+
+func TestNotifierHidesPricesForEveryCurrency(t *testing.T) {
+	for _, currency := range []string{
+		settings.CurrencyRUB,
+		settings.CurrencyUSD,
+		settings.CurrencyARS,
+	} {
+		t.Run(currency, func(t *testing.T) {
+			db := newTestDB(t)
+			fake, server := newFakeServer(t)
+			seedOrderWithOutbox(t, db, []int64{101})
+
+			if _, err := db.Exec(
+				`UPDATE site_settings SET show_prices = 0, currency = ? WHERE id = 1`,
+				currency,
+			); err != nil {
+				t.Fatalf("disable prices: %v", err)
+			}
+
+			notifier := newTestNotifier(t, db, server.URL, []int64{101})
+			notifier.process(context.Background())
+
+			messages := fake.messagesFor(101)
+			if len(messages) != 1 {
+				t.Fatalf("messages = %d, want 1", len(messages))
+			}
+			message := messages[0].Text
+
+			for _, check := range []string{"Новый заказ #", "Борщ", "2 порц.", "Свёкла"} {
+				if !strings.Contains(message, check) {
+					t.Errorf("message does not contain %q:\n%s", check, message)
+				}
+			}
+			for _, forbidden := range []string{"₽", "$", "ARS", "Итого", "×"} {
+				if strings.Contains(message, forbidden) {
+					t.Errorf("message contains financial fragment %q with prices disabled:\n%s", forbidden, message)
+				}
+			}
+		})
 	}
 }
 

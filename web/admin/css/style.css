@@ -2381,3 +2381,64 @@ body.modal-open {
         max-width: none;
     }
 }
+
+/* ---------- Site settings ---------- */
+
+.settings-page {
+    display: grid;
+    gap: 18px;
+    max-width: 980px;
+}
+
+.settings-form {
+    gap: 22px;
+}
+
+.settings-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 28px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.settings-row:last-of-type {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.settings-row-copy {
+    min-width: 0;
+    max-width: 620px;
+}
+
+.settings-checkbox {
+    flex-shrink: 0;
+    padding-top: 4px;
+}
+
+.settings-currency {
+    flex-shrink: 0;
+    width: 280px;
+}
+
+.settings-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+@media (max-width: 720px) {
+    .settings-row {
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .settings-currency {
+        width: 100%;
+    }
+
+    .settings-actions .primary-button {
+        width: 100%;
+    }
+}

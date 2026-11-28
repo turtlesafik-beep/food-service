@@ -14,6 +14,7 @@ import (
 
 	"food-service/internal/maintenance"
 	"food-service/internal/orders"
+	"food-service/internal/settings"
 )
 
 const (
@@ -89,6 +90,7 @@ func LoadConfig() (Config, error) {
 type Notifier struct {
 	db            *sql.DB
 	orders        *orders.Service
+	siteSettings  *settings.Service
 	client        *Client
 	recipients    []int64
 	publicBaseURL string
@@ -110,6 +112,7 @@ func NewNotifier(db *sql.DB, orderService *orders.Service, config Config) *Notif
 	return &Notifier{
 		db:            db,
 		orders:        orderService,
+		siteSettings:  &settings.Service{DB: db},
 		client:        NewClient(config.BotToken),
 		recipients:    append([]int64(nil), config.AllowedUserIDs...),
 		publicBaseURL: config.PublicBaseURL,
@@ -207,6 +210,30 @@ func (n *Notifier) loadOrder(ctx context.Context, orderID int64) (orders.AdminOr
 	return order, true, err
 }
 
+// loadSiteSettings reads the current display setting for each delivery batch.
+// A nil service (older callers/tests) keeps the previous behavior. If settings
+// cannot be read, no message is sent and the outbox rows stay pending.
+func (n *Notifier) loadSiteSettings() (settings.SiteSettings, bool) {
+	if n.siteSettings == nil {
+		return settings.SiteSettings{
+			ShowPrices: true,
+			Currency:   settings.DefaultCurrency,
+		}, true
+	}
+	if !n.enterRead() {
+		return settings.SiteSettings{}, false
+	}
+	defer n.leaveRead()
+
+	value, err := n.siteSettings.Get()
+	if err != nil {
+		n.logger.Printf("telegram: read site settings: %v", err)
+		return settings.SiteSettings{}, false
+	}
+
+	return value, true
+}
+
 func (n *Notifier) deleteOutboxForOrder(ctx context.Context, orderID int64) bool {
 	if !n.enterRead() {
 		return false
@@ -262,7 +289,9 @@ func (n *Notifier) process(ctx context.Context) {
 			return
 		}
 
-		n.deliver(ctx, fresh)
+		if !n.deliver(ctx, fresh) {
+			return
+		}
 
 		if len(jobs) < outboxBatchSize {
 			return
@@ -320,34 +349,44 @@ type cachedOrder struct {
 	err     error
 }
 
-func (n *Notifier) deliver(ctx context.Context, jobs []outboxJob) {
+func (n *Notifier) deliver(ctx context.Context, jobs []outboxJob) bool {
 	cache := make(map[int64]cachedOrder)
+
+	siteSettings, ok := n.loadSiteSettings()
+	if !ok {
+		return false
+	}
 
 	for _, job := range jobs {
 		if ctx.Err() != nil {
-			return
+			return false
 		}
 		if n.gate != nil && n.gate.Active() {
-			return
+			return false
 		}
 
 		order, ok := cache[job.OrderID]
 		if !ok {
 			adminOrder, entered, err := n.loadOrder(ctx, job.OrderID)
 			if !entered {
-				return
+				return false
 			}
 
 			switch {
 			case err == nil:
-				order = cachedOrder{parts: BuildOrderMessages(adminOrder, n.publicBaseURL)}
+				order = cachedOrder{parts: BuildOrderMessages(
+					adminOrder,
+					n.publicBaseURL,
+					siteSettings.ShowPrices,
+					siteSettings.Currency,
+				)}
 			case errors.Is(err, orders.ErrOrderNotFound):
 				n.logger.Printf(
 					"telegram: order #%d was deleted before notification; dropping pending tasks",
 					job.OrderID,
 				)
 				if !n.deleteOutboxForOrder(ctx, job.OrderID) {
-					return
+					return false
 				}
 				order = cachedOrder{deleted: true}
 			default:
@@ -367,6 +406,8 @@ func (n *Notifier) deliver(ctx context.Context, jobs []outboxJob) {
 
 		n.deliverJob(ctx, job, order.parts)
 	}
+
+	return true
 }
 
 func (n *Notifier) deliverJob(ctx context.Context, job outboxJob, parts []string) {

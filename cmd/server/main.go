@@ -15,6 +15,7 @@ import (
 	"food-service/internal/notifications"
 	"food-service/internal/orders"
 	"food-service/internal/products"
+	"food-service/internal/settings"
 )
 
 func main() {
@@ -61,6 +62,14 @@ func main() {
 
 	orderService := &orders.Service{
 		DB: db,
+	}
+
+	settingsService := &settings.Service{
+		DB: db,
+	}
+
+	settingsHandler := &settings.Handler{
+		Service: settingsService,
 	}
 
 	if telegramConfig, err := notifications.LoadConfig(); err != nil {
@@ -117,6 +126,19 @@ func main() {
 	mux.HandleFunc("GET /api/dishes", productHandler.GetPublicDishes)
 
 	mux.HandleFunc("GET /api/categories", productHandler.GetCategories)
+
+	mux.HandleFunc("GET /api/settings", settingsHandler.GetPublic)
+
+	mux.HandleFunc("/api/admin/settings", adminAuth(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			settingsHandler.GetAdmin(w, r)
+		case http.MethodPut:
+			settingsHandler.Update(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
 
 	mux.HandleFunc("GET /media/dishes/{filename}", productHandler.ServeDishPhoto)
 

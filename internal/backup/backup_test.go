@@ -330,6 +330,14 @@ func TestBackupSnapshotIsConsistentAndExcludesOutbox(t *testing.T) {
 		t.Fatalf("notification_outbox table leaked into archive")
 	}
 
+	settingsExists, err := tableExists(context.Background(), archiveDB, "site_settings")
+	if err != nil {
+		t.Fatalf("check site settings table: %v", err)
+	}
+	if settingsExists {
+		t.Fatalf("site_settings table leaked into archive")
+	}
+
 	var ordersCount int
 	if err := archiveDB.QueryRow(`SELECT COUNT(*) FROM orders`).Scan(&ordersCount); err != nil {
 		t.Fatalf("count orders: %v", err)
@@ -359,6 +367,12 @@ func TestRestoreRoundTripClearsOutboxAndAllowsNewOrders(t *testing.T) {
 	env := newTestEnv(t, 0)
 	dishID := seedData(t, env, "photo.jpg")
 	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	if _, err := env.db.Exec(
+		`UPDATE site_settings SET show_prices = 0, currency = 'USD' WHERE id = 1`,
+	); err != nil {
+		t.Fatalf("update site settings: %v", err)
+	}
 
 	archive := buildArchive(t, env.service)
 
@@ -403,6 +417,17 @@ func TestRestoreRoundTripClearsOutboxAndAllowsNewOrders(t *testing.T) {
 	}
 	if name != "Борщ" {
 		t.Fatalf("dish was not restored: %q", name)
+	}
+
+	var showPrices int
+	var currency string
+	if err := env.db.QueryRow(
+		`SELECT show_prices, currency FROM site_settings WHERE id = 1`,
+	).Scan(&showPrices, &currency); err != nil {
+		t.Fatalf("read site settings after restore: %v", err)
+	}
+	if showPrices != 0 || currency != "USD" {
+		t.Fatalf("site settings changed by restore: show_prices=%d currency=%q", showPrices, currency)
 	}
 
 	var ordersCount, outboxCount int

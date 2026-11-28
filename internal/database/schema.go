@@ -2,7 +2,9 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
 )
 
 // SchemaVersion is stored in PRAGMA user_version. Backup archives carry the
@@ -92,6 +94,18 @@ func InitSchema(db *sql.DB) error {
 		FOREIGN KEY (order_item_id) REFERENCES order_items(id)
 	);
 
+	-- Global public site settings. The table always contains exactly one row.
+	-- Backup treats it as service state, so restoring an archive never changes
+	-- the site settings and archives created before this table existed remain
+	-- compatible.
+	CREATE TABLE IF NOT EXISTS site_settings (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		show_prices INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1)),
+		currency TEXT NOT NULL DEFAULT 'RUB'
+			CHECK (currency IN ('RUB', 'USD', 'ARS')),
+		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+
 	CREATE TABLE IF NOT EXISTS notification_outbox (
 		id INTEGER PRIMARY KEY,
 		order_id INTEGER NOT NULL,
@@ -144,6 +158,19 @@ func InitSchema(db *sql.DB) error {
 	_, err := db.Exec(query)
 	if err != nil {
 		return fmt.Errorf("initialize database schema: %w", err)
+	}
+
+	// Older installations have no settings row yet. Insert the safe defaults
+	// once; an existing row is never overwritten.
+	if _, err := db.Exec(`
+		INSERT OR IGNORE INTO site_settings (id, show_prices, currency)
+		VALUES (1, 1, 'RUB')
+	`); err != nil {
+		return fmt.Errorf("initialize site settings: %w", err)
+	}
+
+	if err := migrateSiteSettingsCurrency(db); err != nil {
+		return fmt.Errorf("migrate site settings currency: %w", err)
 	}
 
 	// CREATE TABLE IF NOT EXISTS не добавляет новые колонки в уже существующую БД.
@@ -243,6 +270,69 @@ func syncDishVisibility(db *sql.DB) error {
 	}
 
 	return nil
+}
+
+// migrateSiteSettingsCurrency rebuilds site_settings when it was created with
+// the short-lived MXN currency. SQLite cannot alter a CHECK constraint in
+// place, so the table is recreated inside one transaction and old MXN values
+// are rewritten as ARS. Prices are not involved.
+func migrateSiteSettingsCurrency(db *sql.DB) error {
+	var tableSQL string
+	err := db.QueryRow(
+		`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'site_settings'`,
+	).Scan(&tableSQL)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if strings.Contains(strings.ToUpper(tableSQL), "'ARS'") {
+		return nil
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DROP TABLE IF EXISTS site_settings_migrated`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`
+		CREATE TABLE site_settings_migrated (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			show_prices INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1)),
+			currency TEXT NOT NULL DEFAULT 'RUB'
+				CHECK (currency IN ('RUB', 'USD', 'ARS')),
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)
+	`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO site_settings_migrated (id, show_prices, currency, updated_at)
+		SELECT id,
+		       show_prices,
+		       CASE
+		           WHEN currency = 'MXN' THEN 'ARS'
+		           WHEN currency IN ('RUB', 'USD', 'ARS') THEN currency
+		           ELSE 'RUB'
+		       END,
+		       updated_at
+		FROM site_settings
+	`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DROP TABLE site_settings`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`ALTER TABLE site_settings_migrated RENAME TO site_settings`); err != nil {
+		return err
+	}
+
+	return tx.Commit()
 }
 
 func ensureColumn(db *sql.DB, table, column, definition string) error {

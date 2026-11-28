@@ -2,6 +2,24 @@
 
 const CART_STORAGE_KEY = "food-service-cart-v1";
 
+const CURRENCY_FORMATS = {
+    RUB: { prefix: "", suffix: " ₽" },
+    USD: { prefix: "$", suffix: "" },
+    ARS: { prefix: "ARS ", suffix: "" }
+};
+
+function normalizeCurrency(value) {
+    if (value === "MXN") {
+        return "ARS";
+    }
+    return CURRENCY_FORMATS[value] ? value : "RUB";
+}
+
+const DEFAULT_SETTINGS = {
+    showPrices: true,
+    currency: "RUB"
+};
+
 const MENU_LABELS = {
     home: "Домашнее меню",
     banquet: "Банкетное меню"
@@ -54,6 +72,7 @@ const state = {
     isCartOpen: false,
     isCheckoutOpen: false,
     isSubmitting: false,
+    settings: { ...DEFAULT_SETTINGS },
     checkoutDraft: {
         name: "",
         phone: "",
@@ -77,7 +96,69 @@ function escapeHtml(value) {
 }
 
 function formatMoney(value) {
-    return `${(Number(value) || 0).toLocaleString("ru-RU")} ₽`;
+    const number = Number(value) || 0;
+    const format = CURRENCY_FORMATS[state.settings.currency] || CURRENCY_FORMATS.RUB;
+    return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
+}
+
+function showPrices() {
+    return state.settings.showPrices !== false;
+}
+
+async function loadSettings() {
+    try {
+        const response = await fetch("/api/settings", { cache: "no-store" });
+
+        if (!response.ok) {
+            return;
+        }
+
+        const data = await response.json();
+        if (!data || typeof data !== "object") {
+            return;
+        }
+
+        state.settings = {
+            showPrices: data.show_prices !== false,
+            currency: normalizeCurrency(data.currency)
+        };
+    } catch (error) {
+        // Настройки недоступны: сохраняем безопасные значения по умолчанию.
+    } finally {
+        updatePublicCopy();
+    }
+}
+
+function updatePublicCopy() {
+    const pricesVisible = showPrices();
+
+    const menuNote = document.querySelector("#menu-note");
+    if (menuNote) {
+        menuNote.textContent = pricesVisible
+            ? "Все блюда доступны для заказа. Цены и состав указаны за одну порцию."
+            : "Все блюда доступны для заказа. Состав указан за одну порцию.";
+    }
+
+    const orderStep = document.querySelector("#order-step");
+    if (orderStep) {
+        orderStep.textContent = pricesVisible
+            ? "Укажите имя и телефон. Мы проверим актуальные цены и состав на сервере."
+            : "Укажите имя и телефон. Мы проверим состав и наличие на сервере.";
+    }
+
+    const resultStep = document.querySelector("#result-step");
+    if (resultStep) {
+        resultStep.textContent = pricesVisible
+            ? "По ссылке откроется ваш заказ с точным списком продуктов и итоговой суммой."
+            : "По ссылке откроется ваш заказ с точным списком продуктов.";
+    }
+
+    const checkoutHint = document.querySelector("#checkout-hint");
+    if (checkoutHint) {
+        checkoutHint.textContent = pricesVisible
+            ? "Сумма и состав заказа проверяются на сервере. После отправки откроется страница с секретной ссылкой на заказ."
+            : "Состав заказа проверяется на сервере. После отправки откроется страница с секретной ссылкой на заказ.";
+    }
 }
 
 function formatQuantity(value) {
@@ -221,9 +302,11 @@ function updateCartUI() {
     } else {
         floatingCart.hidden = false;
         document.body.classList.add("has-floating-cart");
-        floatingCartSummary.textContent = `${totalQuantity} ${
-            plural(totalQuantity, "порция", "порции", "порций")
-        } · ${state.menuLoaded ? formatMoney(details.total) : "—"}`;
+        const portions = `${totalQuantity} ${plural(totalQuantity, "порция", "порции", "порций")}`;
+        const pricePart = showPrices()
+            ? ` · ${state.menuLoaded ? formatMoney(details.total) : "—"}`
+            : "";
+        floatingCartSummary.textContent = `${portions}${pricePart}`;
     }
 
     if (state.isCartOpen) {
@@ -484,7 +567,7 @@ function dishCardHtml(dish) {
 
             <div class="dish-footer">
                 <div class="dish-price-block">
-                    <span class="dish-price">${formatMoney(price)}</span>
+                    ${showPrices() ? `<span class="dish-price">${formatMoney(price)}</span>` : ""}
                     ${weight ? `<span class="dish-weight">${weight}</span>` : ""}
                 </div>
 
@@ -1016,14 +1099,28 @@ function handleMenuClick(event) {
 
 function cartItemHtml(item) {
     const dish = item.dish;
-    const weight = Number(dish.weight_grams) > 0 ? `${dish.weight_grams} г · ` : "";
+    const metaParts = [];
+
+    if (Number(dish.weight_grams) > 0) {
+        metaParts.push(`${dish.weight_grams} г`);
+    }
+    if (showPrices()) {
+        metaParts.push(`${formatMoney(dish.price)} за порцию`);
+    }
+
+    const metaHtml = metaParts.length > 0
+        ? `<p class="cart-item-meta">${metaParts.join(" · ")}</p>`
+        : "";
+    const lineTotalHtml = showPrices()
+        ? `<p class="cart-item-price">${formatMoney(item.lineTotal)}</p>`
+        : "";
 
     return `
         <div class="cart-item" data-dish-id="${dish.id}">
             <div>
                 <h3 class="cart-item-title">${escapeHtml(dish.name)}</h3>
-                <p class="cart-item-meta">${weight}${formatMoney(dish.price)} за порцию</p>
-                <p class="cart-item-price">${formatMoney(item.lineTotal)}</p>
+                ${metaHtml}
+                ${lineTotalHtml}
             </div>
 
             <div class="cart-item-controls">
@@ -1102,12 +1199,16 @@ function renderCartDrawer() {
     cartFoot.innerHTML = `
         <div class="cart-total">
             <span class="cart-total-label">Всего порций: ${details.totalQuantity}</span>
-            <span class="cart-total-value">${formatMoney(details.total)}</span>
+            ${showPrices() ? `<span class="cart-total-value">${formatMoney(details.total)}</span>` : ""}
         </div>
         <button class="button button-primary" type="button" data-cart-action="checkout">
             Отправить заказ
         </button>
-        <p class="cart-foot-hint">Стоимость и наличие проверим при отправке.</p>
+        <p class="cart-foot-hint">${
+            showPrices()
+                ? "Стоимость и наличие проверим при отправке."
+                : "Наличие проверим при отправке."
+        }</p>
     `;
 }
 
@@ -1127,14 +1228,16 @@ function renderCheckoutSummary() {
             ${details.items.map((item) => `
                 <li class="checkout-summary-row">
                     <span>${escapeHtml(item.dish.name)} × ${item.quantity}</span>
-                    <strong>${formatMoney(item.lineTotal)}</strong>
+                    ${showPrices() ? `<strong>${formatMoney(item.lineTotal)}</strong>` : ""}
                 </li>
             `).join("")}
         </ul>
-        <div class="checkout-summary-total">
-            <span>Итого</span>
-            <span>${formatMoney(details.total)}</span>
-        </div>
+        ${showPrices() ? `
+            <div class="checkout-summary-total">
+                <span>Итого</span>
+                <span>${formatMoney(details.total)}</span>
+            </div>
+        ` : ""}
     `;
 }
 
@@ -1493,8 +1596,9 @@ function bindEvents() {
     });
 }
 
-function init() {
+async function init() {
     state.cart = loadCart();
+    await loadSettings();
     updateCartUI();
     bindEvents();
     updateMenuChoiceUI();

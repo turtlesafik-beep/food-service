@@ -25,6 +25,7 @@ func TestBusinessTableAllowlistCoversSchema(t *testing.T) {
 	}
 	known["notification_outbox"] = true
 	known["restore_state"] = true
+	known["site_settings"] = true
 
 	for rows.Next() {
 		var name string

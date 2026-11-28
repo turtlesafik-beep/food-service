@@ -20,7 +20,8 @@ const (
 // tableSpec is the allowlist of business tables copied by backup and restore.
 // notification_outbox is deliberately absent: it is technical delivery state
 // and must never be restored from an old archive. restore_state is service
-// state and is also never copied.
+// state and site_settings is global site configuration; both are also never
+// copied, so site settings survive a restore.
 type tableSpec struct {
 	name    string
 	columns []string
@@ -92,9 +93,12 @@ func quoteIdent(name string) string {
 	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
-// schemaFingerprint describes every user-data table except restore_state.
-// notification_outbox is technical delivery state and is excluded from the
-// archive entirely, so it is excluded from the fingerprint too. The archive is
+// schemaFingerprint describes every user-data table except service state that
+// is intentionally not archived. notification_outbox is technical delivery
+// state, restore_state is restore bookkeeping and site_settings is a global
+// site configuration that must survive a restore. All three are excluded from
+// the archive, so they are excluded from the fingerprint too. This keeps
+// archives created before site_settings existed compatible. The archive is
 // accepted only when this fingerprint exactly matches the running application.
 func schemaFingerprint(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -106,6 +110,7 @@ func schemaFingerprint(ctx context.Context, q interface {
 		  AND name NOT LIKE 'sqlite_%'
 		  AND name <> 'restore_state'
 		  AND name <> 'notification_outbox'
+		  AND name <> 'site_settings'
 		ORDER BY name
 	`)
 	if err != nil {

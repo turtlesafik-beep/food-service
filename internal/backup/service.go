@@ -511,13 +511,17 @@ func (s *Service) snapshotDatabase(ctx context.Context, destination string) erro
 
 	// notification_outbox is technical delivery state and is explicitly
 	// excluded from archives, including its table definition. restore_state is
-	// service state. The VACUUM rewrites the database so deleted rows do not
+	// service state and site_settings is global site configuration that must
+	// survive a restore. The VACUUM rewrites the database so deleted rows do not
 	// remain in free pages.
 	if _, err := db.ExecContext(ctx, `DROP TABLE IF EXISTS notification_outbox`); err != nil {
 		return fmt.Errorf("remove outbox from snapshot: %w", err)
 	}
 	if _, err := db.ExecContext(ctx, `DROP TABLE IF EXISTS restore_state`); err != nil {
 		return fmt.Errorf("remove restore state from snapshot: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `DROP TABLE IF EXISTS site_settings`); err != nil {
+		return fmt.Errorf("remove site settings from snapshot: %w", err)
 	}
 	if _, err := db.ExecContext(ctx, `VACUUM`); err != nil {
 		return fmt.Errorf("compact SQLite snapshot: %w", err)

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"food-service/internal/orders"
+	"food-service/internal/settings"
 )
 
 func TestBuildOrderMessagesFormatsAndEscapes(t *testing.T) {
@@ -34,7 +35,7 @@ func TestBuildOrderMessagesFormatsAndEscapes(t *testing.T) {
 		Total: 600,
 	}
 
-	parts := BuildOrderMessages(order, "https://sdahub.ru/")
+	parts := BuildOrderMessages(order, "https://sdahub.ru/", true, settings.CurrencyRUB)
 	if len(parts) != 1 {
 		t.Fatalf("parts = %d, want 1", len(parts))
 	}
@@ -138,7 +139,7 @@ func TestBuildOrderMessagesUsesAggregatedSnapshots(t *testing.T) {
 		t.Fatalf("get admin order: %v", err)
 	}
 
-	parts := BuildOrderMessages(adminOrder, "https://example.test")
+	parts := BuildOrderMessages(adminOrder, "https://example.test", true, settings.CurrencyRUB)
 	if len(parts) != 1 {
 		t.Fatalf("parts = %d, want 1", len(parts))
 	}
@@ -162,6 +163,159 @@ func TestBuildOrderMessagesUsesAggregatedSnapshots(t *testing.T) {
 	}
 }
 
+func TestBuildOrderMessagesHidesPricesWhenDisabled(t *testing.T) {
+	weight := 250
+	order := orders.AdminOrderResponse{
+		OrderID:       42,
+		CreatedAt:     "2026-11-28 09:31:34",
+		CustomerName:  "Илья",
+		CustomerPhone: "+7 900 000-00-00",
+		Comment:       "Без лука",
+		Token:         "token_abc",
+		Items: []orders.OrderItem{
+			{
+				DishName:    "Борщ",
+				WeightGrams: &weight,
+				Quantity:    2,
+				UnitPrice:   300,
+				LineTotal:   600,
+			},
+			{
+				DishName:  "Салат",
+				Quantity:  1,
+				UnitPrice: 200,
+				LineTotal: 200,
+			},
+		},
+		Ingredients: []orders.OrderIngredient{
+			{Name: "Свёкла", Unit: "g", Quantity: 400.5},
+			{Name: "Капуста", Unit: "g", Quantity: 300},
+		},
+		Total: 800,
+	}
+
+	parts := BuildOrderMessages(order, "https://example.test", false, settings.CurrencyRUB)
+	if len(parts) != 1 {
+		t.Fatalf("parts = %d, want 1", len(parts))
+	}
+	message := parts[0]
+
+	checks := []string{
+		"Новый заказ #42",
+		"Илья",
+		"+7 900 000-00-00",
+		"Без лука",
+		"Борщ (250 г) — 2 порц.",
+		"Салат — 1 порц.",
+		"Свёкла — 400,5 г",
+		"Капуста — 300 г",
+		"https://example.test/order/token_abc",
+	}
+	for _, check := range checks {
+		if !strings.Contains(message, check) {
+			t.Errorf("message does not contain %q:\n%s", check, message)
+		}
+	}
+
+	forbidden := []string{
+		"₽",
+		"300\u00a0₽",
+		"600\u00a0₽",
+		"200\u00a0₽",
+		"800\u00a0₽",
+		"Итого",
+		"×",
+	}
+	for _, value := range forbidden {
+		if strings.Contains(message, value) {
+			t.Errorf("message contains financial fragment %q:\n%s", value, message)
+		}
+	}
+}
+
+func TestBuildOrderMessagesUsesSelectedCurrency(t *testing.T) {
+	order := orders.AdminOrderResponse{
+		OrderID:       42,
+		CreatedAt:     "2026-11-28 09:31:34",
+		CustomerName:  "Илья",
+		CustomerPhone: "+7 900 000-00-00",
+		Token:         "token_abc",
+		Items: []orders.OrderItem{
+			{DishName: "Борщ", Quantity: 1, UnitPrice: 450, LineTotal: 450},
+		},
+		Total: 450,
+	}
+
+	cases := []struct {
+		name     string
+		currency string
+		amount   string
+	}{
+		{name: "RUB", currency: settings.CurrencyRUB, amount: "450\u00a0₽"},
+		{name: "USD", currency: settings.CurrencyUSD, amount: "$450"},
+		{name: "ARS", currency: settings.CurrencyARS, amount: "ARS 450"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			parts := BuildOrderMessages(order, "https://example.test", true, tc.currency)
+			if len(parts) != 1 {
+				t.Fatalf("parts = %d, want 1", len(parts))
+			}
+			message := parts[0]
+
+			checks := []string{
+				"1 порц. × " + tc.amount + " = " + tc.amount,
+				"Итого: " + tc.amount,
+			}
+			for _, check := range checks {
+				if !strings.Contains(message, check) {
+					t.Errorf("message does not contain %q:\n%s", check, message)
+				}
+			}
+		})
+	}
+}
+
+func TestBuildOrderMessagesHidesPricesForEveryCurrency(t *testing.T) {
+	order := orders.AdminOrderResponse{
+		OrderID:       42,
+		CreatedAt:     "2026-11-28 09:31:34",
+		CustomerName:  "Илья",
+		CustomerPhone: "+7 900 000-00-00",
+		Token:         "token_abc",
+		Items: []orders.OrderItem{
+			{DishName: "Борщ", Quantity: 1, UnitPrice: 450, LineTotal: 450},
+		},
+		Total: 450,
+	}
+
+	for _, currency := range []string{
+		settings.CurrencyRUB,
+		settings.CurrencyUSD,
+		settings.CurrencyARS,
+	} {
+		t.Run(currency, func(t *testing.T) {
+			parts := BuildOrderMessages(order, "https://example.test", false, currency)
+			if len(parts) != 1 {
+				t.Fatalf("parts = %d, want 1", len(parts))
+			}
+			message := parts[0]
+
+			for _, check := range []string{"Борщ — 1 порц.", "Новый заказ #42"} {
+				if !strings.Contains(message, check) {
+					t.Errorf("message does not contain %q:\n%s", check, message)
+				}
+			}
+			for _, forbidden := range []string{"₽", "$", "ARS", "Итого", "×"} {
+				if strings.Contains(message, forbidden) {
+					t.Errorf("message contains financial fragment %q with prices disabled:\n%s", forbidden, message)
+				}
+			}
+		})
+	}
+}
+
 func TestBuildOrderMessagesSplitsLongMessages(t *testing.T) {
 	order := orders.AdminOrderResponse{
 		OrderID:       7,
@@ -179,7 +333,7 @@ func TestBuildOrderMessagesSplitsLongMessages(t *testing.T) {
 		Total: 300,
 	}
 
-	parts := BuildOrderMessages(order, "https://example.test")
+	parts := BuildOrderMessages(order, "https://example.test", true, settings.CurrencyRUB)
 	if len(parts) < 2 {
 		t.Fatalf("parts = %d, want more than 1", len(parts))
 	}

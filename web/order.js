@@ -2,6 +2,26 @@
 
 const root = document.querySelector("#order-root");
 
+const CURRENCY_FORMATS = {
+    RUB: { prefix: "", suffix: " ₽" },
+    USD: { prefix: "$", suffix: "" },
+    ARS: { prefix: "ARS ", suffix: "" }
+};
+
+function normalizeCurrency(value) {
+    if (value === "MXN") {
+        return "ARS";
+    }
+    return CURRENCY_FORMATS[value] ? value : "RUB";
+}
+
+const state = {
+    settings: {
+        showPrices: true,
+        currency: "RUB"
+    }
+};
+
 const UNIT_LABELS = {
     g: "г",
     ml: "мл",
@@ -22,7 +42,35 @@ function escapeHtml(value) {
 }
 
 function formatMoney(value) {
-    return `${(Number(value) || 0).toLocaleString("ru-RU")} ₽`;
+    const number = Number(value) || 0;
+    const format = CURRENCY_FORMATS[state.settings.currency] || CURRENCY_FORMATS.RUB;
+    return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
+}
+
+function showPrices() {
+    return state.settings.showPrices !== false;
+}
+
+async function loadSettings() {
+    try {
+        const response = await fetch("/api/settings", { cache: "no-store" });
+
+        if (!response.ok) {
+            return;
+        }
+
+        const data = await response.json();
+        if (!data || typeof data !== "object") {
+            return;
+        }
+
+        state.settings = {
+            showPrices: data.show_prices !== false,
+            currency: normalizeCurrency(data.currency)
+        };
+    } catch (error) {
+        // Настройки недоступны: сохраняем безопасные значения по умолчанию.
+    }
 }
 
 function formatQuantity(value) {
@@ -105,15 +153,17 @@ function showError(title, message) {
 }
 
 function renderOrder(order, token) {
+    const pricesVisible = showPrices();
+
     const items = order.items.map((item) => `
         <tr>
             <td>
                 <div class="order-item-name">${escapeHtml(item.dish_name)}</div>
                 ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} г</div>` : ""}
             </td>
-            <td class="num">${formatMoney(item.unit_price)}</td>
+            ${pricesVisible ? `<td class="num">${formatMoney(item.unit_price)}</td>` : ""}
             <td class="num">${item.quantity}</td>
-            <td class="num">${formatMoney(item.line_total)}</td>
+            ${pricesVisible ? `<td class="num">${formatMoney(item.line_total)}</td>` : ""}
         </tr>
     `).join("");
 
@@ -168,9 +218,9 @@ function renderOrder(order, token) {
                         <thead>
                             <tr>
                                 <th>Блюдо</th>
-                                <th class="num">Цена</th>
+                                ${pricesVisible ? `<th class="num">Цена</th>` : ""}
                                 <th class="num">Кол-во</th>
-                                <th class="num">Сумма</th>
+                                ${pricesVisible ? `<th class="num">Сумма</th>` : ""}
                             </tr>
                         </thead>
                         <tbody>
@@ -178,10 +228,12 @@ function renderOrder(order, token) {
                         </tbody>
                     </table>
                 </div>
-                <div class="order-total">
-                    Итого
-                    <strong>${formatMoney(order.total)}</strong>
-                </div>
+                ${pricesVisible ? `
+                    <div class="order-total">
+                        Итого
+                        <strong>${formatMoney(order.total)}</strong>
+                    </div>
+                ` : ""}
             </section>
 
             <section class="order-section">
@@ -264,6 +316,8 @@ async function main() {
         showError("Ссылка неполная", "Откройте ссылку на заказ из сообщения или скопируйте её полностью.");
         return;
     }
+
+    await loadSettings();
 
     try {
         const response = await fetch(`/api/orders/${encodeURIComponent(token)}`, { cache: "no-store" });

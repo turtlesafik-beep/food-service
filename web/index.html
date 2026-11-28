@@ -178,7 +178,7 @@
                         <h2 id="menu-heading">Выберите блюда</h2>
                     </div>
                     <div class="menu-head-aside">
-                        <p class="section-note">
+                        <p class="section-note" id="menu-note">
                             Все блюда доступны для заказа. Цены и состав указаны за одну порцию.
                         </p>
                         <button class="menu-switch" type="button" data-menu-switch hidden>
@@ -211,12 +211,12 @@
                     <article class="step">
                         <span class="step-number">02</span>
                         <h3>Отправьте заказ</h3>
-                        <p>Укажите имя и телефон. Мы проверим актуальные цены и состав на сервере.</p>
+                        <p id="order-step">Укажите имя и телефон. Мы проверим актуальные цены и состав на сервере.</p>
                     </article>
                     <article class="step">
                         <span class="step-number">03</span>
                         <h3>Получите список</h3>
-                        <p>По ссылке откроется ваш заказ с точным списком продуктов и итоговой суммой.</p>
+                        <p id="result-step">По ссылке откроется ваш заказ с точным списком продуктов и итоговой суммой.</p>
                     </article>
                 </div>
             </div>
@@ -243,7 +243,7 @@
         <span class="floating-cart-icon" aria-hidden="true">🛒</span>
         <span class="floating-cart-copy">
             <span class="floating-cart-title">Корзина</span>
-            <span class="floating-cart-summary" data-cart-summary>0 позиций · 0 ₽</span>
+            <span class="floating-cart-summary" data-cart-summary>0 позиций</span>
         </span>
         <span class="floating-cart-arrow" aria-hidden="true">→</span>
     </button>
@@ -301,7 +301,7 @@
                     <button class="button button-primary" id="checkout-submit" type="submit">Отправить заказ</button>
                 </div>
 
-                <p class="form-hint">
+                <p class="form-hint" id="checkout-hint">
                     Сумма и состав заказа проверяются на сервере. После отправки откроется страница с секретной ссылкой на заказ.
                 </p>
             </form>

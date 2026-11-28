@@ -36,6 +36,12 @@ const DISH_FILTERS = [
     { value: "hidden", label: "Скрытые" }
 ];
 
+const CURRENCY_OPTIONS = [
+    { value: "RUB", label: "RUB — российский рубль (₽)" },
+    { value: "USD", label: "USD — доллар США ($)" },
+    { value: "ARS", label: "ARS — аргентинское песо" }
+];
+
 const EMOJI_CATEGORIES = [
     {
         id: "meat",
@@ -296,6 +302,7 @@ function humanizeError(message) {
         "Order not found": "Заказ не найден. Возможно, он уже был удалён.",
         "Invalid order ID": "Некорректный идентификатор заказа.",
         "Failed to delete order": "Не удалось удалить заказ. Попробуйте ещё раз.",
+        "invalid currency": "Выберите корректную валюту.",
         "Unauthorized": "Требуется авторизация."
     };
 
@@ -2693,6 +2700,96 @@ async function renderBackupsPage() {
     showSummary();
 }
 
+function settingsCurrencyOptions(selected) {
+    const normalized = selected === "MXN" ? "ARS" : selected;
+    return CURRENCY_OPTIONS.map((option) => `
+        <option value="${option.value}" ${option.value === normalized ? "selected" : ""}>
+            ${escapeHtml(option.label)}
+        </option>
+    `).join("");
+}
+
+function renderSettingsPageContent(settings) {
+    pageContent.innerHTML = `
+        <div class="settings-page">
+            <form class="backup-card settings-form" id="site-settings-form">
+                <div class="settings-row">
+                    <div class="settings-row-copy">
+                        <h2>Отображение цен</h2>
+                        <p class="backup-description">
+                            Если выключено, стоимость блюд, корзины, заказа и итоговые суммы
+                            полностью скрыты от клиентов. Цены в базе и в админ-панели
+                            остаются без изменений.
+                        </p>
+                    </div>
+                    <label class="checkbox-label settings-checkbox">
+                        <input type="checkbox" id="setting-show-prices" ${settings.show_prices ? "checked" : ""}>
+                        <span>Показывать цены клиентам</span>
+                    </label>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-copy">
+                        <h2>Валюта сайта</h2>
+                        <p class="backup-description">
+                            Обозначение валюты для всех цен на публичной стороне.
+                            Переключение не меняет числовые значения и не выполняет конвертацию.
+                        </p>
+                    </div>
+                    <div class="form-field settings-currency">
+                        <label for="setting-currency">Валюта</label>
+                        <select id="setting-currency">
+                            ${settingsCurrencyOptions(settings.currency)}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="settings-actions">
+                    <button class="primary-button" type="submit" id="settings-save-button">
+                        Сохранить настройки
+                    </button>
+                </div>
+            </form>
+        </div>
+    `;
+
+    const form = pageContent.querySelector("#site-settings-form");
+    const showPrices = pageContent.querySelector("#setting-show-prices");
+    const currency = pageContent.querySelector("#setting-currency");
+    const saveButton = pageContent.querySelector("#settings-save-button");
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        saveButton.disabled = true;
+        saveButton.textContent = "Сохраняем…";
+
+        try {
+            const updated = await api("/api/admin/settings", {
+                method: "PUT",
+                body: JSON.stringify({
+                    show_prices: showPrices.checked,
+                    currency: currency.value
+                })
+            });
+
+            showPrices.checked = updated.show_prices;
+            currency.value = updated.currency;
+            toast("Настройки сайта сохранены.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            saveButton.disabled = false;
+            saveButton.textContent = "Сохранить настройки";
+        }
+    });
+}
+
+async function renderSettingsPage() {
+    const settings = await api("/api/admin/settings");
+    renderSettingsPageContent(settings);
+}
+
 const pages = {
     dishes: {
         title: "Блюда",
@@ -2713,6 +2810,10 @@ const pages = {
     backups: {
         title: "Резервные копии",
         render: renderBackupsPage
+    },
+    settings: {
+        title: "Настройки сайта",
+        render: renderSettingsPage
     }
 };
 

@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	"food-service/internal/orders"
+	"food-service/internal/settings"
 )
 
 const (
@@ -27,8 +28,10 @@ var orderTimeZone = time.FixedZone("MSK", 3*60*60)
 // BuildOrderMessages renders an order into one or more Telegram HTML messages.
 // It relies on the snapshots and aggregation already produced by
 // orders.Service.GetAdminOrder: no prices, totals or ingredients are
-// recalculated here.
-func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string) []string {
+// recalculated here. When showPrices is false, the message keeps all
+// non-financial information and omits every price and total. Currency only
+// changes the label; it never converts the stored amounts.
+func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string, showPrices bool, currency string) []string {
 	blocks := []string{
 		fmt.Sprintf("🍽️ <b>Новый заказ #%d</b>", order.OrderID),
 		"📅 " + formatOrderDate(order.CreatedAt),
@@ -49,12 +52,16 @@ func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string) [
 		if item.WeightGrams != nil && *item.WeightGrams > 0 {
 			line += fmt.Sprintf(" (%d г)", *item.WeightGrams)
 		}
-		line += fmt.Sprintf(
-			" — %d порц. × %s = %s",
-			item.Quantity,
-			formatMoney(item.UnitPrice),
-			formatMoney(item.LineTotal),
-		)
+		if showPrices {
+			line += fmt.Sprintf(
+				" — %d порц. × %s = %s",
+				item.Quantity,
+				formatMoney(item.UnitPrice, currency),
+				formatMoney(item.LineTotal, currency),
+			)
+		} else {
+			line += fmt.Sprintf(" — %d порц.", item.Quantity)
+		}
 		blocks = append(blocks, line)
 	}
 
@@ -83,7 +90,9 @@ func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string) [
 		blocks = append(blocks, line)
 	}
 
-	blocks = append(blocks, "", fmt.Sprintf("<b>Итого: %s</b>", formatMoney(order.Total)))
+	if showPrices {
+		blocks = append(blocks, "", fmt.Sprintf("<b>Итого: %s</b>", formatMoney(order.Total, currency)))
+	}
 
 	if token := strings.TrimSpace(order.Token); token != "" && strings.TrimSpace(publicBaseURL) != "" {
 		link := strings.TrimRight(publicBaseURL, "/") + "/order/" + url.PathEscape(token)
@@ -123,7 +132,7 @@ func formatOrderDate(value string) string {
 	return value
 }
 
-func formatMoney(value int64) string {
+func formatMoney(value int64, currency string) string {
 	negative := value < 0
 	if negative {
 		value = -value
@@ -139,11 +148,19 @@ func formatMoney(value int64) string {
 		builder.WriteRune(digit)
 	}
 
+	amount := builder.String()
 	if negative {
-		return "-" + builder.String() + "\u00a0₽"
+		amount = "-" + amount
 	}
 
-	return builder.String() + "\u00a0₽"
+	switch settings.NormalizeCurrency(currency) {
+	case settings.CurrencyUSD:
+		return "$" + amount
+	case settings.CurrencyARS:
+		return "ARS " + amount
+	default:
+		return amount + "\u00a0₽"
+	}
 }
 
 func formatQuantity(value float64) string {

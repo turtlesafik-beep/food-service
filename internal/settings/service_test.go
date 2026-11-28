@@ -1,0 +1,259 @@
+package settings
+
+import (
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"food-service/internal/database"
+)
+
+func newTestService(t *testing.T) *Service {
+	t.Helper()
+
+	db, err := sql.Open(
+		"sqlite",
+		"file:"+filepath.Join(t.TempDir(), "test.db")+"?_pragma=foreign_keys(1)",
+	)
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+	t.Cleanup(func() {
+		db.Close()
+	})
+
+	if err := database.InitSchema(db); err != nil {
+		t.Fatalf("init test schema: %v", err)
+	}
+
+	return &Service{DB: db}
+}
+
+func TestNewInstallationGetsSafeDefaults(t *testing.T) {
+	service := newTestService(t)
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get default settings: %v", err)
+	}
+
+	if !value.ShowPrices {
+		t.Errorf("default show_prices = false, want true")
+	}
+	if value.Currency != CurrencyRUB {
+		t.Errorf("default currency = %q, want %q", value.Currency, CurrencyRUB)
+	}
+}
+
+func TestUpdatePersistsAndKeepsOmittedFields(t *testing.T) {
+	service := newTestService(t)
+
+	showPrices := false
+	currency := "usd"
+
+	value, err := service.Update(UpdateInput{
+		ShowPrices: &showPrices,
+		Currency:   &currency,
+	})
+	if err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+
+	if value.ShowPrices {
+		t.Errorf("show_prices = true after disabling")
+	}
+	if value.Currency != CurrencyUSD {
+		t.Errorf("currency = %q, want %q", value.Currency, CurrencyUSD)
+	}
+
+	// A fresh service instance reads the value from SQLite.
+	reopened := &Service{DB: service.DB}
+	reloaded, err := reopened.Get()
+	if err != nil {
+		t.Fatalf("reload settings: %v", err)
+	}
+	if reloaded.ShowPrices || reloaded.Currency != CurrencyUSD {
+		t.Errorf("reloaded settings = %+v, want show_prices=false currency=USD", reloaded)
+	}
+
+	ars := CurrencyARS
+	value, err = service.Update(UpdateInput{Currency: &ars})
+	if err != nil {
+		t.Fatalf("update currency only: %v", err)
+	}
+	if value.ShowPrices {
+		t.Errorf("show_prices changed while updating only currency")
+	}
+	if value.Currency != CurrencyARS {
+		t.Errorf("currency = %q, want %q", value.Currency, CurrencyARS)
+	}
+
+	enabled := true
+	value, err = service.Update(UpdateInput{ShowPrices: &enabled})
+	if err != nil {
+		t.Fatalf("enable prices: %v", err)
+	}
+	if !value.ShowPrices {
+		t.Errorf("show_prices = false after enabling")
+	}
+	if value.Currency != CurrencyARS {
+		t.Errorf("currency changed while updating only show_prices: %q", value.Currency)
+	}
+
+	legacy := "MXN"
+	if _, err := service.Update(UpdateInput{Currency: &legacy}); !errors.Is(err, ErrInvalidCurrency) {
+		t.Fatalf("legacy MXN error = %v, want ErrInvalidCurrency", err)
+	}
+
+	invalid := "EUR"
+	if _, err := service.Update(UpdateInput{Currency: &invalid}); !errors.Is(err, ErrInvalidCurrency) {
+		t.Fatalf("invalid currency error = %v, want ErrInvalidCurrency", err)
+	}
+
+	unchanged, err := service.Get()
+	if err != nil {
+		t.Fatalf("get settings after invalid update: %v", err)
+	}
+	if unchanged.Currency != CurrencyARS {
+		t.Errorf("invalid update changed currency to %q", unchanged.Currency)
+	}
+}
+
+func TestSettingsUpdateDoesNotTouchDishPrices(t *testing.T) {
+	service := newTestService(t)
+
+	if _, err := service.DB.Exec(
+		`INSERT INTO dishes (name, description, price) VALUES ('Борщ', 'Тестовый борщ', 450)`,
+	); err != nil {
+		t.Fatalf("insert dish: %v", err)
+	}
+
+	showPrices := false
+	usd := CurrencyUSD
+	if _, err := service.Update(UpdateInput{ShowPrices: &showPrices, Currency: &usd}); err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+
+	var price int64
+	if err := service.DB.QueryRow(`SELECT price FROM dishes WHERE name = 'Борщ'`).Scan(&price); err != nil {
+		t.Fatalf("read dish price: %v", err)
+	}
+	if price != 450 {
+		t.Errorf("dish price = %d, want 450", price)
+	}
+}
+
+func TestLegacyMXNMigratesToARSOnStartup(t *testing.T) {
+	service := newTestService(t)
+
+	// Recreate the previous schema variant with its MXN check constraint and
+	// an already saved legacy value.
+	if _, err := service.DB.Exec(`DROP TABLE site_settings`); err != nil {
+		t.Fatalf("drop current site settings: %v", err)
+	}
+	if _, err := service.DB.Exec(`
+		CREATE TABLE site_settings (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			show_prices INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1)),
+			currency TEXT NOT NULL DEFAULT 'RUB'
+				CHECK (currency IN ('RUB', 'USD', 'MXN')),
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)
+	`); err != nil {
+		t.Fatalf("create legacy site settings: %v", err)
+	}
+	if _, err := service.DB.Exec(
+		`INSERT INTO site_settings (id, show_prices, currency) VALUES (1, 0, 'MXN')`,
+	); err != nil {
+		t.Fatalf("insert legacy MXN: %v", err)
+	}
+
+	if err := database.InitSchema(service.DB); err != nil {
+		t.Fatalf("migrate schema: %v", err)
+	}
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get migrated settings: %v", err)
+	}
+	if value.ShowPrices {
+		t.Errorf("show_prices = true after migration, want false")
+	}
+	if value.Currency != CurrencyARS {
+		t.Errorf("currency = %q, want %q", value.Currency, CurrencyARS)
+	}
+
+	var stored string
+	if err := service.DB.QueryRow(`SELECT currency FROM site_settings WHERE id = 1`).Scan(&stored); err != nil {
+		t.Fatalf("read stored currency: %v", err)
+	}
+	if stored != CurrencyARS {
+		t.Errorf("stored currency = %q, want %q", stored, CurrencyARS)
+	}
+
+	// Running startup migration again must be harmless.
+	if err := database.InitSchema(service.DB); err != nil {
+		t.Fatalf("repeat migration: %v", err)
+	}
+	value, err = service.Get()
+	if err != nil {
+		t.Fatalf("get settings after repeat migration: %v", err)
+	}
+	if value.Currency != CurrencyARS || value.ShowPrices {
+		t.Errorf("settings after repeat migration = %+v", value)
+	}
+}
+
+func TestInitSchemaUpgradesOlderDatabaseWithoutLosingData(t *testing.T) {
+	service := newTestService(t)
+
+	if _, err := service.DB.Exec(
+		`INSERT INTO dishes (name, description, price) VALUES ('Суп', 'Домашний суп', 300)`,
+	); err != nil {
+		t.Fatalf("insert dish: %v", err)
+	}
+
+	// Simulate a database created before site settings existed.
+	if _, err := service.DB.Exec(`DROP TABLE site_settings`); err != nil {
+		t.Fatalf("drop site settings: %v", err)
+	}
+
+	if err := database.InitSchema(service.DB); err != nil {
+		t.Fatalf("re-init schema: %v", err)
+	}
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get settings after upgrade: %v", err)
+	}
+	if !value.ShowPrices || value.Currency != CurrencyRUB {
+		t.Errorf("upgraded defaults = %+v, want show_prices=true currency=RUB", value)
+	}
+
+	var name string
+	if err := service.DB.QueryRow(`SELECT name FROM dishes LIMIT 1`).Scan(&name); err != nil {
+		t.Fatalf("read dish after upgrade: %v", err)
+	}
+	if name != "Суп" {
+		t.Errorf("dish name = %q, want %q", name, "Суп")
+	}
+
+	// Re-running the schema initialization must not reset saved settings.
+	showPrices := false
+	usd := CurrencyUSD
+	if _, err := service.Update(UpdateInput{ShowPrices: &showPrices, Currency: &usd}); err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+	if err := database.InitSchema(service.DB); err != nil {
+		t.Fatalf("re-init schema second time: %v", err)
+	}
+
+	value, err = service.Get()
+	if err != nil {
+		t.Fatalf("get settings after second init: %v", err)
+	}
+	if value.ShowPrices || value.Currency != CurrencyUSD {
+		t.Errorf("settings after restart = %+v, want show_prices=false currency=USD", value)
+	}
+}
