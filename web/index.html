@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#f6f1e8">
     <title>Food Service — домашняя кухня</title>
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
-    <link rel="stylesheet" href="/menu.css?v=20261128-site-logo-clean">
-    <script src="/menu.js?v=20261128-site-logo-clean" defer></script>
+    <link rel="stylesheet" href="/menu.css?v=20261128-hero-photo-fix">
+    <script src="/menu.js?v=20261128-hero-photo-fix" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#menu">Перейти к меню</a>
@@ -66,8 +66,9 @@
                 </div>
 
                 <div class="hero-visual">
-                    <div class="hero-art" aria-hidden="true">
-                        <svg viewBox="0 0 720 600" role="img" aria-label="Иллюстрация блюда на тарелке">
+                    <div class="hero-art" aria-hidden="true" data-hero-art>
+                        <img class="hero-photo" data-hero-photo alt="" hidden>
+                        <svg viewBox="0 0 720 600" role="img" aria-label="Иллюстрация блюда на тарелке" data-hero-default>
                             <defs>
                                 <filter id="plate-shadow" x="-30%" y="-30%" width="160%" height="160%">
                                     <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#6b5844" flood-opacity="0.18"/>

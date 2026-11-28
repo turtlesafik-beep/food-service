@@ -547,6 +547,138 @@ func TestBackupAndRestoreIncludesSiteLogo(t *testing.T) {
 	}
 }
 
+func TestBackupAndRestoreIncludesHeroPhoto(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+	writePhoto(t, env.uploadDir, "hero-photo.jpg", []byte("hero-photo-data"))
+
+	heroPhotoURL := "/media/dishes/hero-photo.jpg"
+	if _, err := env.db.Exec(
+		`UPDATE site_settings SET hero_photo_url = ? WHERE id = 1`,
+		heroPhotoURL,
+	); err != nil {
+		t.Fatalf("save hero photo settings: %v", err)
+	}
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if archived.Branding == nil || archived.Branding.HeroPhotoURL != heroPhotoURL {
+		t.Fatalf("manifest branding = %#v", archived.Branding)
+	}
+	if data := readArchiveEntry(t, archive, "uploads/dishes/hero-photo.jpg"); string(data) != "hero-photo-data" {
+		t.Fatalf("hero photo was not archived: %q", data)
+	}
+
+	// Replace the live photo before restoring the archive.
+	writePhoto(t, env.uploadDir, "current-hero.jpg", []byte("current-hero"))
+	if _, err := env.db.Exec(
+		`UPDATE site_settings SET hero_photo_url = '/media/dishes/current-hero.jpg' WHERE id = 1`,
+	); err != nil {
+		t.Fatalf("replace live hero photo settings: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	if summary.PhotoCount != 2 {
+		t.Fatalf("photo count = %d, want archived dish photo and hero photo", summary.PhotoCount)
+	}
+
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	var restoredHero string
+	if err := env.db.QueryRow(
+		`SELECT hero_photo_url FROM site_settings WHERE id = 1`,
+	).Scan(&restoredHero); err != nil {
+		t.Fatalf("read restored hero photo: %v", err)
+	}
+	if restoredHero != heroPhotoURL {
+		t.Fatalf("restored hero photo = %q, want %q", restoredHero, heroPhotoURL)
+	}
+	if data, err := os.ReadFile(filepath.Join(env.uploadDir, "hero-photo.jpg")); err != nil || string(data) != "hero-photo-data" {
+		t.Fatalf("restored hero photo file missing or changed: %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(env.uploadDir, "current-hero.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("current hero photo survived restore")
+	}
+}
+
+func TestRestoreOldArchiveWithoutHeroPhotoFallsBackToIllustration(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	// This archive predates the hero photo field entirely.
+	archive := buildArchive(t, env.service)
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.Branding = nil
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{"manifest.json": manifestData}, nil)
+
+	// The live installation has a hero photo that must be removed by restore.
+	writePhoto(t, env.uploadDir, "current-hero.jpg", []byte("current-hero"))
+	if _, err := env.db.Exec(
+		`UPDATE site_settings SET hero_photo_url = '/media/dishes/current-hero.jpg' WHERE id = 1`,
+	); err != nil {
+		t.Fatalf("save current hero photo: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	var restoredHero string
+	if err := env.db.QueryRow(
+		`SELECT hero_photo_url FROM site_settings WHERE id = 1`,
+	).Scan(&restoredHero); err != nil {
+		t.Fatalf("read hero photo after old restore: %v", err)
+	}
+	if restoredHero != "" {
+		t.Fatalf("old archive left hero photo %q, want illustration fallback", restoredHero)
+	}
+	if _, err := os.Stat(filepath.Join(env.uploadDir, "current-hero.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("old archive did not replace the live photo set")
+	}
+}
+
 func TestRestoreOldArchiveWithoutLogoClearsBranding(t *testing.T) {
 	env := newTestEnv(t, 0)
 	seedData(t, env, "photo.jpg")

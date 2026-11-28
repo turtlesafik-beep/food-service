@@ -452,39 +452,58 @@ func restoreStateApplied(ctx context.Context, dbPath, operationID string) (bool,
 	return applied == operationID, nil
 }
 
-// restoreBranding updates only the logo fields of the global site settings.
-// The other settings intentionally survive a restore. Archives created before
-// logo support have no branding object: they clear the logo and the public
-// site returns to the plate emoji.
+// restoreBranding updates only the logo and home page photo fields of the
+// global site settings. The other settings intentionally survive a restore.
+// Archives created before logo or hero photo support have no branding object or
+// no hero_photo_url: they clear these fields and the public site returns to the
+// plate emoji and the original hero illustration.
 func (s *Service) restoreBranding(ctx context.Context, conn *sql.Conn, branding *brandingInfo) error {
 	logoURL := ""
 	showLogo := 0
+	heroPhotoURL := ""
 
 	if branding != nil {
-		candidate := strings.TrimSpace(branding.LogoURL)
-		if candidate != "" {
-			if name, ok := photoName(candidate); ok {
-				path := filepath.Join(s.cfg.UploadDir, name)
-				if info, err := os.Stat(path); err == nil && !info.IsDir() {
-					logoURL = candidate
-					if branding.ShowLogo {
-						showLogo = 1
-					}
-				} else {
-					log.Printf("backup: restored logo %s is missing; using emoji fallback", name)
-				}
+		if candidate, ok := s.restorableBrandingImage(branding.LogoURL); ok {
+			logoURL = candidate
+			if branding.ShowLogo {
+				showLogo = 1
 			}
+		}
+		if candidate, ok := s.restorableBrandingImage(branding.HeroPhotoURL); ok {
+			heroPhotoURL = candidate
 		}
 	}
 
 	if _, err := conn.ExecContext(ctx, `
 		UPDATE main.site_settings
-		SET logo_url = ?, show_logo = ?, updated_at = CURRENT_TIMESTAMP
+		SET logo_url = ?, show_logo = ?, hero_photo_url = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1
-	`, logoURL, showLogo); err != nil {
+	`, logoURL, showLogo, heroPhotoURL); err != nil {
 		return fmt.Errorf("restore site branding: %w", err)
 	}
 	return nil
+}
+
+// restorableBrandingImage returns a manifest URL only when it points to a valid
+// file that was installed with the restored uploads.
+func (s *Service) restorableBrandingImage(imageURL string) (string, bool) {
+	candidate := strings.TrimSpace(imageURL)
+	if candidate == "" {
+		return "", false
+	}
+
+	name, ok := photoName(candidate)
+	if !ok {
+		return "", false
+	}
+
+	path := filepath.Join(s.cfg.UploadDir, name)
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		log.Printf("backup: restored site image %s is missing; using fallback", name)
+		return "", false
+	}
+	return candidate, true
 }
 
 func quoteAll(columns []string) []string {

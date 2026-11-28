@@ -2457,6 +2457,14 @@ body.modal-open {
     object-fit: contain;
 }
 
+.settings-hero-preview {
+    min-height: 150px;
+}
+
+.settings-hero-preview img {
+    height: 150px;
+}
+
 .settings-logo-empty {
     padding: 12px;
     color: var(--text-faint);

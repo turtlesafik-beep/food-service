@@ -359,16 +359,26 @@ func validateManifest(value manifest) error {
 }
 
 func validateBranding(branding *brandingInfo, photos map[string]photoInfo) error {
-	if branding == nil || branding.LogoURL == "" {
+	if branding == nil {
+		return nil
+	}
+	if err := validateBrandingImage("логотип", branding.LogoURL, photos); err != nil {
+		return err
+	}
+	return validateBrandingImage("главное фото", branding.HeroPhotoURL, photos)
+}
+
+func validateBrandingImage(label, imageURL string, photos map[string]photoInfo) error {
+	if imageURL == "" {
 		return nil
 	}
 
-	name, ok := photoName(branding.LogoURL)
+	name, ok := photoName(imageURL)
 	if !ok {
-		return fmt.Errorf("%w: некорректная ссылка на логотип в манифесте", ErrBadArchive)
+		return fmt.Errorf("%w: некорректная ссылка на %s в манифесте", ErrBadArchive, label)
 	}
 	if _, exists := photos[name]; !exists {
-		return fmt.Errorf("%w: в архиве отсутствует логотип %s", ErrBadArchive, name)
+		return fmt.Errorf("%w: в архиве отсутствует %s %s", ErrBadArchive, label, name)
 	}
 	return nil
 }

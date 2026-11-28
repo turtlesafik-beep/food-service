@@ -31,6 +31,9 @@ type SiteSettings struct {
 	BrandName  string `json:"brand_name"`
 	LogoURL    string `json:"logo_url"`
 	ShowLogo   bool   `json:"show_logo"`
+	// HeroPhotoURL replaces the built-in illustration on the public home page.
+	// An empty value means the original illustration is shown.
+	HeroPhotoURL string `json:"hero_photo_url"`
 }
 
 // UpdateInput allows a partial update. Omitted fields keep their stored value.

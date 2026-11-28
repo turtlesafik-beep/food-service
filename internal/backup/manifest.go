@@ -15,13 +15,15 @@ type manifest struct {
 	Branding          *brandingInfo    `json:"branding,omitempty"`
 }
 
-// brandingInfo carries the site logo setting and its file association. The
-// logo file itself is archived with the other uploads, so a restore can rebuild
-// the complete state. Older archives have no branding object and are treated
-// as "no logo", which keeps the plate emoji fallback.
+// brandingInfo carries the site logo and home page photo settings with their
+// file associations. The image files themselves are archived with the other
+// uploads, so a restore can rebuild the complete state. Older archives have no
+// branding object or no hero_photo_url; both are treated as "not configured",
+// which keeps the logo emoji and the original hero illustration fallbacks.
 type brandingInfo struct {
-	LogoURL  string `json:"logo_url,omitempty"`
-	ShowLogo bool   `json:"show_logo"`
+	LogoURL      string `json:"logo_url,omitempty"`
+	ShowLogo     bool   `json:"show_logo"`
+	HeroPhotoURL string `json:"hero_photo_url,omitempty"`
 }
 
 type databaseInfo struct {

@@ -25,7 +25,8 @@ const DEFAULT_SETTINGS = {
     currency: "RUB",
     brandName: "Tatiana al sabor",
     logoUrl: "",
-    showLogo: false
+    showLogo: false,
+    heroPhotoUrl: ""
 };
 
 const MENU_LABELS = {
@@ -131,7 +132,8 @@ async function loadSettings() {
             currency: normalizeCurrency(data.currency),
             brandName: normalizeBrandName(data.brand_name),
             logoUrl: typeof data.logo_url === "string" ? data.logo_url : "",
-            showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== ""
+            showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== "",
+            heroPhotoUrl: typeof data.hero_photo_url === "string" ? data.hero_photo_url : ""
         };
     } catch (error) {
         // Настройки недоступны: сохраняем безопасные значения по умолчанию.
@@ -175,6 +177,43 @@ function updateBrandLogo() {
     mark.hidden = false;
 }
 
+function updateHeroPhoto() {
+    const art = document.querySelector("[data-hero-art]");
+    const photo = document.querySelector("[data-hero-photo]");
+    const fallback = document.querySelector("[data-hero-default]");
+    if (!art || !photo || !fallback) {
+        return;
+    }
+
+    if (!photo.dataset.fallbackBound) {
+        photo.dataset.fallbackBound = "true";
+        photo.addEventListener("error", () => {
+            photo.hidden = true;
+            photo.removeAttribute("src");
+            fallback.toggleAttribute("hidden", false);
+            art.classList.remove("has-photo");
+        });
+    }
+
+    const photoUrl = typeof state.settings.heroPhotoUrl === "string"
+        ? state.settings.heroPhotoUrl
+        : "";
+    if (!photoUrl) {
+        photo.hidden = true;
+        photo.removeAttribute("src");
+        fallback.toggleAttribute("hidden", false);
+        art.classList.remove("has-photo");
+        return;
+    }
+
+    if (photo.getAttribute("src") !== photoUrl) {
+        photo.src = photoUrl;
+    }
+    photo.hidden = false;
+    fallback.toggleAttribute("hidden", true);
+    art.classList.add("has-photo");
+}
+
 function updatePublicCopy() {
     const brandName = state.settings.brandName;
     document.querySelectorAll("[data-brand-name]").forEach((element) => {
@@ -187,6 +226,7 @@ function updatePublicCopy() {
     }
 
     updateBrandLogo();
+    updateHeroPhoto();
 
     const pricesVisible = showPrices();
 

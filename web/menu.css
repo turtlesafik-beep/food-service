@@ -464,6 +464,21 @@ p {
     height: auto;
 }
 
+.hero-art .hero-photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 560px;
+    background: var(--sand);
+    object-fit: contain;
+    object-position: center;
+}
+
+.hero-art .hero-photo[hidden],
+.hero-art svg[hidden] {
+    display: none;
+}
+
 .hero-badge {
     position: absolute;
     bottom: 20px;

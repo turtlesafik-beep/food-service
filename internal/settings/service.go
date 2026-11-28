@@ -15,18 +15,19 @@ type Service struct {
 // every installation; the fallback keeps a manually prepared database usable.
 func (s *Service) Get() (SiteSettings, error) {
 	var (
-		showPrices int
-		currency   string
-		brandName  string
-		logoURL    string
-		showLogo   int
+		showPrices   int
+		currency     string
+		brandName    string
+		logoURL      string
+		showLogo     int
+		heroPhotoURL string
 	)
 
 	err := s.DB.QueryRow(`
-		SELECT show_prices, currency, brand_name, logo_url, show_logo
+		SELECT show_prices, currency, brand_name, logo_url, show_logo, hero_photo_url
 		FROM site_settings
 		WHERE id = 1
-	`).Scan(&showPrices, &currency, &brandName, &logoURL, &showLogo)
+	`).Scan(&showPrices, &currency, &brandName, &logoURL, &showLogo, &heroPhotoURL)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, err := s.DB.Exec(`
@@ -51,6 +52,7 @@ func (s *Service) Get() (SiteSettings, error) {
 	}
 
 	logoURL = strings.TrimSpace(logoURL)
+	heroPhotoURL = strings.TrimSpace(heroPhotoURL)
 
 	return SiteSettings{
 		ShowPrices: showPrices != 0,
@@ -59,7 +61,8 @@ func (s *Service) Get() (SiteSettings, error) {
 		LogoURL:    logoURL,
 		// A logo cannot be shown when no file is configured. The handler also
 		// verifies that the referenced file still exists.
-		ShowLogo: showLogo != 0 && logoURL != "",
+		ShowLogo:     showLogo != 0 && logoURL != "",
+		HeroPhotoURL: heroPhotoURL,
 	}, nil
 }
 
@@ -165,6 +168,53 @@ func (s *Service) ClearLogo() (string, error) {
 		WHERE id = 1
 	`); err != nil {
 		return "", fmt.Errorf("remove site logo: %w", err)
+	}
+
+	return strings.TrimSpace(previous), nil
+}
+
+// SetHeroPhoto stores the uploaded home page photo and returns the previous
+// one so the caller can delete the replaced file.
+func (s *Service) SetHeroPhoto(heroPhotoURL string) (string, error) {
+	if _, err := s.Get(); err != nil {
+		return "", err
+	}
+
+	var previous string
+	if err := s.DB.QueryRow(`SELECT hero_photo_url FROM site_settings WHERE id = 1`).Scan(&previous); err != nil {
+		return "", fmt.Errorf("read previous hero photo: %w", err)
+	}
+
+	if _, err := s.DB.Exec(`
+		UPDATE site_settings
+		SET hero_photo_url = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, strings.TrimSpace(heroPhotoURL)); err != nil {
+		return "", fmt.Errorf("save hero photo: %w", err)
+	}
+
+	return strings.TrimSpace(previous), nil
+}
+
+// ClearHeroPhoto removes the association and returns the previous URL so the
+// caller can delete the file. The public home page falls back to its original
+// illustration when the URL is empty.
+func (s *Service) ClearHeroPhoto() (string, error) {
+	if _, err := s.Get(); err != nil {
+		return "", err
+	}
+
+	var previous string
+	if err := s.DB.QueryRow(`SELECT hero_photo_url FROM site_settings WHERE id = 1`).Scan(&previous); err != nil {
+		return "", fmt.Errorf("read hero photo: %w", err)
+	}
+
+	if _, err := s.DB.Exec(`
+		UPDATE site_settings
+		SET hero_photo_url = '', updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`); err != nil {
+		return "", fmt.Errorf("remove hero photo: %w", err)
 	}
 
 	return strings.TrimSpace(previous), nil

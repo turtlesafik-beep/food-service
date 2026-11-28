@@ -104,8 +104,9 @@ func validWebP(data []byte) bool {
 	return int64(chunkSize)+20 <= int64(len(data))
 }
 
-// logoFile verifies that a stored logo URL points to a safely named file in
-// the same upload directory as dish photos.
+// logoFile verifies that a stored site image URL points to a safely named file
+// in the same upload directory as dish photos. Logos and the home page photo
+// deliberately share this directory and media route.
 func (h *Handler) logoFile(logoURL string) (string, bool) {
 	if !strings.HasPrefix(logoURL, LogoURLPrefix) {
 		return "", false
@@ -145,6 +146,32 @@ func (h *Handler) sanitizeLogo(value SiteSettings) SiteSettings {
 	return value
 }
 
+// sanitizeHeroPhoto prevents a stale database reference or a missing file from
+// enabling a broken image. The public site then falls back to the original
+// illustration.
+func (h *Handler) sanitizeHeroPhoto(value SiteSettings) SiteSettings {
+	if value.HeroPhotoURL == "" {
+		return value
+	}
+
+	path, ok := h.logoFile(value.HeroPhotoURL)
+	if !ok {
+		value.HeroPhotoURL = ""
+		return value
+	}
+
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		value.HeroPhotoURL = ""
+	}
+
+	return value
+}
+
+func (h *Handler) sanitizeAssets(value SiteSettings) SiteSettings {
+	return h.sanitizeHeroPhoto(h.sanitizeLogo(value))
+}
+
 func (h *Handler) removeLogoFile(logoURL string) {
 	path, ok := h.logoFile(logoURL)
 	if !ok {
@@ -152,7 +179,7 @@ func (h *Handler) removeLogoFile(logoURL string) {
 	}
 
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		log.Printf("remove site logo %s: %v", path, err)
+		log.Printf("remove site image %s: %v", path, err)
 	}
 }
 
@@ -163,7 +190,7 @@ func (h *Handler) GetPublic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeSettingsJSON(w, h.sanitizeLogo(value))
+	writeSettingsJSON(w, h.sanitizeAssets(value))
 }
 
 func (h *Handler) GetAdmin(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +200,7 @@ func (h *Handler) GetAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeSettingsJSON(w, h.sanitizeLogo(value))
+	writeSettingsJSON(w, h.sanitizeAssets(value))
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -207,70 +234,83 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeSettingsJSON(w, h.sanitizeLogo(value))
+	writeSettingsJSON(w, h.sanitizeAssets(value))
 }
 
-func (h *Handler) UploadLogo(w http.ResponseWriter, r *http.Request) {
+// saveSiteImage validates and stores an uploaded site image in the shared
+// uploads directory. It is used for both the logo and the home page photo, so
+// both keep the existing UPLOAD_DIR, media endpoint and 20 MiB limit.
+func (h *Handler) saveSiteImage(w http.ResponseWriter, r *http.Request, field, noun string) (string, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxSiteLogoBytes+(1<<20))
 
 	if err := r.ParseMultipartForm(maxSiteLogoBytes); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
 			http.Error(w, "Файл слишком большой. Максимум 20 МБ.", http.StatusRequestEntityTooLarge)
-			return
+			return "", false
 		}
 		http.Error(w, "Не удалось прочитать файл.", http.StatusBadRequest)
-		return
+		return "", false
 	}
 
-	file, _, err := r.FormFile("logo")
+	file, _, err := r.FormFile(field)
 	if err != nil {
 		http.Error(w, "Файл не выбран.", http.StatusBadRequest)
-		return
+		return "", false
 	}
 	defer file.Close()
 
 	data, err := io.ReadAll(io.LimitReader(file, maxSiteLogoBytes+1))
 	if err != nil {
 		http.Error(w, "Не удалось прочитать файл.", http.StatusBadRequest)
-		return
+		return "", false
 	}
 	if len(data) == 0 {
 		http.Error(w, "Файл пустой.", http.StatusBadRequest)
-		return
+		return "", false
 	}
 	if len(data) > maxSiteLogoBytes {
 		http.Error(w, "Файл слишком большой. Максимум 20 МБ.", http.StatusRequestEntityTooLarge)
-		return
+		return "", false
 	}
 
 	extension, ok := logoExtension(data)
 	if !ok {
 		http.Error(w, "Поддерживаются только PNG, JPG/JPEG и WebP.", http.StatusUnsupportedMediaType)
-		return
+		return "", false
 	}
 
 	randomBytes := make([]byte, 16)
 	if _, err := rand.Read(randomBytes); err != nil {
-		http.Error(w, "Не удалось сохранить логотип.", http.StatusInternalServerError)
-		return
+		http.Error(w, "Не удалось сохранить "+noun+".", http.StatusInternalServerError)
+		return "", false
 	}
 
 	filename := hex.EncodeToString(randomBytes) + extension
 	dir := h.uploadDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		log.Printf("create site logo dir: %v", err)
-		http.Error(w, "Не удалось сохранить логотип.", http.StatusInternalServerError)
-		return
+		log.Printf("create site image dir: %v", err)
+		http.Error(w, "Не удалось сохранить "+noun+".", http.StatusInternalServerError)
+		return "", false
 	}
 
 	fullPath := filepath.Join(dir, filename)
 	if err := os.WriteFile(fullPath, data, 0o644); err != nil {
-		log.Printf("write site logo: %v", err)
-		http.Error(w, "Не удалось сохранить логотип.", http.StatusInternalServerError)
+		log.Printf("write site image: %v", err)
+		http.Error(w, "Не удалось сохранить "+noun+".", http.StatusInternalServerError)
+		return "", false
+	}
+
+	return filename, true
+}
+
+func (h *Handler) UploadLogo(w http.ResponseWriter, r *http.Request) {
+	filename, ok := h.saveSiteImage(w, r, "logo", "логотип")
+	if !ok {
 		return
 	}
 
+	fullPath := filepath.Join(h.uploadDir(), filename)
 	logoURL := LogoURLPrefix + filename
 	previous, err := h.Service.SetLogo(logoURL)
 	if err != nil {
@@ -291,7 +331,37 @@ func (h *Handler) UploadLogo(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(h.sanitizeLogo(value))
+	json.NewEncoder(w).Encode(h.sanitizeAssets(value))
+}
+
+func (h *Handler) UploadHeroPhoto(w http.ResponseWriter, r *http.Request) {
+	filename, ok := h.saveSiteImage(w, r, "hero_photo", "фотографию")
+	if !ok {
+		return
+	}
+
+	fullPath := filepath.Join(h.uploadDir(), filename)
+	heroPhotoURL := LogoURLPrefix + filename
+	previous, err := h.Service.SetHeroPhoto(heroPhotoURL)
+	if err != nil {
+		_ = os.Remove(fullPath)
+		writeSettingsError(w, err)
+		return
+	}
+
+	if previous != "" && previous != heroPhotoURL {
+		h.removeLogoFile(previous)
+	}
+
+	value, err := h.Service.Get()
+	if err != nil {
+		writeSettingsError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(h.sanitizeAssets(value))
 }
 
 func (h *Handler) DeleteLogo(w http.ResponseWriter, r *http.Request) {
@@ -309,5 +379,23 @@ func (h *Handler) DeleteLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeSettingsJSON(w, h.sanitizeLogo(value))
+	writeSettingsJSON(w, h.sanitizeAssets(value))
+}
+
+func (h *Handler) DeleteHeroPhoto(w http.ResponseWriter, r *http.Request) {
+	previous, err := h.Service.ClearHeroPhoto()
+	if err != nil {
+		writeSettingsError(w, err)
+		return
+	}
+
+	h.removeLogoFile(previous)
+
+	value, err := h.Service.Get()
+	if err != nil {
+		writeSettingsError(w, err)
+		return
+	}
+
+	writeSettingsJSON(w, h.sanitizeAssets(value))
 }

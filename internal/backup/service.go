@@ -466,21 +466,23 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 	return artifacts, nil
 }
 
-// brandingForBackup records the site logo setting only when its file was
-// actually staged. A stale database reference therefore cannot make the
-// archive inconsistent; the storefront already falls back to the emoji.
+// brandingForBackup records the site logo and home page photo settings only
+// when their files were actually staged. A stale database reference therefore
+// cannot make the archive inconsistent; the storefront already falls back to
+// the emoji and the original illustration.
 func (s *Service) brandingForBackup(ctx context.Context, photos []photoInfo) (*brandingInfo, error) {
 	branding := &brandingInfo{}
 
 	var (
-		logoURL  string
-		showLogo int
+		logoURL      string
+		showLogo     int
+		heroPhotoURL string
 	)
 	err := s.cfg.DB.QueryRowContext(ctx, `
-		SELECT logo_url, show_logo
+		SELECT logo_url, show_logo, hero_photo_url
 		FROM site_settings
 		WHERE id = 1
-	`).Scan(&logoURL, &showLogo)
+	`).Scan(&logoURL, &showLogo, &heroPhotoURL)
 	if errors.Is(err, sql.ErrNoRows) {
 		return branding, nil
 	}
@@ -488,26 +490,36 @@ func (s *Service) brandingForBackup(ctx context.Context, photos []photoInfo) (*b
 		return nil, fmt.Errorf("read site branding: %w", err)
 	}
 
-	logoURL = strings.TrimSpace(logoURL)
-	if logoURL == "" {
-		return branding, nil
-	}
-
-	name, ok := photoName(logoURL)
-	if !ok {
-		log.Printf("backup: ignoring invalid site logo URL %q", logoURL)
-		return branding, nil
-	}
+	staged := make(map[string]struct{}, len(photos))
 	for _, photo := range photos {
-		if photo.Name != name {
-			continue
-		}
-		branding.LogoURL = logoURL
-		branding.ShowLogo = showLogo != 0
-		return branding, nil
+		staged[photo.Name] = struct{}{}
 	}
 
-	log.Printf("backup: site logo file %s is missing and was not included", name)
+	logoURL = strings.TrimSpace(logoURL)
+	if logoURL != "" {
+		name, ok := photoName(logoURL)
+		if !ok {
+			log.Printf("backup: ignoring invalid site logo URL %q", logoURL)
+		} else if _, exists := staged[name]; exists {
+			branding.LogoURL = logoURL
+			branding.ShowLogo = showLogo != 0
+		} else {
+			log.Printf("backup: site logo file %s is missing and was not included", name)
+		}
+	}
+
+	heroPhotoURL = strings.TrimSpace(heroPhotoURL)
+	if heroPhotoURL != "" {
+		name, ok := photoName(heroPhotoURL)
+		if !ok {
+			log.Printf("backup: ignoring invalid hero photo URL %q", heroPhotoURL)
+		} else if _, exists := staged[name]; exists {
+			branding.HeroPhotoURL = heroPhotoURL
+		} else {
+			log.Printf("backup: hero photo file %s is missing and was not included", name)
+		}
+	}
+
 	return branding, nil
 }
 

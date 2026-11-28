@@ -212,6 +212,62 @@ func TestLogoCanOnlyBeShownAfterUploadAndIsCleared(t *testing.T) {
 	}
 }
 
+func TestHeroPhotoCanBeReplacedAndCleared(t *testing.T) {
+	service := newTestService(t)
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get default settings: %v", err)
+	}
+	if value.HeroPhotoURL != "" {
+		t.Fatalf("default hero photo = %q, want empty", value.HeroPhotoURL)
+	}
+
+	firstURL := LogoURLPrefix + "hero-first.jpg"
+	previous, err := service.SetHeroPhoto(firstURL)
+	if err != nil {
+		t.Fatalf("set hero photo: %v", err)
+	}
+	if previous != "" {
+		t.Errorf("previous hero photo = %q, want empty", previous)
+	}
+
+	// A fresh service instance reads the value from SQLite.
+	reopened := &Service{DB: service.DB}
+	reloaded, err := reopened.Get()
+	if err != nil {
+		t.Fatalf("reload settings: %v", err)
+	}
+	if reloaded.HeroPhotoURL != firstURL {
+		t.Errorf("reloaded hero photo = %q, want %q", reloaded.HeroPhotoURL, firstURL)
+	}
+
+	secondURL := LogoURLPrefix + "hero-second.jpg"
+	previous, err = service.SetHeroPhoto(secondURL)
+	if err != nil {
+		t.Fatalf("replace hero photo: %v", err)
+	}
+	if previous != firstURL {
+		t.Errorf("replaced hero photo = %q, want %q", previous, firstURL)
+	}
+
+	previous, err = service.ClearHeroPhoto()
+	if err != nil {
+		t.Fatalf("clear hero photo: %v", err)
+	}
+	if previous != secondURL {
+		t.Errorf("removed hero photo = %q, want %q", previous, secondURL)
+	}
+
+	value, err = service.Get()
+	if err != nil {
+		t.Fatalf("get after removal: %v", err)
+	}
+	if value.HeroPhotoURL != "" {
+		t.Errorf("settings after removal = %+v, want empty hero photo", value)
+	}
+}
+
 func TestInitSchemaAddsBrandNameToExistingSettings(t *testing.T) {
 	service := newTestService(t)
 
@@ -249,6 +305,9 @@ func TestInitSchemaAddsBrandNameToExistingSettings(t *testing.T) {
 	}
 	if value.LogoURL != "" || value.ShowLogo {
 		t.Errorf("upgraded logo settings = %+v, want no logo", value)
+	}
+	if value.HeroPhotoURL != "" {
+		t.Errorf("upgraded hero photo = %q, want empty", value.HeroPhotoURL)
 	}
 }
 

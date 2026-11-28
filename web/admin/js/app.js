@@ -2769,6 +2769,37 @@ function renderSettingsPageContent(settings) {
 
                 <div class="settings-row">
                     <div class="settings-row-copy">
+                        <h2>Главное фото</h2>
+                        <p class="backup-description">
+                            Фотография на главном экране рядом с текстом «Вкусная еда,
+                            как дома». Если фото не загружено, показывается стандартная
+                            иллюстрация с тарелкой. Пропорции фотографии сохраняются.
+                        </p>
+                    </div>
+                    <div class="settings-logo-editor settings-hero-editor">
+                        <div class="settings-logo-preview settings-hero-preview" id="settings-hero-preview">
+                            ${settings.hero_photo_url
+                                ? `<img src="${escapeHtml(settings.hero_photo_url)}" alt="Главное фото">`
+                                : `<div class="settings-logo-empty">Фото не загружено</div>`}
+                        </div>
+                        <div class="settings-logo-controls">
+                            <input type="file" id="settings-hero-input" accept="image/png,image/jpeg,image/webp" hidden>
+                            <button type="button" class="secondary-button" id="settings-hero-upload">
+                                ${settings.hero_photo_url ? "Заменить фото" : "Загрузить фото"}
+                            </button>
+                            <button type="button" class="secondary-button settings-logo-remove" id="settings-hero-remove" ${settings.hero_photo_url ? "" : "hidden"}>
+                                Удалить фото
+                            </button>
+                            <p class="hint">
+                                PNG, JPG/JPEG или WebP, до 20 МБ. Фотография заменит
+                                стандартную иллюстрацию на главной странице.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-copy">
                         <h2>Отображение цен</h2>
                         <p class="backup-description">
                             Если выключено, стоимость блюд, корзины, заказа и итоговые суммы
@@ -2816,10 +2847,16 @@ function renderSettingsPageContent(settings) {
     const logoInput = pageContent.querySelector("#settings-logo-input");
     const logoUploadButton = pageContent.querySelector("#settings-logo-upload");
     const logoRemoveButton = pageContent.querySelector("#settings-logo-remove");
+    const heroPreview = pageContent.querySelector("#settings-hero-preview");
+    const heroInput = pageContent.querySelector("#settings-hero-input");
+    const heroUploadButton = pageContent.querySelector("#settings-hero-upload");
+    const heroRemoveButton = pageContent.querySelector("#settings-hero-remove");
     const saveButton = pageContent.querySelector("#settings-save-button");
     let hasLogo = Boolean(settings.logo_url);
+    let hasHeroPhoto = Boolean(settings.hero_photo_url);
 
     setLogoControls(settings);
+    setHeroControls(settings);
 
     function setLogoControls(value) {
         hasLogo = Boolean(value.logo_url);
@@ -2840,6 +2877,25 @@ function renderSettingsPageContent(settings) {
         logoRemoveButton.hidden = !hasLogo;
         showLogo.disabled = !hasLogo;
         showLogo.checked = hasLogo ? Boolean(value.show_logo) : false;
+    }
+
+    function setHeroControls(value) {
+        hasHeroPhoto = Boolean(value.hero_photo_url);
+
+        if (hasHeroPhoto) {
+            heroPreview.innerHTML = `<img src="${escapeHtml(value.hero_photo_url)}" alt="Главное фото">`;
+            const image = heroPreview.querySelector("img");
+            if (image) {
+                image.addEventListener("error", () => {
+                    heroPreview.innerHTML = `<div class="settings-logo-empty">Не удалось загрузить фото</div>`;
+                }, { once: true });
+            }
+        } else {
+            heroPreview.innerHTML = `<div class="settings-logo-empty">Фото не загружено</div>`;
+        }
+
+        heroUploadButton.textContent = hasHeroPhoto ? "Заменить фото" : "Загрузить фото";
+        heroRemoveButton.hidden = !hasHeroPhoto;
     }
 
     logoUploadButton.addEventListener("click", () => {
@@ -2906,6 +2962,70 @@ function renderSettingsPageContent(settings) {
         }
     });
 
+    heroUploadButton.addEventListener("click", () => {
+        heroInput.click();
+    });
+
+    heroInput.addEventListener("change", async () => {
+        const file = heroInput.files && heroInput.files[0] ? heroInput.files[0] : null;
+        if (!file) {
+            return;
+        }
+
+        const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+        if (file.type && !allowedTypes.includes(file.type)) {
+            heroInput.value = "";
+            toast("Поддерживаются только PNG, JPG/JPEG и WebP.", "error");
+            return;
+        }
+
+        if (file.size > 20 * 1024 * 1024) {
+            heroInput.value = "";
+            toast("Файл слишком большой. Максимум 20 МБ.", "error");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("hero_photo", file, file.name || "hero-photo");
+
+        heroUploadButton.disabled = true;
+        heroRemoveButton.disabled = true;
+        heroUploadButton.textContent = "Загружаем…";
+
+        try {
+            const updated = await api("/api/admin/settings/hero-photo", {
+                method: "POST",
+                body: formData
+            });
+            setHeroControls(updated);
+            toast("Главное фото загружено.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            heroInput.value = "";
+            heroUploadButton.disabled = false;
+            heroRemoveButton.disabled = false;
+            heroUploadButton.textContent = hasHeroPhoto ? "Заменить фото" : "Загрузить фото";
+        }
+    });
+
+    heroRemoveButton.addEventListener("click", async () => {
+        if (!window.confirm("Удалить главное фото? На главной снова будет стандартная иллюстрация.")) {
+            return;
+        }
+
+        heroRemoveButton.disabled = true;
+        try {
+            const updated = await api("/api/admin/settings/hero-photo", { method: "DELETE" });
+            setHeroControls(updated);
+            toast("Главное фото удалено.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            heroRemoveButton.disabled = false;
+        }
+    });
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
@@ -2927,6 +3047,7 @@ function renderSettingsPageContent(settings) {
             showPrices.checked = updated.show_prices;
             currency.value = updated.currency;
             setLogoControls(updated);
+            setHeroControls(updated);
             toast("Настройки сайта сохранены.", "success");
         } catch (error) {
             toast(error.message, "error");

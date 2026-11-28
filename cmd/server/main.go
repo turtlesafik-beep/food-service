@@ -152,6 +152,17 @@ func main() {
 		}
 	}))
 
+	mux.HandleFunc("/api/admin/settings/hero-photo", adminAuth(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost:
+			settingsHandler.UploadHeroPhoto(w, r)
+		case http.MethodDelete:
+			settingsHandler.DeleteHeroPhoto(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
 	mux.HandleFunc("GET /media/dishes/{filename}", productHandler.ServeDishPhoto)
 
 	mux.HandleFunc("GET /api/admin/orders", adminAuth(orderHandler.GetOrders))

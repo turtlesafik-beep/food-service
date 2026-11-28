@@ -32,10 +32,20 @@ func testImage(t *testing.T, encoded string) []byte {
 
 func uploadLogoRequest(t *testing.T, filename string, data []byte) *http.Request {
 	t.Helper()
+	return uploadSiteImageRequest(t, "logo", "/api/admin/settings/logo", filename, data)
+}
+
+func uploadHeroPhotoRequest(t *testing.T, filename string, data []byte) *http.Request {
+	t.Helper()
+	return uploadSiteImageRequest(t, "hero_photo", "/api/admin/settings/hero-photo", filename, data)
+}
+
+func uploadSiteImageRequest(t *testing.T, field, path, filename string, data []byte) *http.Request {
+	t.Helper()
 
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	part, err := writer.CreateFormFile("logo", filename)
+	part, err := writer.CreateFormFile(field, filename)
 	if err != nil {
 		t.Fatalf("create form file: %v", err)
 	}
@@ -46,7 +56,7 @@ func uploadLogoRequest(t *testing.T, filename string, data []byte) *http.Request
 		t.Fatalf("close multipart writer: %v", err)
 	}
 
-	request := httptest.NewRequest(http.MethodPost, "/api/admin/settings/logo", &body)
+	request := httptest.NewRequest(http.MethodPost, path, &body)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	return request
 }
@@ -233,6 +243,125 @@ func TestLogoUploadReplaceAndDelete(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Fatalf("logo files were not deleted: %#v", entries)
+	}
+}
+
+func TestHeroPhotoUploadReplaceDeleteAndPublicDisplay(t *testing.T) {
+	service := newTestService(t)
+	uploadDir := t.TempDir()
+	handler := &Handler{Service: service, UploadDir: uploadDir}
+
+	firstData := testImage(t, testJPEG)
+	recorder := httptest.NewRecorder()
+	handler.UploadHeroPhoto(recorder, uploadHeroPhotoRequest(t, "hero.jpg", firstData))
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("hero upload status = %d, body: %s", recorder.Code, recorder.Body.String())
+	}
+
+	var uploaded SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&uploaded); err != nil {
+		t.Fatalf("decode upload response: %v", err)
+	}
+	if !strings.HasPrefix(uploaded.HeroPhotoURL, LogoURLPrefix) {
+		t.Fatalf("uploaded hero photo = %+v, want stored URL", uploaded)
+	}
+	firstName := strings.TrimPrefix(uploaded.HeroPhotoURL, LogoURLPrefix)
+	firstPath := filepath.Join(uploadDir, firstName)
+	saved, err := os.ReadFile(firstPath)
+	if err != nil {
+		t.Fatalf("read stored hero photo: %v", err)
+	}
+	if !bytes.Equal(saved, firstData) {
+		t.Fatal("stored hero photo differs from the uploaded bytes")
+	}
+
+	// The public endpoint exposes the uploaded photo to the storefront.
+	recorder = httptest.NewRecorder()
+	handler.GetPublic(recorder, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("public settings status = %d", recorder.Code)
+	}
+	var public SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&public); err != nil {
+		t.Fatalf("decode public settings: %v", err)
+	}
+	if public.HeroPhotoURL != uploaded.HeroPhotoURL {
+		t.Fatalf("public hero photo = %q, want %q", public.HeroPhotoURL, uploaded.HeroPhotoURL)
+	}
+
+	// Replacing uses a new file name and removes the previous file.
+	recorder = httptest.NewRecorder()
+	handler.UploadHeroPhoto(recorder, uploadHeroPhotoRequest(t, "hero.png", testImage(t, testTransparentPNG)))
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("hero replace status = %d, body: %s", recorder.Code, recorder.Body.String())
+	}
+	var replaced SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&replaced); err != nil {
+		t.Fatalf("decode replace response: %v", err)
+	}
+	if replaced.HeroPhotoURL == uploaded.HeroPhotoURL {
+		t.Fatalf("replaced hero photo did not change: %+v", replaced)
+	}
+	if _, err := os.Stat(firstPath); !os.IsNotExist(err) {
+		t.Fatalf("previous hero photo file was not removed")
+	}
+
+	// Deleting clears the setting, removes the file and restores the fallback.
+	recorder = httptest.NewRecorder()
+	handler.DeleteHeroPhoto(recorder, httptest.NewRequest(http.MethodDelete, "/api/admin/settings/hero-photo", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("delete hero photo status = %d, body: %s", recorder.Code, recorder.Body.String())
+	}
+	var removed SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&removed); err != nil {
+		t.Fatalf("decode delete response: %v", err)
+	}
+	if removed.HeroPhotoURL != "" {
+		t.Fatalf("deleted settings = %+v, want no hero photo", removed)
+	}
+	entries, err := os.ReadDir(uploadDir)
+	if err != nil {
+		t.Fatalf("read upload dir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("hero photo files were not deleted: %#v", entries)
+	}
+}
+
+func TestHeroPhotoMissingFileFallsBack(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service, UploadDir: t.TempDir()}
+
+	if _, err := service.SetHeroPhoto(LogoURLPrefix + "missing-hero.jpg"); err != nil {
+		t.Fatalf("store stale hero photo: %v", err)
+	}
+
+	recorder := httptest.NewRecorder()
+	handler.GetPublic(recorder, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("public settings status = %d", recorder.Code)
+	}
+	var value SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&value); err != nil {
+		t.Fatalf("decode public settings: %v", err)
+	}
+	if value.HeroPhotoURL != "" {
+		t.Fatalf("missing hero photo was exposed: %+v", value)
+	}
+}
+
+func TestHeroPhotoRejectsNonImageUpload(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service, UploadDir: t.TempDir()}
+
+	recorder := httptest.NewRecorder()
+	handler.UploadHeroPhoto(recorder, uploadHeroPhotoRequest(
+		t,
+		"evil.jpg",
+		[]byte("<script>alert(1)</script>"),
+	))
+	if recorder.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("status = %d, want 415", recorder.Code)
 	}
 }
 

@@ -106,6 +106,7 @@ func InitSchema(db *sql.DB) error {
 		brand_name TEXT NOT NULL DEFAULT 'Tatiana al sabor',
 		logo_url TEXT NOT NULL DEFAULT '',
 		show_logo INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1)),
+		hero_photo_url TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -198,6 +199,14 @@ func InitSchema(db *sql.DB) error {
 		"INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1))",
 	); err != nil {
 		return fmt.Errorf("add site_settings.show_logo column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"hero_photo_url",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.hero_photo_url column: %w", err)
 	}
 
 	if err := migrateSiteSettingsCurrency(db); err != nil {
@@ -340,13 +349,14 @@ func migrateSiteSettingsCurrency(db *sql.DB) error {
 			brand_name TEXT NOT NULL DEFAULT 'Tatiana al sabor',
 			logo_url TEXT NOT NULL DEFAULT '',
 			show_logo INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1)),
+			hero_photo_url TEXT NOT NULL DEFAULT '',
 			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`
-		INSERT INTO site_settings_migrated (id, show_prices, currency, brand_name, logo_url, show_logo, updated_at)
+		INSERT INTO site_settings_migrated (id, show_prices, currency, brand_name, logo_url, show_logo, hero_photo_url, updated_at)
 		SELECT id,
 		       show_prices,
 		       CASE
@@ -357,6 +367,7 @@ func migrateSiteSettingsCurrency(db *sql.DB) error {
 		       brand_name,
 		       logo_url,
 		       show_logo,
+		       hero_photo_url,
 		       updated_at
 		FROM site_settings
 	`); err != nil {
