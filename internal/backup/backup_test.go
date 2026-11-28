@@ -472,6 +472,140 @@ func TestRestoreRoundTripClearsOutboxAndAllowsNewOrders(t *testing.T) {
 	}
 }
 
+func TestBackupAndRestoreIncludesSiteLogo(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+	writePhoto(t, env.uploadDir, "site-logo.png", []byte("transparent-png-data"))
+
+	logoURL := "/media/dishes/site-logo.png"
+	if _, err := env.db.Exec(
+		`UPDATE site_settings SET logo_url = ?, show_logo = 1 WHERE id = 1`,
+		logoURL,
+	); err != nil {
+		t.Fatalf("save logo settings: %v", err)
+	}
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if archived.Branding == nil || archived.Branding.LogoURL != logoURL || !archived.Branding.ShowLogo {
+		t.Fatalf("manifest branding = %#v", archived.Branding)
+	}
+	if data := readArchiveEntry(t, archive, "uploads/dishes/site-logo.png"); string(data) != "transparent-png-data" {
+		t.Fatalf("logo file was not archived: %q", data)
+	}
+
+	// Replace the live logo and hide it before restoring the archive.
+	writePhoto(t, env.uploadDir, "current-logo.png", []byte("current-logo"))
+	if _, err := env.db.Exec(
+		`UPDATE site_settings SET logo_url = '/media/dishes/current-logo.png', show_logo = 0 WHERE id = 1`,
+	); err != nil {
+		t.Fatalf("replace live logo settings: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	if summary.PhotoCount != 2 {
+		t.Fatalf("photo count = %d, want archived photo and logo", summary.PhotoCount)
+	}
+
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	var restoredLogo string
+	var restoredShow int
+	if err := env.db.QueryRow(
+		`SELECT logo_url, show_logo FROM site_settings WHERE id = 1`,
+	).Scan(&restoredLogo, &restoredShow); err != nil {
+		t.Fatalf("read restored branding: %v", err)
+	}
+	if restoredLogo != logoURL || restoredShow != 1 {
+		t.Fatalf("restored branding = %q/%d, want %q/1", restoredLogo, restoredShow, logoURL)
+	}
+	if data, err := os.ReadFile(filepath.Join(env.uploadDir, "site-logo.png")); err != nil || string(data) != "transparent-png-data" {
+		t.Fatalf("restored logo file missing or changed: %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(env.uploadDir, "current-logo.png")); !os.IsNotExist(err) {
+		t.Fatalf("current logo survived restore")
+	}
+}
+
+func TestRestoreOldArchiveWithoutLogoClearsBranding(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	// Archive from an older version: no branding object in the manifest.
+	archive := buildArchive(t, env.service)
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.Branding = nil
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{"manifest.json": manifestData}, nil)
+
+	// The live installation currently has an enabled logo.
+	writePhoto(t, env.uploadDir, "current-logo.png", []byte("current-logo"))
+	if _, err := env.db.Exec(
+		`UPDATE site_settings SET logo_url = '/media/dishes/current-logo.png', show_logo = 1 WHERE id = 1`,
+	); err != nil {
+		t.Fatalf("save current logo: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	var restoredLogo string
+	var restoredShow int
+	if err := env.db.QueryRow(
+		`SELECT logo_url, show_logo FROM site_settings WHERE id = 1`,
+	).Scan(&restoredLogo, &restoredShow); err != nil {
+		t.Fatalf("read branding after old restore: %v", err)
+	}
+	if restoredLogo != "" || restoredShow != 0 {
+		t.Fatalf("old archive left branding %q/%d, want emoji fallback", restoredLogo, restoredShow)
+	}
+	if _, err := os.Stat(filepath.Join(env.uploadDir, "current-logo.png")); !os.IsNotExist(err) {
+		t.Fatalf("old archive did not replace the live logo set")
+	}
+}
+
 type testNotifier struct {
 	db *sql.DB
 }
@@ -616,7 +750,7 @@ func TestRecoverAfterCommitBeforeJournalCleanup(t *testing.T) {
 	if err := os.Rename(journal.StagedDir, journal.LiveDir); err != nil {
 		t.Fatalf("install staged: %v", err)
 	}
-	if err := env.service.replaceDatabase(context.Background(), session.DBPath, session.ID); err != nil {
+	if err := env.service.replaceDatabase(context.Background(), session.DBPath, session.ID, session.Manifest.Branding); err != nil {
 		t.Fatalf("commit database: %v", err)
 	}
 

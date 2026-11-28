@@ -15,9 +15,17 @@ function normalizeCurrency(value) {
     return CURRENCY_FORMATS[value] ? value : "RUB";
 }
 
+function normalizeBrandName(value) {
+    const name = String(value ?? "").trim();
+    return name || DEFAULT_SETTINGS.brandName;
+}
+
 const DEFAULT_SETTINGS = {
     showPrices: true,
-    currency: "RUB"
+    currency: "RUB",
+    brandName: "Tatiana al sabor",
+    logoUrl: "",
+    showLogo: false
 };
 
 const MENU_LABELS = {
@@ -120,7 +128,10 @@ async function loadSettings() {
 
         state.settings = {
             showPrices: data.show_prices !== false,
-            currency: normalizeCurrency(data.currency)
+            currency: normalizeCurrency(data.currency),
+            brandName: normalizeBrandName(data.brand_name),
+            logoUrl: typeof data.logo_url === "string" ? data.logo_url : "",
+            showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== ""
         };
     } catch (error) {
         // Настройки недоступны: сохраняем безопасные значения по умолчанию.
@@ -129,7 +140,54 @@ async function loadSettings() {
     }
 }
 
+function updateBrandLogo() {
+    const mark = document.querySelector("[data-brand-mark]");
+    if (!mark) {
+        return;
+    }
+
+    const image = mark.querySelector("[data-brand-logo]");
+    if (!image) {
+        return;
+    }
+
+    if (!image.dataset.fallbackBound) {
+        image.dataset.fallbackBound = "true";
+        image.addEventListener("error", () => {
+            image.hidden = true;
+            image.removeAttribute("src");
+            mark.hidden = true;
+        });
+    }
+
+    const logoUrl = state.settings.showLogo ? state.settings.logoUrl : "";
+    if (!logoUrl) {
+        image.hidden = true;
+        image.removeAttribute("src");
+        mark.hidden = true;
+        return;
+    }
+
+    if (image.getAttribute("src") !== logoUrl) {
+        image.src = logoUrl;
+    }
+    image.hidden = false;
+    mark.hidden = false;
+}
+
 function updatePublicCopy() {
+    const brandName = state.settings.brandName;
+    document.querySelectorAll("[data-brand-name]").forEach((element) => {
+        element.textContent = brandName;
+        element.title = brandName;
+    });
+    const brandLink = document.querySelector("[data-brand-link]");
+    if (brandLink) {
+        brandLink.setAttribute("aria-label", `${brandName} — на главную`);
+    }
+
+    updateBrandLogo();
+
     const pricesVisible = showPrices();
 
     const menuNote = document.querySelector("#menu-note");

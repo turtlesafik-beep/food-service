@@ -12,6 +12,16 @@ type manifest struct {
 	Database          databaseInfo     `json:"database"`
 	Counts            map[string]int64 `json:"counts"`
 	Photos            []photoInfo      `json:"photos"`
+	Branding          *brandingInfo    `json:"branding,omitempty"`
+}
+
+// brandingInfo carries the site logo setting and its file association. The
+// logo file itself is archived with the other uploads, so a restore can rebuild
+// the complete state. Older archives have no branding object and are treated
+// as "no logo", which keeps the plate emoji fallback.
+type brandingInfo struct {
+	LogoURL  string `json:"logo_url,omitempty"`
+	ShowLogo bool   `json:"show_logo"`
 }
 
 type databaseInfo struct {

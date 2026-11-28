@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	maxDishPhotoBytes  = 5 << 20
+	maxDishPhotoBytes  = 20 << 20
 	dishPhotoURLPrefix = "/media/dishes/"
 )
 
@@ -452,7 +452,7 @@ func (h *Handler) UploadDishPhoto(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(maxDishPhotoBytes); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			http.Error(w, "Файл слишком большой. Максимум 5 МБ.", http.StatusRequestEntityTooLarge)
+			http.Error(w, "Файл слишком большой. Максимум 20 МБ.", http.StatusRequestEntityTooLarge)
 			return
 		}
 		http.Error(w, "Не удалось прочитать файл.", http.StatusBadRequest)
@@ -476,7 +476,7 @@ func (h *Handler) UploadDishPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(data) > maxDishPhotoBytes {
-		http.Error(w, "Файл слишком большой. Максимум 5 МБ.", http.StatusRequestEntityTooLarge)
+		http.Error(w, "Файл слишком большой. Максимум 20 МБ.", http.StatusRequestEntityTooLarge)
 		return
 	}
 

@@ -1,12 +1,55 @@
 package settings
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// Small real images: transparent PNG, JPEG and WebP. Embedding them keeps the
+// upload tests independent of image processing tools on the build machine.
+const (
+	testTransparentPNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAD0lEQVR4nGNgGAUMDAwMAAEIAAGRKR9tAAAAAElFTkSuQmCC"
+	testJPEG           = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q=="
+	testWebP           = "UklGRkgAAABXRUJQVlA4WAoAAAAQAAAABwAABwAAQUxQSAkAAAABBxAREYiI/gcAVlA4IBgAAAAwAQCdASoIAAgAAUAmJaQAA3AA/v02aAA="
+)
+
+func testImage(t *testing.T, encoded string) []byte {
+	t.Helper()
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		t.Fatalf("decode test image: %v", err)
+	}
+	return data
+}
+
+func uploadLogoRequest(t *testing.T, filename string, data []byte) *http.Request {
+	t.Helper()
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("logo", filename)
+	if err != nil {
+		t.Fatalf("create form file: %v", err)
+	}
+	if _, err := part.Write(data); err != nil {
+		t.Fatalf("write form file: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/settings/logo", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	return request
+}
 
 func TestPublicHandlerReturnsStoredSettings(t *testing.T) {
 	service := newTestService(t)
@@ -28,6 +71,9 @@ func TestPublicHandlerReturnsStoredSettings(t *testing.T) {
 	}
 	if !value.ShowPrices || value.Currency != CurrencyRUB {
 		t.Errorf("response = %+v, want defaults", value)
+	}
+	if value.BrandName != DefaultBrandName {
+		t.Errorf("brand name = %q, want default %q", value.BrandName, DefaultBrandName)
 	}
 }
 
@@ -66,7 +112,7 @@ func TestUpdateHandlerSavesSettings(t *testing.T) {
 	request := httptest.NewRequest(
 		http.MethodPut,
 		"/api/admin/settings",
-		strings.NewReader(`{"show_prices":false,"currency":"ARS"}`),
+		strings.NewReader(`{"show_prices":false,"currency":"ARS","brand_name":"Casa Tatiana"}`),
 	)
 	handler.Update(recorder, request)
 
@@ -80,5 +126,161 @@ func TestUpdateHandlerSavesSettings(t *testing.T) {
 	}
 	if value.ShowPrices || value.Currency != CurrencyARS {
 		t.Errorf("response = %+v, want show_prices=false currency=ARS", value)
+	}
+	if value.BrandName != "Casa Tatiana" {
+		t.Errorf("brand name = %q, want %q", value.BrandName, "Casa Tatiana")
+	}
+
+	saved, err := service.Get()
+	if err != nil {
+		t.Fatalf("read saved settings: %v", err)
+	}
+	if saved.BrandName != "Casa Tatiana" {
+		t.Errorf("saved brand name = %q, want %q", saved.BrandName, "Casa Tatiana")
+	}
+}
+
+func TestLogoUploadReplaceAndDelete(t *testing.T) {
+	service := newTestService(t)
+	uploadDir := t.TempDir()
+	handler := &Handler{Service: service, UploadDir: uploadDir}
+
+	// Transparent PNG is stored byte-for-byte, so alpha is preserved.
+	pngData := testImage(t, testTransparentPNG)
+	recorder := httptest.NewRecorder()
+	handler.UploadLogo(recorder, uploadLogoRequest(t, "logo.png", pngData))
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("PNG upload status = %d, body: %s", recorder.Code, recorder.Body.String())
+	}
+
+	var uploaded SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&uploaded); err != nil {
+		t.Fatalf("decode upload response: %v", err)
+	}
+	if !strings.HasPrefix(uploaded.LogoURL, LogoURLPrefix) || uploaded.ShowLogo {
+		t.Fatalf("uploaded settings = %+v, want stored and disabled logo", uploaded)
+	}
+	firstName := strings.TrimPrefix(uploaded.LogoURL, LogoURLPrefix)
+	firstPath := filepath.Join(uploadDir, firstName)
+	saved, err := os.ReadFile(firstPath)
+	if err != nil {
+		t.Fatalf("read stored logo: %v", err)
+	}
+	if !bytes.Equal(saved, pngData) {
+		t.Fatal("stored PNG differs from the uploaded bytes")
+	}
+
+	// Enabling is allowed only while the referenced file exists.
+	recorder = httptest.NewRecorder()
+	handler.Update(recorder, httptest.NewRequest(
+		http.MethodPut,
+		"/api/admin/settings",
+		strings.NewReader(`{"show_logo":true}`),
+	))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("enable logo status = %d, body: %s", recorder.Code, recorder.Body.String())
+	}
+	var enabled SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&enabled); err != nil {
+		t.Fatalf("decode enable response: %v", err)
+	}
+	if !enabled.ShowLogo {
+		t.Fatalf("logo was not enabled: %+v", enabled)
+	}
+
+	// Replacing uses a new file name, keeps the switch and removes the old file.
+	recorder = httptest.NewRecorder()
+	handler.UploadLogo(recorder, uploadLogoRequest(t, "logo.jpg", testImage(t, testJPEG)))
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("JPEG upload status = %d, body: %s", recorder.Code, recorder.Body.String())
+	}
+	var replaced SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&replaced); err != nil {
+		t.Fatalf("decode replace response: %v", err)
+	}
+	if replaced.LogoURL == uploaded.LogoURL || !replaced.ShowLogo {
+		t.Fatalf("replaced settings = %+v", replaced)
+	}
+	if _, err := os.Stat(firstPath); !os.IsNotExist(err) {
+		t.Fatalf("previous logo file was not removed")
+	}
+	if _, err := os.Stat(filepath.Join(uploadDir, strings.TrimPrefix(replaced.LogoURL, LogoURLPrefix))); err != nil {
+		t.Fatalf("replacement logo file is missing: %v", err)
+	}
+
+	// WebP is accepted and still replaces the previous file.
+	recorder = httptest.NewRecorder()
+	handler.UploadLogo(recorder, uploadLogoRequest(t, "logo.webp", testImage(t, testWebP)))
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("WebP upload status = %d, body: %s", recorder.Code, recorder.Body.String())
+	}
+
+	recorder = httptest.NewRecorder()
+	handler.DeleteLogo(recorder, httptest.NewRequest(http.MethodDelete, "/api/admin/settings/logo", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("delete logo status = %d, body: %s", recorder.Code, recorder.Body.String())
+	}
+	var removed SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&removed); err != nil {
+		t.Fatalf("decode delete response: %v", err)
+	}
+	if removed.LogoURL != "" || removed.ShowLogo {
+		t.Fatalf("deleted settings = %+v, want no logo", removed)
+	}
+	entries, err := os.ReadDir(uploadDir)
+	if err != nil {
+		t.Fatalf("read upload dir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("logo files were not deleted: %#v", entries)
+	}
+}
+
+func TestLogoCannotBeEnabledWithoutFile(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service, UploadDir: t.TempDir()}
+
+	recorder := httptest.NewRecorder()
+	handler.Update(recorder, httptest.NewRequest(
+		http.MethodPut,
+		"/api/admin/settings",
+		strings.NewReader(`{"show_logo":true}`),
+	))
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", recorder.Code)
+	}
+
+	// A database reference whose file has disappeared must not be shown.
+	if _, err := service.SetLogo(LogoURLPrefix + "missing.png"); err != nil {
+		t.Fatalf("store stale logo: %v", err)
+	}
+	recorder = httptest.NewRecorder()
+	handler.GetPublic(recorder, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("public settings status = %d", recorder.Code)
+	}
+	var value SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&value); err != nil {
+		t.Fatalf("decode public settings: %v", err)
+	}
+	if value.LogoURL != "" || value.ShowLogo {
+		t.Fatalf("missing logo was exposed: %+v", value)
+	}
+}
+
+func TestLogoRejectsNonImageUpload(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service, UploadDir: t.TempDir()}
+
+	for name, data := range map[string][]byte{
+		"plain text":       []byte("<script>alert(1)</script>"),
+		"spoofed PNG head": append([]byte("\x89PNG\r\n\x1a\n"), []byte("<script>alert(1)</script>")...),
+		"spoofed WebP":     []byte("RIFF\x10\x00\x00\x00WEBPVP8 <script>"),
+	} {
+		recorder := httptest.NewRecorder()
+		handler.UploadLogo(recorder, uploadLogoRequest(t, "evil.png", data))
+		if recorder.Code != http.StatusUnsupportedMediaType {
+			t.Fatalf("%s: status = %d, want 415", name, recorder.Code)
+		}
 	}
 }

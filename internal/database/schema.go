@@ -103,6 +103,9 @@ func InitSchema(db *sql.DB) error {
 		show_prices INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1)),
 		currency TEXT NOT NULL DEFAULT 'RUB'
 			CHECK (currency IN ('RUB', 'USD', 'ARS')),
+		brand_name TEXT NOT NULL DEFAULT 'Tatiana al sabor',
+		logo_url TEXT NOT NULL DEFAULT '',
+		show_logo INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1)),
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -167,6 +170,34 @@ func InitSchema(db *sql.DB) error {
 		VALUES (1, 1, 'RUB')
 	`); err != nil {
 		return fmt.Errorf("initialize site settings: %w", err)
+	}
+
+	// CREATE TABLE IF NOT EXISTS does not add columns to an existing database.
+	// Add the brand name before the currency migration so that migration can
+	// copy it into the rebuilt table.
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"brand_name",
+		"TEXT NOT NULL DEFAULT 'Tatiana al sabor'",
+	); err != nil {
+		return fmt.Errorf("add site_settings.brand_name column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"logo_url",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.logo_url column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"show_logo",
+		"INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1))",
+	); err != nil {
+		return fmt.Errorf("add site_settings.show_logo column: %w", err)
 	}
 
 	if err := migrateSiteSettingsCurrency(db); err != nil {
@@ -306,13 +337,16 @@ func migrateSiteSettingsCurrency(db *sql.DB) error {
 			show_prices INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1)),
 			currency TEXT NOT NULL DEFAULT 'RUB'
 				CHECK (currency IN ('RUB', 'USD', 'ARS')),
+			brand_name TEXT NOT NULL DEFAULT 'Tatiana al sabor',
+			logo_url TEXT NOT NULL DEFAULT '',
+			show_logo INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1)),
 			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`
-		INSERT INTO site_settings_migrated (id, show_prices, currency, updated_at)
+		INSERT INTO site_settings_migrated (id, show_prices, currency, brand_name, logo_url, show_logo, updated_at)
 		SELECT id,
 		       show_prices,
 		       CASE
@@ -320,6 +354,9 @@ func migrateSiteSettingsCurrency(db *sql.DB) error {
 		           WHEN currency IN ('RUB', 'USD', 'ARS') THEN currency
 		           ELSE 'RUB'
 		       END,
+		       brand_name,
+		       logo_url,
+		       show_logo,
 		       updated_at
 		FROM site_settings
 	`); err != nil {

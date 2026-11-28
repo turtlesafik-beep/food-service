@@ -17,23 +17,30 @@ func (s *Service) Get() (SiteSettings, error) {
 	var (
 		showPrices int
 		currency   string
+		brandName  string
+		logoURL    string
+		showLogo   int
 	)
 
 	err := s.DB.QueryRow(`
-		SELECT show_prices, currency
+		SELECT show_prices, currency, brand_name, logo_url, show_logo
 		FROM site_settings
 		WHERE id = 1
-	`).Scan(&showPrices, &currency)
+	`).Scan(&showPrices, &currency, &brandName, &logoURL, &showLogo)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, err := s.DB.Exec(`
-			INSERT OR IGNORE INTO site_settings (id, show_prices, currency)
-			VALUES (1, 1, 'RUB')
-		`); err != nil {
+			INSERT OR IGNORE INTO site_settings (id, show_prices, currency, brand_name)
+			VALUES (1, 1, 'RUB', ?)
+		`, DefaultBrandName); err != nil {
 			return SiteSettings{}, fmt.Errorf("create site settings: %w", err)
 		}
 
-		return SiteSettings{ShowPrices: true, Currency: DefaultCurrency}, nil
+		return SiteSettings{
+			ShowPrices: true,
+			Currency:   DefaultCurrency,
+			BrandName:  DefaultBrandName,
+		}, nil
 	}
 	if err != nil {
 		return SiteSettings{}, fmt.Errorf("get site settings: %w", err)
@@ -43,20 +50,30 @@ func (s *Service) Get() (SiteSettings, error) {
 		currency = NormalizeCurrency(currency)
 	}
 
+	logoURL = strings.TrimSpace(logoURL)
+
 	return SiteSettings{
 		ShowPrices: showPrices != 0,
 		Currency:   currency,
+		BrandName:  NormalizeBrandName(brandName),
+		LogoURL:    logoURL,
+		// A logo cannot be shown when no file is configured. The handler also
+		// verifies that the referenced file still exists.
+		ShowLogo: showLogo != 0 && logoURL != "",
 	}, nil
 }
 
 func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
-	if _, err := s.Get(); err != nil {
+	current, err := s.Get()
+	if err != nil {
 		return SiteSettings{}, err
 	}
 
 	var (
 		showPrices any
 		currency   any
+		brandName  any
+		showLogo   any
 	)
 
 	if input.ShowPrices != nil {
@@ -75,16 +92,80 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		currency = value
 	}
 
-	_, err := s.DB.Exec(`
+	if input.BrandName != nil {
+		brandName = NormalizeBrandName(*input.BrandName)
+	}
+
+	if input.ShowLogo != nil {
+		if *input.ShowLogo && current.LogoURL == "" {
+			return SiteSettings{}, ErrLogoNotUploaded
+		}
+		if *input.ShowLogo {
+			showLogo = 1
+		} else {
+			showLogo = 0
+		}
+	}
+
+	_, err = s.DB.Exec(`
 		UPDATE site_settings
 		SET show_prices = COALESCE(?, show_prices),
 		    currency = COALESCE(?, currency),
+		    brand_name = COALESCE(?, brand_name),
+		    show_logo = COALESCE(?, show_logo),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1
-	`, showPrices, currency)
+	`, showPrices, currency, brandName, showLogo)
 	if err != nil {
 		return SiteSettings{}, fmt.Errorf("update site settings: %w", err)
 	}
 
 	return s.Get()
+}
+
+// SetLogo stores the uploaded logo location and returns the previous one so
+// the caller can delete the replaced file. It does not change the visibility
+// switch: the administrator explicitly enables the logo.
+func (s *Service) SetLogo(logoURL string) (string, error) {
+	if _, err := s.Get(); err != nil {
+		return "", err
+	}
+
+	var previous string
+	if err := s.DB.QueryRow(`SELECT logo_url FROM site_settings WHERE id = 1`).Scan(&previous); err != nil {
+		return "", fmt.Errorf("read previous site logo: %w", err)
+	}
+
+	if _, err := s.DB.Exec(`
+		UPDATE site_settings
+		SET logo_url = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, strings.TrimSpace(logoURL)); err != nil {
+		return "", fmt.Errorf("save site logo: %w", err)
+	}
+
+	return strings.TrimSpace(previous), nil
+}
+
+// ClearLogo removes the logo association, forces the visibility switch off and
+// returns the previous URL so the caller can delete the file.
+func (s *Service) ClearLogo() (string, error) {
+	if _, err := s.Get(); err != nil {
+		return "", err
+	}
+
+	var previous string
+	if err := s.DB.QueryRow(`SELECT logo_url FROM site_settings WHERE id = 1`).Scan(&previous); err != nil {
+		return "", fmt.Errorf("read site logo: %w", err)
+	}
+
+	if _, err := s.DB.Exec(`
+		UPDATE site_settings
+		SET logo_url = '', show_logo = 0, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`); err != nil {
+		return "", fmt.Errorf("remove site logo: %w", err)
+	}
+
+	return strings.TrimSpace(previous), nil
 }

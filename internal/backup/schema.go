@@ -21,7 +21,9 @@ const (
 // notification_outbox is deliberately absent: it is technical delivery state
 // and must never be restored from an old archive. restore_state is service
 // state and site_settings is global site configuration; both are also never
-// copied, so site settings survive a restore.
+// copied as tables, so site settings survive a restore. The logo fields are
+// the exception: they are stored in the manifest together with the archived
+// logo file so branding can be restored atomically with the photos.
 type tableSpec struct {
 	name    string
 	columns []string

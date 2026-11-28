@@ -225,7 +225,7 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		return restoreSummary{}, abort(fmt.Errorf("sync photo directory: %w", err))
 	}
 
-	if err := s.replaceDatabase(ctx, session.DBPath, session.ID); err != nil {
+	if err := s.replaceDatabase(ctx, session.DBPath, session.ID, session.Manifest.Branding); err != nil {
 		if errors.Is(err, errRestoreCommitUnknown) {
 			gateHeld = false
 			restoreFinished = true
@@ -318,7 +318,7 @@ func restorePhotoDirectory(journal restoreJournal) error {
 	return syncDir(parent)
 }
 
-func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID string) error {
+func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID string, branding *brandingInfo) error {
 	db, err := sql.Open("sqlite", database.DSN(s.cfg.DBPath))
 	if err != nil {
 		return fmt.Errorf("open database for restore: %w", err)
@@ -390,6 +390,10 @@ func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID s
 		}
 	}
 
+	if err := s.restoreBranding(ctx, conn, branding); err != nil {
+		return err
+	}
+
 	if _, err := conn.ExecContext(ctx, `
 		INSERT INTO main.restore_state (id, restore_id, applied_at)
 		VALUES (1, ?, CURRENT_TIMESTAMP)
@@ -446,6 +450,41 @@ func restoreStateApplied(ctx context.Context, dbPath, operationID string) (bool,
 		return false, err
 	}
 	return applied == operationID, nil
+}
+
+// restoreBranding updates only the logo fields of the global site settings.
+// The other settings intentionally survive a restore. Archives created before
+// logo support have no branding object: they clear the logo and the public
+// site returns to the plate emoji.
+func (s *Service) restoreBranding(ctx context.Context, conn *sql.Conn, branding *brandingInfo) error {
+	logoURL := ""
+	showLogo := 0
+
+	if branding != nil {
+		candidate := strings.TrimSpace(branding.LogoURL)
+		if candidate != "" {
+			if name, ok := photoName(candidate); ok {
+				path := filepath.Join(s.cfg.UploadDir, name)
+				if info, err := os.Stat(path); err == nil && !info.IsDir() {
+					logoURL = candidate
+					if branding.ShowLogo {
+						showLogo = 1
+					}
+				} else {
+					log.Printf("backup: restored logo %s is missing; using emoji fallback", name)
+				}
+			}
+		}
+	}
+
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE main.site_settings
+		SET logo_url = ?, show_logo = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, logoURL, showLogo); err != nil {
+		return fmt.Errorf("restore site branding: %w", err)
+	}
+	return nil
 }
 
 func quoteAll(columns []string) []string {

@@ -234,6 +234,9 @@ func (s *Service) extractAndValidate(
 	if err := comparePhotos(archiveManifest.Photos, photos); err != nil {
 		return nil, err
 	}
+	if err := validateBranding(archiveManifest.Branding, photos); err != nil {
+		return nil, err
+	}
 
 	if err := s.validateDatabaseFile(ctx, dbPath, photos, archiveManifest); err != nil {
 		return nil, err
@@ -351,6 +354,21 @@ func validateManifest(value manifest) error {
 		if value.Counts[table] < 0 {
 			return fmt.Errorf("%w: неверное количество строк", ErrBadArchive)
 		}
+	}
+	return nil
+}
+
+func validateBranding(branding *brandingInfo, photos map[string]photoInfo) error {
+	if branding == nil || branding.LogoURL == "" {
+		return nil
+	}
+
+	name, ok := photoName(branding.LogoURL)
+	if !ok {
+		return fmt.Errorf("%w: некорректная ссылка на логотип в манифесте", ErrBadArchive)
+	}
+	if _, exists := photos[name]; !exists {
+		return fmt.Errorf("%w: в архиве отсутствует логотип %s", ErrBadArchive, name)
 	}
 	return nil
 }

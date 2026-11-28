@@ -1208,7 +1208,7 @@ function renderDishForm(dish, recipe, categories = state.categories) {
                             Удалить фото
                         </button>
                         <p class="hint">
-                            JPEG, PNG или WebP, до 5 МБ. Фото необязательно: в меню оно показывается только при раскрытии блюда.
+                            JPEG, PNG или WebP, до 20 МБ. Фото необязательно: в меню оно показывается только при раскрытии блюда.
                         </p>
                     </div>
                 </div>
@@ -1580,9 +1580,9 @@ function renderDishForm(dish, recipe, categories = state.categories) {
                 return;
             }
 
-            if (file.size > 5 * 1024 * 1024) {
+            if (file.size > 20 * 1024 * 1024) {
                 photoInput.value = "";
-                toast("Файл слишком большой. Максимум 5 МБ.", "error");
+                toast("Файл слишком большой. Максимум 20 МБ.", "error");
                 return;
             }
 
@@ -2715,6 +2715,60 @@ function renderSettingsPageContent(settings) {
             <form class="backup-card settings-form" id="site-settings-form">
                 <div class="settings-row">
                     <div class="settings-row-copy">
+                        <h2>Название бренда</h2>
+                        <p class="backup-description">
+                            Название отображается в шапке и подвале публичного сайта
+                            каллиграфическим шрифтом. Можно ввести произвольную фразу.
+                        </p>
+                    </div>
+                    <div class="form-field settings-brand">
+                        <label for="setting-brand-name">Название бренда</label>
+                        <input
+                            type="text"
+                            id="setting-brand-name"
+                            value="${escapeHtml(settings.brand_name || "Tatiana al sabor")}"
+                            autocomplete="off"
+                        >
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-copy">
+                        <h2>Логотип сайта</h2>
+                        <p class="backup-description">
+                            Логотип показывается в шапке публичного сайта слева от названия
+                            бренда. Если логотип не загружен или выключен, используется
+                            прежний эмодзи тарелки.
+                        </p>
+                        <label class="checkbox-label settings-checkbox settings-logo-toggle">
+                            <input type="checkbox" id="setting-show-logo" ${settings.show_logo ? "checked" : ""}>
+                            <span>Показывать логотип</span>
+                        </label>
+                    </div>
+                    <div class="settings-logo-editor">
+                        <div class="settings-logo-preview" id="settings-logo-preview">
+                            ${settings.logo_url
+                                ? `<img src="${escapeHtml(settings.logo_url)}" alt="Логотип сайта">`
+                                : `<div class="settings-logo-empty">Логотип не загружен</div>`}
+                        </div>
+                        <div class="settings-logo-controls">
+                            <input type="file" id="settings-logo-input" accept="image/png,image/jpeg,image/webp" hidden>
+                            <button type="button" class="secondary-button" id="settings-logo-upload">
+                                ${settings.logo_url ? "Заменить логотип" : "Загрузить логотип"}
+                            </button>
+                            <button type="button" class="secondary-button settings-logo-remove" id="settings-logo-remove" ${settings.logo_url ? "" : "hidden"}>
+                                Удалить логотип
+                            </button>
+                            <p class="hint">
+                                PNG (включая прозрачный фон), JPG/JPEG или WebP, до 20 МБ.
+                                После загрузки включите переключатель и сохраните настройки.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-copy">
                         <h2>Отображение цен</h2>
                         <p class="backup-description">
                             Если выключено, стоимость блюд, корзины, заказа и итоговые суммы
@@ -2754,9 +2808,103 @@ function renderSettingsPageContent(settings) {
     `;
 
     const form = pageContent.querySelector("#site-settings-form");
+    const brandName = pageContent.querySelector("#setting-brand-name");
     const showPrices = pageContent.querySelector("#setting-show-prices");
     const currency = pageContent.querySelector("#setting-currency");
+    const showLogo = pageContent.querySelector("#setting-show-logo");
+    const logoPreview = pageContent.querySelector("#settings-logo-preview");
+    const logoInput = pageContent.querySelector("#settings-logo-input");
+    const logoUploadButton = pageContent.querySelector("#settings-logo-upload");
+    const logoRemoveButton = pageContent.querySelector("#settings-logo-remove");
     const saveButton = pageContent.querySelector("#settings-save-button");
+    let hasLogo = Boolean(settings.logo_url);
+
+    setLogoControls(settings);
+
+    function setLogoControls(value) {
+        hasLogo = Boolean(value.logo_url);
+
+        if (hasLogo) {
+            logoPreview.innerHTML = `<img src="${escapeHtml(value.logo_url)}" alt="Логотип сайта">`;
+            const image = logoPreview.querySelector("img");
+            if (image) {
+                image.addEventListener("error", () => {
+                    logoPreview.innerHTML = `<div class="settings-logo-empty">Не удалось загрузить логотип</div>`;
+                }, { once: true });
+            }
+        } else {
+            logoPreview.innerHTML = `<div class="settings-logo-empty">Логотип не загружен</div>`;
+        }
+
+        logoUploadButton.textContent = hasLogo ? "Заменить логотип" : "Загрузить логотип";
+        logoRemoveButton.hidden = !hasLogo;
+        showLogo.disabled = !hasLogo;
+        showLogo.checked = hasLogo ? Boolean(value.show_logo) : false;
+    }
+
+    logoUploadButton.addEventListener("click", () => {
+        logoInput.click();
+    });
+
+    logoInput.addEventListener("change", async () => {
+        const file = logoInput.files && logoInput.files[0] ? logoInput.files[0] : null;
+        if (!file) {
+            return;
+        }
+
+        const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+        if (file.type && !allowedTypes.includes(file.type)) {
+            logoInput.value = "";
+            toast("Поддерживаются только PNG, JPG/JPEG и WebP.", "error");
+            return;
+        }
+
+        if (file.size > 20 * 1024 * 1024) {
+            logoInput.value = "";
+            toast("Файл слишком большой. Максимум 20 МБ.", "error");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("logo", file, file.name || "site-logo");
+
+        logoUploadButton.disabled = true;
+        logoRemoveButton.disabled = true;
+        logoUploadButton.textContent = "Загружаем…";
+
+        try {
+            const updated = await api("/api/admin/settings/logo", {
+                method: "POST",
+                body: formData
+            });
+            setLogoControls(updated);
+            toast("Логотип загружен. Включите переключатель и сохраните настройки.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            logoInput.value = "";
+            logoUploadButton.disabled = false;
+            logoRemoveButton.disabled = false;
+            logoUploadButton.textContent = hasLogo ? "Заменить логотип" : "Загрузить логотип";
+        }
+    });
+
+    logoRemoveButton.addEventListener("click", async () => {
+        if (!window.confirm("Удалить загруженный логотип? В шапке снова будет эмодзи тарелки.")) {
+            return;
+        }
+
+        logoRemoveButton.disabled = true;
+        try {
+            const updated = await api("/api/admin/settings/logo", { method: "DELETE" });
+            setLogoControls(updated);
+            toast("Логотип удалён.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            logoRemoveButton.disabled = false;
+        }
+    });
 
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -2768,13 +2916,17 @@ function renderSettingsPageContent(settings) {
             const updated = await api("/api/admin/settings", {
                 method: "PUT",
                 body: JSON.stringify({
+                    brand_name: brandName.value,
                     show_prices: showPrices.checked,
-                    currency: currency.value
+                    currency: currency.value,
+                    show_logo: showLogo.checked
                 })
             });
 
+            brandName.value = updated.brand_name;
             showPrices.checked = updated.show_prices;
             currency.value = updated.currency;
+            setLogoControls(updated);
             toast("Настройки сайта сохранены.", "success");
         } catch (error) {
             toast(error.message, "error");

@@ -428,6 +428,11 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		return nil, err
 	}
 
+	branding, err := s.brandingForBackup(ctx, photos)
+	if err != nil {
+		return nil, err
+	}
+
 	counts, fingerprint, version, err := s.inspectSnapshot(ctx, dbPath)
 	if err != nil {
 		return nil, err
@@ -452,12 +457,58 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 			Size:   dbInfo.Size(),
 			SHA256: dbInfo.hash,
 		},
-		Counts: counts,
-		Photos: photos,
+		Counts:   counts,
+		Photos:   photos,
+		Branding: branding,
 	}
 
 	success = true
 	return artifacts, nil
+}
+
+// brandingForBackup records the site logo setting only when its file was
+// actually staged. A stale database reference therefore cannot make the
+// archive inconsistent; the storefront already falls back to the emoji.
+func (s *Service) brandingForBackup(ctx context.Context, photos []photoInfo) (*brandingInfo, error) {
+	branding := &brandingInfo{}
+
+	var (
+		logoURL  string
+		showLogo int
+	)
+	err := s.cfg.DB.QueryRowContext(ctx, `
+		SELECT logo_url, show_logo
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&logoURL, &showLogo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return branding, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read site branding: %w", err)
+	}
+
+	logoURL = strings.TrimSpace(logoURL)
+	if logoURL == "" {
+		return branding, nil
+	}
+
+	name, ok := photoName(logoURL)
+	if !ok {
+		log.Printf("backup: ignoring invalid site logo URL %q", logoURL)
+		return branding, nil
+	}
+	for _, photo := range photos {
+		if photo.Name != name {
+			continue
+		}
+		branding.LogoURL = logoURL
+		branding.ShowLogo = showLogo != 0
+		return branding, nil
+	}
+
+	log.Printf("backup: site logo file %s is missing and was not included", name)
+	return branding, nil
 }
 
 type fileDigest struct {
@@ -512,8 +563,9 @@ func (s *Service) snapshotDatabase(ctx context.Context, destination string) erro
 	// notification_outbox is technical delivery state and is explicitly
 	// excluded from archives, including its table definition. restore_state is
 	// service state and site_settings is global site configuration that must
-	// survive a restore. The VACUUM rewrites the database so deleted rows do not
-	// remain in free pages.
+	// survive a restore. Logo settings are copied into the manifest instead so
+	// the logo file and its visibility are restored together. The VACUUM
+	// rewrites the database so deleted rows do not remain in free pages.
 	if _, err := db.ExecContext(ctx, `DROP TABLE IF EXISTS notification_outbox`); err != nil {
 		return fmt.Errorf("remove outbox from snapshot: %w", err)
 	}

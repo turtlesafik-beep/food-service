@@ -69,7 +69,8 @@ func main() {
 	}
 
 	settingsHandler := &settings.Handler{
-		Service: settingsService,
+		Service:   settingsService,
+		UploadDir: configuredUploadDir(),
 	}
 
 	if telegramConfig, err := notifications.LoadConfig(); err != nil {
@@ -135,6 +136,17 @@ func main() {
 			settingsHandler.GetAdmin(w, r)
 		case http.MethodPut:
 			settingsHandler.Update(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
+	mux.HandleFunc("/api/admin/settings/logo", adminAuth(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost:
+			settingsHandler.UploadLogo(w, r)
+		case http.MethodDelete:
+			settingsHandler.DeleteLogo(w, r)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
