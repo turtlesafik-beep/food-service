@@ -1,18 +1,10 @@
 "use strict";
 
-const CART_STORAGE_KEY = "food-service-cart-v1";
-
-const CURRENCY_FORMATS = {
-    RUB: { prefix: "", suffix: " ₽" },
-    USD: { prefix: "$", suffix: "" },
-    ARS: { prefix: "ARS ", suffix: "" }
-};
+const cartCore = window.FoodServiceCart;
+const CART_STORAGE_KEY = cartCore.key;
 
 function normalizeCurrency(value) {
-    if (value === "MXN") {
-        return "ARS";
-    }
-    return CURRENCY_FORMATS[value] ? value : "RUB";
+    return cartCore.normalizeCurrency(value);
 }
 
 function normalizeBrandName(value) {
@@ -134,6 +126,7 @@ let lastCheckoutTrigger = null;
 let menuRequestId = 0;
 let categoryRequestId = 0;
 let cartBumpAnimation = null;
+let hashScrollFrame = 0;
 
 function escapeHtml(value) {
     return String(value ?? "")
@@ -145,17 +138,15 @@ function escapeHtml(value) {
 }
 
 function hasPrice(value) {
-    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+    return cartCore.hasPrice(value);
 }
 
 function formatMoney(value) {
-    const number = Number(value) || 0;
-    const format = CURRENCY_FORMATS[state.settings.currency] || CURRENCY_FORMATS.RUB;
-    return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
+    return cartCore.formatMoney(value, state.settings.currency);
 }
 
 function formatPrice(value) {
-    return hasPrice(value) ? formatMoney(value) : "Стоимость уточняется";
+    return cartCore.formatPrice(value, state.settings.currency);
 }
 
 function showPrices() {
@@ -387,6 +378,7 @@ function updatePublicCopy() {
     }
 
     renderContacts();
+    scheduleHashScroll();
 }
 
 function renderContacts() {
@@ -579,42 +571,12 @@ function toast(message, type = "info") {
 }
 
 function loadCart() {
-    try {
-        const raw = localStorage.getItem(CART_STORAGE_KEY);
-        const parsed = JSON.parse(raw || "[]");
-
-        if (!Array.isArray(parsed)) {
-            return [];
-        }
-
-        const merged = new Map();
-
-        for (const item of parsed) {
-            const dishId = Number(item && (item.dishId ?? item.dish_id));
-            const quantity = Number(item && item.quantity);
-
-            if (!Number.isInteger(dishId) || dishId <= 0) {
-                continue;
-            }
-            if (!Number.isInteger(quantity) || quantity <= 0) {
-                continue;
-            }
-
-            merged.set(dishId, (merged.get(dishId) || 0) + quantity);
-        }
-
-        return [...merged.entries()].map(([dishId, quantity]) => ({ dishId, quantity }));
-    } catch (error) {
-        return [];
-    }
+    return cartCore.readCart();
 }
 
 function saveCart() {
-    try {
-        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.cart));
-    } catch (error) {
-        // Приватный режим или переполненное хранилище: корзина продолжит работать в памяти.
-    }
+    state.cart = cartCore.normalizeCart(state.cart);
+    cartCore.writeCart(state.cart);
 }
 
 function getDish(dishId) {
@@ -627,38 +589,7 @@ function cartQuantityFor(dishId) {
 }
 
 function getCartDetails() {
-    const items = [];
-    let totalKnown = true;
-
-    for (const item of state.cart) {
-        const dish = getDish(item.dishId);
-        if (!dish) {
-            continue;
-        }
-
-        const lineTotal = hasPrice(dish.price)
-            ? Number(dish.price) * item.quantity
-            : null;
-
-        if (lineTotal === null) {
-            totalKnown = false;
-        }
-
-        items.push({
-            dish,
-            quantity: item.quantity,
-            lineTotal
-        });
-    }
-
-    return {
-        items,
-        totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0),
-        totalKnown,
-        total: totalKnown
-            ? items.reduce((sum, item) => sum + item.lineTotal, 0)
-            : null
-    };
+    return cartCore.cartDetails(state.cart, getDish);
 }
 
 function reconcileCart() {
@@ -1099,6 +1030,46 @@ function focusMenuChoice() {
 
 function scrollToMenu() {
     document.querySelector("#menu")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Content on the home page (menu placeholder, hero copy, contacts) is loaded
+// and rendered after the browser has already handled a cross-page #hash jump.
+// That changes section offsets, so re-apply the requested anchor once the
+// layout has settled. No hash means regular navigation is left untouched.
+function scrollToSectionHash() {
+    const hash = window.location.hash;
+    if (!hash || hash.length < 2) {
+        return;
+    }
+
+    let id;
+    try {
+        id = decodeURIComponent(hash.slice(1));
+    } catch (error) {
+        return;
+    }
+
+    const target = document.getElementById(id);
+    if (!target) {
+        return;
+    }
+
+    target.scrollIntoView({ block: "start" });
+}
+
+function scheduleHashScroll() {
+    if (!window.location.hash) {
+        return;
+    }
+
+    if (hashScrollFrame) {
+        window.cancelAnimationFrame(hashScrollFrame);
+    }
+
+    hashScrollFrame = window.requestAnimationFrame(() => {
+        hashScrollFrame = 0;
+        scrollToSectionHash();
+    });
 }
 
 function isMobileNavOpen() {
@@ -1942,7 +1913,20 @@ function bindEvents() {
 
     window.addEventListener("pageshow", () => {
         closeMobileNav({ restoreFocus: false });
+        // The gallery can change the same localStorage cart. When the browser
+        // restores this page from the back/forward cache, storage events are not
+        // fired, so refresh the in-memory cart here as well.
+        state.cart = loadCart();
+        if (state.menuLoaded) {
+            reconcileCart();
+        }
+        updateCartUI();
+        // A #section link must win over the restored scroll position.
+        scheduleHashScroll();
     });
+
+    window.addEventListener("load", scheduleHashScroll);
+
 
     menuList.addEventListener("click", handleMenuClick);
 
@@ -2093,6 +2077,7 @@ async function init() {
     updateMenuChoiceUI();
     renderMenuHeading();
     renderMenuPlaceholder();
+    scheduleHashScroll();
     loadCatalog();
 }
 

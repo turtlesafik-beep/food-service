@@ -1,7 +1,8 @@
 "use strict";
 
 const DEFAULT_BRAND_NAME = "Tatiana al sabor";
-const CART_STORAGE_KEY = "food-service-cart-v1";
+const cartCore = window.FoodServiceCart;
+const CART_STORAGE_KEY = cartCore.key;
 
 const galleryGrid = document.querySelector("#gallery-grid");
 const galleryStatus = document.querySelector("#gallery-status");
@@ -13,6 +14,12 @@ const lightboxCounter = document.querySelector("[data-lightbox-counter]");
 const lightboxClose = document.querySelector("[data-lightbox-close]");
 const lightboxPrev = document.querySelector("[data-lightbox-prev]");
 const lightboxNext = document.querySelector("[data-lightbox-next]");
+const cartDrawer = document.querySelector("#cart-drawer");
+const cartBackdrop = document.querySelector("#cart-backdrop");
+const cartBody = document.querySelector("#cart-body");
+const cartFoot = document.querySelector("#cart-foot");
+const cartClose = document.querySelector("#cart-close");
+const cartOpenButtons = document.querySelectorAll("[data-open-cart]");
 const mobileNav = document.querySelector("#mobile-nav");
 const mobileNavToggle = document.querySelector("[data-mobile-nav-toggle]");
 const mobileNavClose = document.querySelector("[data-mobile-nav-close]");
@@ -24,8 +31,18 @@ const state = {
     index: -1,
     lastFocus: null,
     touchStartX: 0,
-    touchStartY: 0
+    touchStartY: 0,
+    cart: [],
+    dishIndex: new Map(),
+    catalogLoaded: false,
+    catalogLoading: false,
+    catalogError: null,
+    isCartOpen: false,
+    showPrices: true,
+    currency: "RUB"
 };
+
+let lastCartTrigger = null;
 
 function escapeHtml(value) {
     return String(value ?? "")
@@ -106,25 +123,279 @@ function applyGalleryCopy(value) {
 }
 
 function updateCartCounters() {
-    let count = 0;
-
-    try {
-        const raw = localStorage.getItem(CART_STORAGE_KEY);
-        const items = JSON.parse(raw || "[]");
-
-        if (Array.isArray(items)) {
-            count = items.reduce((total, item) => {
-                const quantity = Number(item && item.quantity);
-                return Number.isInteger(quantity) && quantity > 0 ? total + quantity : total;
-            }, 0);
-        }
-    } catch (error) {
-        // The gallery header still works if storage is unavailable.
-    }
+    const count = state.cart.reduce((total, item) => {
+        const quantity = Number(item && item.quantity);
+        return Number.isInteger(quantity) && quantity > 0 ? total + quantity : total;
+    }, 0);
 
     document.querySelectorAll("[data-cart-count]").forEach((counter) => {
         counter.textContent = String(count);
     });
+}
+
+function getDish(dishId) {
+    return state.dishIndex.get(dishId) || null;
+}
+
+function getCartDetails() {
+    return cartCore.cartDetails(state.cart, getDish);
+}
+
+function showPrices() {
+    return state.showPrices !== false;
+}
+
+function hasPrice(value) {
+    return cartCore.hasPrice(value);
+}
+
+function formatMoney(value) {
+    return cartCore.formatMoney(value, state.currency);
+}
+
+function formatPrice(value) {
+    return cartCore.formatPrice(value, state.currency);
+}
+
+function persistCart() {
+    state.cart = cartCore.normalizeCart(state.cart);
+    cartCore.writeCart(state.cart);
+}
+
+function reconcileCart() {
+    if (!state.catalogLoaded) {
+        return;
+    }
+
+    const availableIds = new Set(state.dishIndex.keys());
+    const before = state.cart.length;
+
+    state.cart = state.cart.filter((item) => availableIds.has(item.dishId));
+
+    if (state.cart.length !== before) {
+        persistCart();
+        updateCartCounters();
+    }
+}
+
+async function loadCartCatalog() {
+    if (state.catalogLoading) {
+        return;
+    }
+
+    state.catalogLoading = true;
+    state.catalogError = null;
+
+    if (state.isCartOpen) {
+        renderCartDrawer();
+    }
+
+    try {
+        const response = await fetch("/api/dishes", { cache: "no-store" });
+        if (!response.ok) {
+            throw new Error(`Ошибка ${response.status}`);
+        }
+
+        const dishes = await response.json();
+        if (!Array.isArray(dishes)) {
+            throw new Error("Некорректный ответ сервера");
+        }
+
+        state.dishIndex = new Map();
+
+        for (const dish of dishes) {
+            const dishId = Number(dish && dish.id);
+            if (Number.isInteger(dishId) && dishId > 0) {
+                state.dishIndex.set(dishId, dish);
+            }
+        }
+
+        state.catalogLoaded = true;
+        reconcileCart();
+    } catch (error) {
+        state.catalogError = error;
+    } finally {
+        state.catalogLoading = false;
+
+        if (state.isCartOpen) {
+            renderCartDrawer();
+        }
+    }
+}
+
+function cartItemHtml(item) {
+    const dish = item.dish;
+    const metaParts = [];
+
+    if (showPrices() && hasPrice(dish.price)) {
+        metaParts.push(`${formatMoney(dish.price)} за порцию`);
+    }
+    if (Number(dish.weight_grams) > 0) {
+        metaParts.unshift(`${dish.weight_grams} г`);
+    }
+
+    const metaHtml = metaParts.length > 0
+        ? `<p class="cart-item-meta">${metaParts.join(" · ")}</p>`
+        : "";
+    const lineTotalHtml = showPrices()
+        ? `<p class="cart-item-price">${formatPrice(item.lineTotal)}</p>`
+        : "";
+
+    return `
+        <div class="cart-item" data-dish-id="${dish.id}">
+            <div>
+                <h3 class="cart-item-title">${escapeHtml(dish.name)}</h3>
+                ${metaHtml}
+                ${lineTotalHtml}
+            </div>
+
+            <div class="cart-item-controls">
+                <div class="quantity-control" aria-label="Количество блюда «${escapeHtml(dish.name)}»">
+                    <button
+                        class="quantity-button"
+                        type="button"
+                        data-cart-action="decrease"
+                        data-dish-id="${dish.id}"
+                        aria-label="Уменьшить количество «${escapeHtml(dish.name)}»"
+                    >−</button>
+                    <span class="quantity-value">${item.quantity}</span>
+                    <button
+                        class="quantity-button"
+                        type="button"
+                        data-cart-action="increase"
+                        data-dish-id="${dish.id}"
+                        aria-label="Увеличить количество «${escapeHtml(dish.name)}»"
+                    >+</button>
+                </div>
+
+                <button
+                    class="cart-remove"
+                    type="button"
+                    data-cart-action="remove"
+                    data-dish-id="${dish.id}"
+                >Удалить</button>
+            </div>
+        </div>
+    `;
+}
+
+function renderCartDrawer() {
+    if (!state.catalogLoaded) {
+        if (state.catalogLoading) {
+            cartBody.innerHTML = `
+                <div class="cart-empty">
+                    <div class="cart-empty-icon" aria-hidden="true">⏳</div>
+                    <h3>Загружаем меню</h3>
+                    <p>Это займёт несколько секунд.</p>
+                </div>
+            `;
+            cartFoot.innerHTML = "";
+            return;
+        }
+
+        cartBody.innerHTML = `
+            <div class="cart-empty">
+                <div class="cart-empty-icon" aria-hidden="true">🍽️</div>
+                <h3>Меню недоступно</h3>
+                <p>Не удалось загрузить блюда. Проверьте соединение и попробуйте снова.</p>
+                <button class="button button-ghost" type="button" data-cart-action="retry">Повторить</button>
+            </div>
+        `;
+        cartFoot.innerHTML = "";
+        return;
+    }
+
+    const details = getCartDetails();
+
+    if (details.items.length === 0) {
+        cartBody.innerHTML = `
+            <div class="cart-empty">
+                <div class="cart-empty-icon" aria-hidden="true">🌿</div>
+                <h3>В корзине пока пусто</h3>
+                <p>Выберите блюда из меню — они появятся здесь.</p>
+                <a class="button button-ghost" href="/#menu">Перейти к меню</a>
+            </div>
+        `;
+        cartFoot.innerHTML = "";
+        return;
+    }
+
+    cartBody.innerHTML = details.items.map(cartItemHtml).join("");
+
+    cartFoot.innerHTML = `
+        <div class="cart-total">
+            <span class="cart-total-label">Всего порций: ${details.totalQuantity}</span>
+            ${showPrices() ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
+        </div>
+        <a class="button button-primary" href="/#menu">Перейти к оформлению</a>
+        <p class="cart-foot-hint">${
+            showPrices()
+                ? "Стоимость и наличие проверим при отправке на главной странице."
+                : "Наличие проверим при отправке на главной странице."
+        }</p>
+    `;
+}
+
+function changeQuantity(dishId, delta) {
+    const item = state.cart.find((entry) => entry.dishId === dishId);
+    if (!item) {
+        return;
+    }
+
+    item.quantity += delta;
+
+    if (item.quantity <= 0) {
+        state.cart = state.cart.filter((entry) => entry.dishId !== dishId);
+    }
+
+    persistCart();
+    updateCartCounters();
+    renderCartDrawer();
+}
+
+function removeFromCart(dishId) {
+    state.cart = state.cart.filter((entry) => entry.dishId !== dishId);
+    persistCart();
+    updateCartCounters();
+    renderCartDrawer();
+}
+
+function openCart() {
+    if (!cartDrawer) {
+        return;
+    }
+
+    const active = document.activeElement;
+    lastCartTrigger = active instanceof HTMLElement
+        ? (mobileNav && mobileNav.contains(active) ? mobileNavToggle : active)
+        : null;
+
+    state.isCartOpen = true;
+    cartDrawer.hidden = false;
+    cartBackdrop.hidden = false;
+
+    if (!state.catalogLoaded && !state.catalogLoading && !state.catalogError) {
+        loadCartCatalog();
+    }
+
+    renderCartDrawer();
+    document.body.classList.add("no-scroll");
+    cartClose.focus();
+}
+
+function closeCart({ restoreFocus = true } = {}) {
+    if (!state.isCartOpen) {
+        return;
+    }
+
+    state.isCartOpen = false;
+    cartDrawer.hidden = true;
+    cartBackdrop.hidden = true;
+    document.body.classList.toggle("no-scroll", !lightbox.hidden);
+
+    if (restoreFocus && lastCartTrigger && lastCartTrigger.isConnected) {
+        lastCartTrigger.focus();
+    }
 }
 
 function isMobileNavOpen() {
@@ -179,6 +450,8 @@ async function loadBranding() {
             brandName = normalizeBrandName(data.brand_name);
             logoUrl = typeof data.logo_url === "string" ? data.logo_url : "";
             showLogo = data.show_logo === true && logoUrl !== "";
+            state.showPrices = data.show_prices !== false;
+            state.currency = cartCore.normalizeCurrency(data.currency);
             applyGalleryCopy(data.gallery_copy);
         }
     } catch (error) {
@@ -336,7 +609,7 @@ function closeLightbox() {
 
     lightbox.hidden = true;
     lightboxImage.removeAttribute("src");
-    document.body.classList.remove("no-scroll");
+    document.body.classList.toggle("no-scroll", state.isCartOpen);
     state.index = -1;
 
     if (state.lastFocus && typeof state.lastFocus.focus === "function") {
@@ -368,6 +641,56 @@ galleryGrid.addEventListener("click", (event) => {
         openLightbox(index);
     }
 });
+
+cartOpenButtons.forEach((button) => {
+    button.addEventListener("click", (event) => {
+        event.preventDefault();
+        openCart();
+    });
+});
+
+if (cartClose) {
+    cartClose.addEventListener("click", () => closeCart());
+}
+
+if (cartBackdrop) {
+    cartBackdrop.addEventListener("click", () => closeCart());
+}
+
+if (cartBody) {
+    cartBody.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-cart-action]");
+        if (!button) {
+            return;
+        }
+
+        const action = button.dataset.cartAction;
+
+        if (action === "retry") {
+            loadCartCatalog();
+            return;
+        }
+
+        const dishId = Number(button.dataset.dishId);
+        if (!dishId) {
+            return;
+        }
+
+        if (action === "increase") {
+            changeQuantity(dishId, 1);
+        } else if (action === "decrease") {
+            changeQuantity(dishId, -1);
+        } else if (action === "remove") {
+            removeFromCart(dishId);
+        }
+
+        const nextButton = cartBody.querySelector(
+            `[data-cart-action="${action}"][data-dish-id="${dishId}"]`
+        );
+
+        (nextButton || cartClose).focus();
+    });
+}
 
 if (mobileNavToggle) {
     mobileNavToggle.addEventListener("click", () => {
@@ -412,11 +735,26 @@ mobileNavMedia.addEventListener("change", (event) => {
 
 window.addEventListener("pageshow", () => {
     closeMobileNav({ restoreFocus: false });
+    state.cart = cartCore.readCart();
+    updateCartCounters();
+
+    if (state.isCartOpen) {
+        reconcileCart();
+        renderCartDrawer();
+    }
 });
 
 window.addEventListener("storage", (event) => {
-    if (event.key === CART_STORAGE_KEY) {
-        updateCartCounters();
+    if (event.key !== CART_STORAGE_KEY) {
+        return;
+    }
+
+    state.cart = cartCore.readCart();
+    updateCartCounters();
+    reconcileCart();
+
+    if (state.isCartOpen) {
+        renderCartDrawer();
     }
 });
 
@@ -432,9 +770,14 @@ lightbox.addEventListener("click", (event) => {
 
 document.addEventListener("keydown", (event) => {
     if (lightbox.hidden) {
-        if (event.key === "Escape" && isMobileNavOpen()) {
-            event.preventDefault();
-            closeMobileNav();
+        if (event.key === "Escape") {
+            if (isMobileNavOpen()) {
+                event.preventDefault();
+                closeMobileNav();
+            } else if (state.isCartOpen) {
+                event.preventDefault();
+                closeCart();
+            }
         }
         return;
     }
@@ -469,7 +812,9 @@ lightbox.addEventListener("touchend", (event) => {
     stepLightbox(deltaX > 0 ? -1 : 1);
 }, { passive: true });
 
+state.cart = cartCore.readCart();
 setGalleryView("grid");
 updateCartCounters();
 loadBranding();
+loadCartCatalog();
 loadGallery();

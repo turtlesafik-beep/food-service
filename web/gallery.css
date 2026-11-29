@@ -1,8 +1,8 @@
 /* Public event gallery. Base colours, typography, header and footer come from
    menu.css so the page keeps the existing storefront branding. */
 
-/* The gallery header reuses the storefront nav. The cart there is a link back
-   to the menu, because the cart drawer lives on the main page. */
+/* The gallery header reuses the storefront nav. The cart button opens the same
+   shared cart drawer directly on this page. */
 .site-header .nav-cart {
     text-decoration: none;
 }
