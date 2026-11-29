@@ -147,47 +147,19 @@
     line-height: 1.55;
 }
 
-/* Single-column list layout. Cards without a description keep the photo as
-   the full-width row so no empty column is reserved for a missing caption. */
+/* Single-column list layout. Cards keep the same vertical photo + caption
+   composition as the grid, only centred and capped to a readable width. */
 .gallery-grid.is-list {
     column-count: initial;
     display: grid;
     grid-template-columns: 1fr;
     gap: 14px;
+    max-width: 820px;
+    margin-inline: auto;
 }
 
 .gallery-grid.is-list .gallery-card {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    width: 100%;
     margin: 0;
-    padding: 10px;
-}
-
-.gallery-grid.is-list .gallery-card-image {
-    flex: 0 0 auto;
-    width: clamp(120px, 18vw, 190px);
-    height: clamp(90px, 12vw, 130px);
-    object-fit: cover;
-    border-radius: 12px;
-}
-
-.gallery-grid.is-list .gallery-card-caption {
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: 0 6px;
-}
-
-.gallery-grid.is-list .gallery-card.has-caption .gallery-card-image {
-    flex-basis: clamp(120px, 18vw, 190px);
-}
-
-.gallery-grid.is-list .gallery-card:not(.has-caption) .gallery-card-image {
-    width: 100%;
-    height: clamp(150px, 24vw, 260px);
-    max-height: none;
-    border-radius: 12px;
 }
 
 .gallery-empty {
@@ -353,25 +325,6 @@
 
     .gallery-grid.is-list {
         gap: 10px;
-    }
-
-    .gallery-grid.is-list .gallery-card {
-        gap: 12px;
-        padding: 8px;
-    }
-
-    .gallery-grid.is-list .gallery-card-image {
-        width: 104px;
-        height: 78px;
-        border-radius: 8px;
-    }
-
-    .gallery-grid.is-list .gallery-card.has-caption .gallery-card-image {
-        flex-basis: 104px;
-    }
-
-    .gallery-grid.is-list .gallery-card-caption {
-        padding: 0 4px;
     }
 
     .gallery-card-caption {
