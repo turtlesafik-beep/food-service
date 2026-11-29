@@ -593,3 +593,70 @@ func TestDishPriceIsOptional(t *testing.T) {
 		t.Fatalf("cleared dish price = %d, want nil", *got.Price)
 	}
 }
+
+func TestDishDescriptionIsOptional(t *testing.T) {
+	service := newTestService(t)
+
+	withoutDescription, err := service.CreateDish(DishInput{
+		Name: "Без описания",
+		Ingredients: []RecipeIngredientInput{
+			{Name: "Соль", Quantity: 1, Unit: "g"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create dish without description: %v", err)
+	}
+	if got := findDish(t, service, withoutDescription).Description; got != "" {
+		t.Fatalf("description = %q, want empty", got)
+	}
+
+	publicDishes, err := service.GetPublicDishes(MenuTypeHome)
+	if err != nil {
+		t.Fatalf("get public dishes: %v", err)
+	}
+	found := false
+	for _, dish := range publicDishes {
+		if dish.ID == withoutDescription {
+			found = true
+			if dish.Description != "" {
+				t.Fatalf("public description = %q, want empty", dish.Description)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("dish %d missing from public menu", withoutDescription)
+	}
+
+	withDescription, err := service.CreateDish(DishInput{
+		Name:        "С описанием",
+		Description: "  Домашняя кухня  ",
+		Ingredients: []RecipeIngredientInput{
+			{Name: "Сахар", Quantity: 1, Unit: "g"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create dish with description: %v", err)
+	}
+	if got := findDish(t, service, withDescription).Description; got != "Домашняя кухня" {
+		t.Fatalf("description = %q, want trimmed value", got)
+	}
+
+	if err := service.UpdateDish(withDescription, DishInput{
+		Name: "С описанием",
+		Ingredients: []RecipeIngredientInput{
+			{Name: "Сахар", Quantity: 1, Unit: "g"},
+		},
+	}); err != nil {
+		t.Fatalf("clear dish description: %v", err)
+	}
+	if got := findDish(t, service, withDescription).Description; got != "" {
+		t.Fatalf("cleared description = %q, want empty", got)
+	}
+
+	if _, err := service.CreateDish(DishInput{
+		Name:        "  ",
+		Description: "Описание не заменяет название",
+	}); err == nil {
+		t.Fatal("expected validation error for empty dish name")
+	}
+}

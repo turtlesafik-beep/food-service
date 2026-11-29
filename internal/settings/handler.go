@@ -7,11 +7,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
 	"log"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -86,6 +88,31 @@ func logoExtension(data []byte) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// validateSVGUpload checks the browser supplied MIME type and then parses and
+// rebuilds the SVG from an explicit allowlist. The MIME header is only a
+// compatibility check: the XML content and the sanitized result are what make
+// the file safe to store. Multipart clients that send no type or the generic
+// application/octet-stream are still accepted because the content is verified.
+func validateSVGUpload(data []byte, contentType string) ([]byte, error) {
+	if contentType != "" {
+		mediaType, _, err := mime.ParseMediaType(contentType)
+		if err != nil {
+			return nil, fmt.Errorf("%w: некорректный MIME-тип файла", errUnsafeSVG)
+		}
+		switch strings.ToLower(mediaType) {
+		case "image/svg+xml", "application/xml", "text/xml", "application/octet-stream":
+		default:
+			return nil, fmt.Errorf(
+				"%w: MIME-тип %q не соответствует SVG",
+				errUnsafeSVG,
+				mediaType,
+			)
+		}
+	}
+
+	return sanitizeLogoSVG(data)
 }
 
 func validWebP(data []byte) bool {
@@ -245,8 +272,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 // saveSiteImage validates and stores an uploaded site image in the shared
 // uploads directory. It is used for both the logo and the home page photo, so
-// both keep the existing UPLOAD_DIR, media endpoint and 20 MiB limit.
-func (h *Handler) saveSiteImage(w http.ResponseWriter, r *http.Request, field, noun string) (string, bool) {
+// both keep the existing UPLOAD_DIR, media endpoint and 20 MiB limit. SVG is
+// allowed only when allowSVG is true, which is the logo upload path.
+func (h *Handler) saveSiteImage(w http.ResponseWriter, r *http.Request, field, noun string, allowSVG bool) (string, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxSiteLogoBytes+(1<<20))
 
 	if err := r.ParseMultipartForm(maxSiteLogoBytes); err != nil {
@@ -259,7 +287,7 @@ func (h *Handler) saveSiteImage(w http.ResponseWriter, r *http.Request, field, n
 		return "", false
 	}
 
-	file, _, err := r.FormFile(field)
+	file, header, err := r.FormFile(field)
 	if err != nil {
 		http.Error(w, "Файл не выбран.", http.StatusBadRequest)
 		return "", false
@@ -280,10 +308,27 @@ func (h *Handler) saveSiteImage(w http.ResponseWriter, r *http.Request, field, n
 		return "", false
 	}
 
-	extension, ok := logoExtension(data)
-	if !ok {
-		http.Error(w, "Поддерживаются только PNG, JPG/JPEG и WebP.", http.StatusUnsupportedMediaType)
-		return "", false
+	stored := data
+	var extension string
+	if allowSVG && header != nil && strings.EqualFold(filepath.Ext(header.Filename), ".svg") {
+		sanitized, err := validateSVGUpload(data, header.Header.Get("Content-Type"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return "", false
+		}
+		stored = sanitized
+		extension = ".svg"
+	} else {
+		detected, ok := logoExtension(data)
+		if !ok {
+			message := "Поддерживаются только PNG, JPG/JPEG и WebP."
+			if allowSVG {
+				message = "Поддерживаются только PNG, JPG/JPEG, WebP и SVG."
+			}
+			http.Error(w, message, http.StatusUnsupportedMediaType)
+			return "", false
+		}
+		extension = detected
 	}
 
 	randomBytes := make([]byte, 16)
@@ -301,7 +346,7 @@ func (h *Handler) saveSiteImage(w http.ResponseWriter, r *http.Request, field, n
 	}
 
 	fullPath := filepath.Join(dir, filename)
-	if err := os.WriteFile(fullPath, data, 0o644); err != nil {
+	if err := os.WriteFile(fullPath, stored, 0o644); err != nil {
 		log.Printf("write site image: %v", err)
 		http.Error(w, "Не удалось сохранить "+noun+".", http.StatusInternalServerError)
 		return "", false
@@ -311,7 +356,7 @@ func (h *Handler) saveSiteImage(w http.ResponseWriter, r *http.Request, field, n
 }
 
 func (h *Handler) UploadLogo(w http.ResponseWriter, r *http.Request) {
-	filename, ok := h.saveSiteImage(w, r, "logo", "логотип")
+	filename, ok := h.saveSiteImage(w, r, "logo", "логотип", true)
 	if !ok {
 		return
 	}
@@ -341,7 +386,7 @@ func (h *Handler) UploadLogo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UploadHeroPhoto(w http.ResponseWriter, r *http.Request) {
-	filename, ok := h.saveSiteImage(w, r, "hero_photo", "фотографию")
+	filename, ok := h.saveSiteImage(w, r, "hero_photo", "фотографию", false)
 	if !ok {
 		return
 	}

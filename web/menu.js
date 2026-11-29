@@ -797,7 +797,7 @@ function dishCardHtml(dish) {
     const photoUrl = String(dish.photo_url || "").trim();
     const emoji = String(dish.emoji || "").trim() || "🍽️";
     const name = String(dish.name || "").trim() || "Блюдо";
-    const description = String(dish.description || "").trim() || "Описание уточняется.";
+    const description = String(dish.description || "").trim();
     const weight = Number(dish.weight_grams) > 0 ? `${dish.weight_grams} г` : "";
     const price = dish.price;
 
@@ -849,7 +849,7 @@ function dishCardHtml(dish) {
                 <span class="dish-emoji" aria-hidden="true">${escapeHtml(emoji)}</span>
                 <div class="dish-title-wrap">
                     <h3 class="dish-title">${escapeHtml(name)}</h3>
-                    <p class="dish-description">${escapeHtml(description)}</p>
+                    ${description ? `<p class="dish-description">${escapeHtml(description)}</p>` : ""}
                 </div>
             </div>
 

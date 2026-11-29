@@ -293,7 +293,6 @@ function humanizeError(message) {
 
     const exact = {
         "dish name is required": "Укажите название блюда.",
-        "dish description is required": "Укажите описание блюда.",
         "dish price cannot be negative": "Цена не может быть отрицательной.",
         "dish weight must be greater than zero": "Вес должен быть больше нуля.",
         "invalid menu type": "Выберите корректную принадлежность к меню.",
@@ -712,13 +711,14 @@ function renderDishesTable() {
             : `<span class="status-badge status-warning">Нет</span>`;
 
         const menuType = dish.menu_type || "home";
+        const description = String(dish.description || "").trim();
 
         return `
             <tr>
                 <td class="cell-primary" data-label="Блюдо">
                     <div class="cell-value">
                         <div class="dish-name">${escapeHtml(dish.emoji)} ${escapeHtml(dish.name)}</div>
-                        <div class="muted small">${escapeHtml(dish.description)}</div>
+                        ${description ? `<div class="muted small">${escapeHtml(description)}</div>` : ""}
                         <span class="menu-type-badge menu-type-${escapeHtml(menuType)}">${escapeHtml(menuTypeLabel(menuType))}</span>
                     </div>
                 </td>
@@ -1112,8 +1112,8 @@ function renderDishForm(dish, recipe, categories = state.categories) {
             </div>
 
             <div class="form-field form-field-wide">
-                <label for="dish-description">Описание *</label>
-                <textarea id="dish-description" name="description" rows="3" maxlength="1000" required>${escapeHtml(dish?.description || "")}</textarea>
+                <label for="dish-description">Описание</label>
+                <textarea id="dish-description" name="description" rows="3" maxlength="1000">${escapeHtml(dish?.description || "")}</textarea>
             </div>
 
             <div class="form-field">
@@ -1271,9 +1271,6 @@ function renderDishForm(dish, recipe, categories = state.categories) {
             }
             if (!MENU_TYPE_LABELS[menuType]) {
                 throw new Error("Выберите принадлежность к меню.");
-            }
-            if (!description) {
-                throw new Error("Укажите описание блюда.");
             }
 
             let price = null;
@@ -3117,7 +3114,7 @@ function renderSettingsPageContent(settings) {
                                 : `<div class="settings-logo-empty">Логотип не загружен</div>`}
                         </div>
                         <div class="settings-logo-controls">
-                            <input type="file" id="settings-logo-input" accept="image/png,image/jpeg,image/webp" hidden>
+                            <input type="file" id="settings-logo-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
                             <button type="button" class="secondary-button" id="settings-logo-upload">
                                 ${settings.logo_url ? "Заменить логотип" : "Загрузить логотип"}
                             </button>
@@ -3125,8 +3122,9 @@ function renderSettingsPageContent(settings) {
                                 Удалить логотип
                             </button>
                             <p class="hint">
-                                PNG (включая прозрачный фон), JPG/JPEG или WebP, до 20 МБ.
-                                После загрузки включите переключатель и сохраните настройки.
+                                PNG (включая прозрачный фон), JPG/JPEG, WebP или SVG, до 20 МБ.
+                                SVG проходит проверку безопасности. После загрузки включите
+                                переключатель и сохраните настройки.
                             </p>
                         </div>
                     </div>
@@ -3468,10 +3466,10 @@ function renderSettingsPageContent(settings) {
             return;
         }
 
-        const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+        const allowedTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
         if (file.type && !allowedTypes.includes(file.type)) {
             logoInput.value = "";
-            toast("Поддерживаются только PNG, JPG/JPEG и WebP.", "error");
+            toast("Поддерживаются только PNG, JPG/JPEG, WebP и SVG.", "error");
             return;
         }
 

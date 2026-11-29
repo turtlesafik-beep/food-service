@@ -28,10 +28,6 @@ func normalizeDishInput(input DishInput) (DishInput, error) {
 		return input, validationError("dish name is required")
 	}
 
-	if input.Description == "" {
-		return input, validationError("dish description is required")
-	}
-
 	if input.Price != nil && *input.Price < 0 {
 		return input, validationError("dish price cannot be negative")
 	}

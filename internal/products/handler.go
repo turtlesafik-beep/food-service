@@ -567,5 +567,10 @@ func (h *Handler) ServeDishPhoto(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Stored site logos may be SVG. Serve the explicit standard type instead of
+	// relying on the host's MIME database, which is not guaranteed to know .svg.
+	if strings.EqualFold(filepath.Ext(filename), ".svg") {
+		w.Header().Set("Content-Type", "image/svg+xml")
+	}
 	http.ServeFile(w, r, path)
 }
