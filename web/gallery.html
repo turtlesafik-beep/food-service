@@ -7,13 +7,13 @@
     <title>Галерея мероприятий — Tatiana al sabor</title>
     <meta name="description" content="Фотографии банкетов, свадеб и праздников, которые мы оформили. Галерея мероприятий Tatiana al sabor.">
     <link rel="stylesheet" href="/menu.css?v=20261129-mobile-nav">
-    <link rel="stylesheet" href="/gallery.css?v=20261129-gallery">
-    <script src="/gallery.js?v=20261129-gallery" defer></script>
+    <link rel="stylesheet" href="/gallery.css?v=20261129-gallery-sync">
+    <script src="/gallery.js?v=20261129-gallery-sync" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#gallery">Перейти к галерее</a>
 
-    <header class="site-header">
+    <header class="site-header has-mobile-nav">
         <div class="container header-inner">
             <a class="brand" href="/" aria-label="Tatiana al sabor — на главную" data-brand-link>
                 <span class="brand-mark" aria-hidden="true" data-brand-mark hidden>
@@ -25,8 +25,50 @@
             <nav class="site-nav" aria-label="Основная навигация">
                 <a class="nav-link" href="/#menu">Меню</a>
                 <a class="nav-link nav-gallery" href="/gallery" aria-current="page">Галерея</a>
+                <a class="nav-link" href="/#contacts">Контакты</a>
                 <a class="nav-link" href="/#how-it-works">Как это работает</a>
+                <a class="nav-cart" href="/#menu" aria-label="Корзина — перейти в меню">
+                    <span>Корзина</span>
+                    <span class="nav-cart-count" data-cart-count>0</span>
+                </a>
             </nav>
+
+            <button
+                class="nav-burger"
+                type="button"
+                data-mobile-nav-toggle
+                aria-controls="mobile-nav"
+                aria-expanded="false"
+                aria-label="Открыть меню навигации"
+            >
+                <span class="nav-burger-box" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </span>
+            </button>
+
+            <div class="mobile-nav" id="mobile-nav" hidden>
+                <div class="mobile-nav-head">
+                    <p class="mobile-nav-title">Навигация</p>
+                    <button
+                        class="mobile-nav-close"
+                        type="button"
+                        data-mobile-nav-close
+                        aria-label="Закрыть меню навигации"
+                    >×</button>
+                </div>
+
+                <nav class="mobile-nav-list" aria-label="Мобильная навигация">
+                    <a class="mobile-nav-link" href="/#menu" data-mobile-nav-link>Меню</a>
+                    <a class="mobile-nav-link" href="/gallery" data-mobile-nav-link aria-current="page">Галерея</a>
+                    <a class="mobile-nav-link" href="/#contacts" data-mobile-nav-link>Контакты</a>
+                    <a class="mobile-nav-link" href="/#menu" data-mobile-nav-link aria-label="Корзина — перейти в меню">
+                        <span>Корзина</span>
+                        <span class="nav-cart-count" data-cart-count>0</span>
+                    </a>
+                </nav>
+            </div>
         </div>
     </header>
 
@@ -42,6 +84,36 @@
                     </p>
                 </div>
 
+                <div class="gallery-toolbar">
+                    <div class="gallery-view-switch" role="group" aria-label="Режим отображения галереи">
+                        <button
+                            class="gallery-view-button"
+                            type="button"
+                            data-gallery-view="grid"
+                            aria-pressed="true"
+                        >
+                            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                <rect x="1.5" y="1.5" width="5" height="5" rx="1"></rect>
+                                <rect x="9.5" y="1.5" width="5" height="5" rx="1"></rect>
+                                <rect x="1.5" y="9.5" width="5" height="5" rx="1"></rect>
+                                <rect x="9.5" y="9.5" width="5" height="5" rx="1"></rect>
+                            </svg>
+                            <span>Сетка</span>
+                        </button>
+                        <button
+                            class="gallery-view-button"
+                            type="button"
+                            data-gallery-view="list"
+                            aria-pressed="false"
+                        >
+                            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                <path d="M2 3.5h2M6.5 3.5h7.5M2 8h2M6.5 8h7.5M2 12.5h2M6.5 12.5h7.5"></path>
+                            </svg>
+                            <span>Список</span>
+                        </button>
+                    </div>
+                </div>
+
                 <div class="gallery-status" id="gallery-status" role="status" aria-live="polite"></div>
                 <div class="gallery-grid" id="gallery-grid" aria-busy="true"></div>
             </div>
@@ -51,7 +123,6 @@
     <footer class="site-footer">
         <div class="container footer-inner">
             <div class="footer-brand">
-                <span class="brand-mark" aria-hidden="true">🍽️</span>
                 <div>
                     <div class="brand-name" data-brand-name>Tatiana al sabor</div>
                     <p>Домашняя кухня с понятным составом и аккуратной подачей.</p>

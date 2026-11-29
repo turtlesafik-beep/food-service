@@ -1,6 +1,12 @@
 /* Public event gallery. Base colours, typography, header and footer come from
    menu.css so the page keeps the existing storefront branding. */
 
+/* The gallery header reuses the storefront nav. The cart there is a link back
+   to the menu, because the cart drawer lives on the main page. */
+.site-header .nav-cart {
+    text-decoration: none;
+}
+
 .gallery-section {
     padding: clamp(38px, 6vw, 76px) 0 clamp(56px, 8vw, 96px);
 }
@@ -31,6 +37,57 @@
     color: var(--text-muted);
     font-size: clamp(14.5px, 1.5vw, 17px);
     line-height: 1.7;
+}
+
+.gallery-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin: 0 0 18px;
+}
+
+.gallery-view-switch {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+}
+
+.gallery-view-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 700;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.gallery-view-button svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.5;
+}
+
+.gallery-view-button:hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.gallery-view-button[aria-pressed="true"] {
+    background: var(--accent);
+    color: #fff;
 }
 
 .gallery-status {
@@ -88,6 +145,49 @@
     color: var(--text-muted);
     font-size: 13.5px;
     line-height: 1.55;
+}
+
+/* Single-column list layout. Cards without a description keep the photo as
+   the full-width row so no empty column is reserved for a missing caption. */
+.gallery-grid.is-list {
+    column-count: initial;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+}
+
+.gallery-grid.is-list .gallery-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    margin: 0;
+    padding: 10px;
+}
+
+.gallery-grid.is-list .gallery-card-image {
+    flex: 0 0 auto;
+    width: clamp(120px, 18vw, 190px);
+    height: clamp(90px, 12vw, 130px);
+    object-fit: cover;
+    border-radius: 12px;
+}
+
+.gallery-grid.is-list .gallery-card-caption {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 6px;
+}
+
+.gallery-grid.is-list .gallery-card.has-caption .gallery-card-image {
+    flex-basis: clamp(120px, 18vw, 190px);
+}
+
+.gallery-grid.is-list .gallery-card:not(.has-caption) .gallery-card-image {
+    width: 100%;
+    height: clamp(150px, 24vw, 260px);
+    max-height: none;
+    border-radius: 12px;
 }
 
 .gallery-empty {
@@ -228,6 +328,20 @@
         padding-top: 30px;
     }
 
+    .gallery-toolbar {
+        justify-content: stretch;
+        margin-bottom: 14px;
+    }
+
+    .gallery-view-switch {
+        width: 100%;
+    }
+
+    .gallery-view-button {
+        flex: 1 1 0;
+        min-height: 40px;
+    }
+
     .gallery-grid {
         column-gap: 10px;
     }
@@ -235,6 +349,29 @@
     .gallery-card {
         margin-bottom: 10px;
         border-radius: 12px;
+    }
+
+    .gallery-grid.is-list {
+        gap: 10px;
+    }
+
+    .gallery-grid.is-list .gallery-card {
+        gap: 12px;
+        padding: 8px;
+    }
+
+    .gallery-grid.is-list .gallery-card-image {
+        width: 104px;
+        height: 78px;
+        border-radius: 8px;
+    }
+
+    .gallery-grid.is-list .gallery-card.has-caption .gallery-card-image {
+        flex-basis: 104px;
+    }
+
+    .gallery-grid.is-list .gallery-card-caption {
+        padding: 0 4px;
     }
 
     .gallery-card-caption {
@@ -275,6 +412,7 @@
 
 @media (prefers-reduced-motion: reduce) {
     .gallery-card,
+    .gallery-view-button,
     .gallery-lightbox-close,
     .gallery-lightbox-nav {
         transition: none;

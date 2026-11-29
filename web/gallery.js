@@ -1,9 +1,11 @@
 "use strict";
 
 const DEFAULT_BRAND_NAME = "Tatiana al sabor";
+const CART_STORAGE_KEY = "food-service-cart-v1";
 
 const galleryGrid = document.querySelector("#gallery-grid");
 const galleryStatus = document.querySelector("#gallery-status");
+const galleryViewButtons = document.querySelectorAll("[data-gallery-view]");
 const lightbox = document.querySelector("#gallery-lightbox");
 const lightboxImage = document.querySelector("[data-lightbox-image]");
 const lightboxCaption = document.querySelector("[data-lightbox-caption]");
@@ -11,6 +13,11 @@ const lightboxCounter = document.querySelector("[data-lightbox-counter]");
 const lightboxClose = document.querySelector("[data-lightbox-close]");
 const lightboxPrev = document.querySelector("[data-lightbox-prev]");
 const lightboxNext = document.querySelector("[data-lightbox-next]");
+const mobileNav = document.querySelector("#mobile-nav");
+const mobileNavToggle = document.querySelector("[data-mobile-nav-toggle]");
+const mobileNavClose = document.querySelector("[data-mobile-nav-close]");
+const mobileNavLinks = document.querySelectorAll("[data-mobile-nav-link]");
+const mobileNavMedia = window.matchMedia("(max-width: 760px)");
 
 const state = {
     photos: [],
@@ -32,6 +39,68 @@ function escapeHtml(value) {
 function normalizeBrandName(value) {
     const name = String(value ?? "").trim();
     return name || DEFAULT_BRAND_NAME;
+}
+
+function updateCartCounters() {
+    let count = 0;
+
+    try {
+        const raw = localStorage.getItem(CART_STORAGE_KEY);
+        const items = JSON.parse(raw || "[]");
+
+        if (Array.isArray(items)) {
+            count = items.reduce((total, item) => {
+                const quantity = Number(item && item.quantity);
+                return Number.isInteger(quantity) && quantity > 0 ? total + quantity : total;
+            }, 0);
+        }
+    } catch (error) {
+        // The gallery header still works if storage is unavailable.
+    }
+
+    document.querySelectorAll("[data-cart-count]").forEach((counter) => {
+        counter.textContent = String(count);
+    });
+}
+
+function isMobileNavOpen() {
+    return Boolean(mobileNav && !mobileNav.hidden);
+}
+
+function setMobileNavState(open, { restoreFocus = true } = {}) {
+    if (!mobileNav || !mobileNavToggle) {
+        return;
+    }
+
+    mobileNav.hidden = !open;
+    mobileNavToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    mobileNavToggle.setAttribute(
+        "aria-label",
+        open ? "Закрыть меню навигации" : "Открыть меню навигации"
+    );
+
+    if (open) {
+        mobileNavClose?.focus();
+    } else if (restoreFocus && mobileNavMedia.matches) {
+        mobileNavToggle.focus();
+    }
+}
+
+function closeMobileNav(options = {}) {
+    if (!isMobileNavOpen()) {
+        return;
+    }
+    setMobileNavState(false, options);
+}
+
+function setGalleryView(view) {
+    const nextView = view === "list" ? "list" : "grid";
+    galleryGrid.classList.toggle("is-list", nextView === "list");
+
+    galleryViewButtons.forEach((button) => {
+        const active = button.dataset.galleryView === nextView;
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
 }
 
 async function loadBranding() {
@@ -119,6 +188,7 @@ function renderPhotos() {
         card.className = "gallery-card";
         card.dataset.galleryIndex = String(index);
         card.setAttribute("aria-label", `Открыть: ${label}`);
+        card.classList.toggle("has-caption", Boolean(description));
 
         const image = document.createElement("img");
         image.className = "gallery-card-image";
@@ -219,6 +289,10 @@ function stepLightbox(direction) {
     updateLightbox();
 }
 
+galleryViewButtons.forEach((button) => {
+    button.addEventListener("click", () => setGalleryView(button.dataset.galleryView));
+});
+
 galleryGrid.addEventListener("click", (event) => {
     const card = event.target.closest("[data-gallery-index]");
     if (!card) {
@@ -227,6 +301,57 @@ galleryGrid.addEventListener("click", (event) => {
     const index = Number(card.dataset.galleryIndex);
     if (Number.isInteger(index)) {
         openLightbox(index);
+    }
+});
+
+if (mobileNavToggle) {
+    mobileNavToggle.addEventListener("click", () => {
+        if (isMobileNavOpen()) {
+            closeMobileNav();
+        } else {
+            setMobileNavState(true);
+        }
+    });
+}
+
+if (mobileNavClose) {
+    mobileNavClose.addEventListener("click", () => closeMobileNav());
+}
+
+mobileNavLinks.forEach((link) => {
+    link.addEventListener("click", () => closeMobileNav({ restoreFocus: false }));
+});
+
+document.addEventListener("click", (event) => {
+    if (!isMobileNavOpen()) {
+        return;
+    }
+
+    const target = event.target;
+    if (!(target instanceof Node)) {
+        return;
+    }
+
+    if (mobileNav?.contains(target) || mobileNavToggle?.contains(target)) {
+        return;
+    }
+
+    closeMobileNav({ restoreFocus: false });
+});
+
+mobileNavMedia.addEventListener("change", (event) => {
+    if (!event.matches) {
+        closeMobileNav({ restoreFocus: false });
+    }
+});
+
+window.addEventListener("pageshow", () => {
+    closeMobileNav({ restoreFocus: false });
+});
+
+window.addEventListener("storage", (event) => {
+    if (event.key === CART_STORAGE_KEY) {
+        updateCartCounters();
     }
 });
 
@@ -242,6 +367,10 @@ lightbox.addEventListener("click", (event) => {
 
 document.addEventListener("keydown", (event) => {
     if (lightbox.hidden) {
+        if (event.key === "Escape" && isMobileNavOpen()) {
+            event.preventDefault();
+            closeMobileNav();
+        }
         return;
     }
 
@@ -275,5 +404,7 @@ lightbox.addEventListener("touchend", (event) => {
     stepLightbox(deltaX > 0 ? -1 : 1);
 }, { passive: true });
 
+setGalleryView("grid");
+updateCartCounters();
 loadBranding();
 loadGallery();
