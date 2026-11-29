@@ -21,13 +21,14 @@ func (s *Service) Get() (SiteSettings, error) {
 		logoURL      string
 		showLogo     int
 		heroPhotoURL string
+		contactsJSON string
 	)
 
 	err := s.DB.QueryRow(`
-		SELECT show_prices, currency, brand_name, logo_url, show_logo, hero_photo_url
+		SELECT show_prices, currency, brand_name, logo_url, show_logo, hero_photo_url, contacts_json
 		FROM site_settings
 		WHERE id = 1
-	`).Scan(&showPrices, &currency, &brandName, &logoURL, &showLogo, &heroPhotoURL)
+	`).Scan(&showPrices, &currency, &brandName, &logoURL, &showLogo, &heroPhotoURL, &contactsJSON)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, err := s.DB.Exec(`
@@ -63,6 +64,7 @@ func (s *Service) Get() (SiteSettings, error) {
 		// verifies that the referenced file still exists.
 		ShowLogo:     showLogo != 0 && logoURL != "",
 		HeroPhotoURL: heroPhotoURL,
+		Contacts:     ParseContacts(contactsJSON),
 	}, nil
 }
 
@@ -73,10 +75,11 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 	}
 
 	var (
-		showPrices any
-		currency   any
-		brandName  any
-		showLogo   any
+		showPrices   any
+		currency     any
+		brandName    any
+		showLogo     any
+		contactsJSON any
 	)
 
 	if input.ShowPrices != nil {
@@ -110,15 +113,28 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		}
 	}
 
+	if input.Contacts != nil {
+		contacts, err := NormalizeContacts(*input.Contacts)
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		encoded, err := MarshalContacts(contacts)
+		if err != nil {
+			return SiteSettings{}, fmt.Errorf("encode site contacts: %w", err)
+		}
+		contactsJSON = encoded
+	}
+
 	_, err = s.DB.Exec(`
 		UPDATE site_settings
 		SET show_prices = COALESCE(?, show_prices),
 		    currency = COALESCE(?, currency),
 		    brand_name = COALESCE(?, brand_name),
 		    show_logo = COALESCE(?, show_logo),
+		    contacts_json = COALESCE(?, contacts_json),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1
-	`, showPrices, currency, brandName, showLogo)
+	`, showPrices, currency, brandName, showLogo, contactsJSON)
 	if err != nil {
 		return SiteSettings{}, fmt.Errorf("update site settings: %w", err)
 	}

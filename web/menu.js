@@ -20,13 +20,28 @@ function normalizeBrandName(value) {
     return name || DEFAULT_SETTINGS.brandName;
 }
 
+function normalizeContacts(value) {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    return value
+        .map((item) => ({
+            name: typeof item?.name === "string" ? item.name.trim() : "",
+            value: typeof item?.value === "string" ? item.value.trim() : "",
+            showQr: item?.show_qr === true
+        }))
+        .filter((item) => item.name !== "" && item.value !== "");
+}
+
 const DEFAULT_SETTINGS = {
     showPrices: true,
     currency: "RUB",
     brandName: "Tatiana al sabor",
     logoUrl: "",
     showLogo: false,
-    heroPhotoUrl: ""
+    heroPhotoUrl: "",
+    contacts: []
 };
 
 const MENU_LABELS = {
@@ -63,6 +78,8 @@ const customerComment = document.querySelector("#customer-comment");
 const nameError = document.querySelector("#name-error");
 const phoneError = document.querySelector("#phone-error");
 const toastStack = document.querySelector("#toast-stack");
+const contactsList = document.querySelector("#contacts-list");
+const contactsNote = document.querySelector("#contacts-note");
 const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const state = {
@@ -133,7 +150,8 @@ async function loadSettings() {
             brandName: normalizeBrandName(data.brand_name),
             logoUrl: typeof data.logo_url === "string" ? data.logo_url : "",
             showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== "",
-            heroPhotoUrl: typeof data.hero_photo_url === "string" ? data.hero_photo_url : ""
+            heroPhotoUrl: typeof data.hero_photo_url === "string" ? data.hero_photo_url : "",
+            contacts: normalizeContacts(data.contacts)
         };
     } catch (error) {
         // Настройки недоступны: сохраняем безопасные значения по умолчанию.
@@ -256,6 +274,160 @@ function updatePublicCopy() {
         checkoutHint.textContent = pricesVisible
             ? "Сумма и состав заказа проверяются на сервере. После отправки откроется страница с секретной ссылкой на заказ."
             : "Состав заказа проверяется на сервере. После отправки откроется страница с секретной ссылкой на заказ.";
+    }
+
+    renderContacts();
+}
+
+function renderContacts() {
+    if (!contactsList) {
+        return;
+    }
+
+    const contacts = state.settings.contacts;
+    contactsList.setAttribute("aria-busy", "false");
+
+    if (contacts.length === 0) {
+        contactsList.classList.remove("has-qr");
+        contactsList.innerHTML = `<p class="contacts-empty">Контакты пока не указаны.</p>`;
+        if (contactsNote) {
+            contactsNote.hidden = true;
+        }
+        return;
+    }
+
+    if (contactsNote) {
+        contactsNote.hidden = false;
+    }
+
+    const rendered = contacts.map((contact, index) => ({
+        contact,
+        index,
+        qr: contact.showQr ? contactQrMarkup(contact.value) : ""
+    }));
+
+    contactsList.classList.toggle("has-qr", rendered.some((item) => item.qr !== ""));
+
+    contactsList.innerHTML = rendered.map(({ contact, index, qr }) => {
+        const copyMarkup = `
+            <span class="contact-name">${escapeHtml(contact.name)}</span>
+            <span class="contact-value">${escapeHtml(contact.value)}</span>
+            <span class="contact-copy" aria-hidden="true">Копировать</span>
+        `;
+
+        // Contacts without a QR keep exactly the previous markup and look.
+        if (qr === "") {
+            return `
+                <button
+                    class="contact-card"
+                    type="button"
+                    data-contact-index="${index}"
+                    aria-label="Скопировать: ${escapeHtml(contact.name)}"
+                >
+                    ${copyMarkup}
+                </button>
+            `;
+        }
+
+        return `
+            <button
+                class="contact-card has-qr"
+                type="button"
+                data-contact-index="${index}"
+                aria-label="Скопировать: ${escapeHtml(contact.name)}"
+            >
+                <span class="contact-main">${copyMarkup}</span>
+                ${qr}
+            </button>
+        `;
+    }).join("");
+}
+
+// contactQrMarkup draws the QR locally as a scalable SVG. The encoded payload
+// is always the same contact value that the copy button writes to clipboard.
+function contactQrMarkup(value) {
+    if (typeof qrcode !== "function") {
+        return "";
+    }
+
+    try {
+        if (qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs["UTF-8"]) {
+            qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+        }
+
+        const qr = qrcode(0, "M");
+        qr.addData(value);
+        qr.make();
+
+        const count = qr.getModuleCount();
+        const margin = 4;
+        const size = count + margin * 2;
+        let path = "";
+
+        for (let row = 0; row < count; row += 1) {
+            let runStart = -1;
+            for (let col = 0; col <= count; col += 1) {
+                const dark = col < count && qr.isDark(row, col);
+                if (dark && runStart < 0) {
+                    runStart = col;
+                } else if (!dark && runStart >= 0) {
+                    const runLength = col - runStart;
+                    path += `M${runStart + margin} ${row + margin}h${runLength}v1h-${runLength}z`;
+                    runStart = -1;
+                }
+            }
+        }
+
+        return `
+            <span class="contact-qr" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" focusable="false">
+                    <rect width="${size}" height="${size}" fill="#ffffff"></rect>
+                    <path d="${path}" fill="#000000"></path>
+                </svg>
+            </span>
+        `;
+    } catch (error) {
+        // A value too long for a QR code simply leaves the contact without one.
+        return "";
+    }
+}
+
+// copyContactValue never navigates: a contact value is always copied, so
+// links and phone numbers cannot open other applications by accident.
+async function copyContactValue(value) {
+    const copied = await writeClipboard(value);
+    if (copied) {
+        toast("Скопировано", "success");
+    } else {
+        toast("Не удалось скопировать. Выделите значение вручную.", "error");
+    }
+}
+
+async function writeClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch (error) {
+            // Permission may be denied; the legacy path below can still work.
+        }
+    }
+
+    const textarea = document.createElement("textarea");
+    try {
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.top = "-1000px";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        textarea.setSelectionRange(0, textarea.value.length);
+        return document.execCommand("copy");
+    } catch (error) {
+        return false;
+    } finally {
+        textarea.remove();
     }
 }
 
@@ -1582,6 +1754,22 @@ function bindEvents() {
 
     if (menuSwitch) {
         menuSwitch.addEventListener("click", resetMenuSelection);
+    }
+
+    if (contactsList) {
+        contactsList.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-contact-index]");
+            if (!button) {
+                return;
+            }
+
+            const contact = state.settings.contacts[Number(button.dataset.contactIndex)];
+            if (!contact) {
+                return;
+            }
+
+            copyContactValue(contact.value);
+        });
     }
 
     cartClose.addEventListener("click", () => closeCart());

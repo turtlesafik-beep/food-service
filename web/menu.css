@@ -1250,6 +1250,111 @@ p {
     line-height: 1.7;
 }
 
+/* ---------- Contacts ---------- */
+
+.contacts-section {
+    padding: clamp(56px, 7vw, 96px) 0;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 88px;
+}
+
+.contacts-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+}
+
+.contact-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
+    padding: 20px 22px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    text-align: left;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.contact-card:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.contact-card:active {
+    transform: translateY(1px);
+}
+
+/* Contacts with an optional QR keep the existing card and copy behaviour.
+   The QR is a secondary element beside the text, never a separate card. */
+.contact-card.has-qr {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+}
+
+.contact-main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+}
+
+.contact-qr {
+    flex: 0 0 auto;
+    width: 104px;
+    height: 104px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.contact-qr svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.contacts-list.has-qr {
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+.contact-name {
+    color: var(--accent);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+.contact-value {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.contact-copy {
+    margin-top: 6px;
+    color: var(--text-faint);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.contacts-empty {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
 /* ---------- Footer ---------- */
 
 .site-footer {
@@ -1902,6 +2007,22 @@ body.has-floating-cart {
         grid-template-columns: 1fr;
     }
 
+    /* Phones and tablets already encode the contact in the browser address
+       bar, so the optional QR is hidden completely and leaves no gap. */
+    .contacts-list.has-qr {
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    }
+
+    .contact-qr {
+        display: none;
+    }
+
+    .contact-card.has-qr {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+
     .section-head {
         flex-direction: column;
         align-items: flex-start;
@@ -2202,6 +2323,18 @@ body.has-floating-cart {
 
     .step {
         padding: 22px;
+    }
+
+    .contacts-list {
+        grid-template-columns: 1fr;
+    }
+
+    .contacts-list.has-qr {
+        grid-template-columns: 1fr;
+    }
+
+    .contact-card {
+        padding: 18px;
     }
 }
 

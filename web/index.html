@@ -6,8 +6,9 @@
     <meta name="theme-color" content="#f6f1e8">
     <title>Food Service — домашняя кухня</title>
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
-    <link rel="stylesheet" href="/menu.css?v=20261129-gallery-nav">
-    <script src="/menu.js?v=20261128-hero-photo-fix" defer></script>
+    <link rel="stylesheet" href="/menu.css?v=20261129-contacts-qr">
+    <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
+    <script src="/menu.js?v=20261129-contacts-qr" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#menu">Перейти к меню</a>
@@ -24,6 +25,7 @@
             <nav class="site-nav" aria-label="Основная навигация">
                 <a class="nav-link" href="#menu">Меню</a>
                 <a class="nav-link nav-gallery" href="/gallery">Галерея</a>
+                <a class="nav-link" href="#contacts">Контакты</a>
                 <a class="nav-link" href="#how-it-works">Как это работает</a>
                 <button class="nav-cart" type="button" data-open-cart>
                     <span>Корзина</span>
@@ -223,6 +225,22 @@
                         <p id="result-step">По ссылке откроется ваш заказ с точным списком продуктов и итоговой суммой.</p>
                     </article>
                 </div>
+            </div>
+        </section>
+
+        <section class="contacts-section" id="contacts">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <p class="eyebrow">Связь</p>
+                        <h2>Контакты</h2>
+                    </div>
+                    <p class="section-note" id="contacts-note">
+                        Нажмите на контакт, чтобы скопировать его значение.
+                    </p>
+                </div>
+
+                <div class="contacts-list" id="contacts-list" aria-busy="true"></div>
             </div>
         </section>
     </main>

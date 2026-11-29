@@ -107,6 +107,7 @@ func InitSchema(db *sql.DB) error {
 		logo_url TEXT NOT NULL DEFAULT '',
 		show_logo INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1)),
 		hero_photo_url TEXT NOT NULL DEFAULT '',
+		contacts_json TEXT NOT NULL DEFAULT '[]',
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -224,6 +225,18 @@ func InitSchema(db *sql.DB) error {
 
 	if err := migrateSiteSettingsCurrency(db); err != nil {
 		return fmt.Errorf("migrate site settings currency: %w", err)
+	}
+
+	// Added after the currency migration on purpose: databases that still need
+	// the table rebuild get the contacts column here, with an empty default.
+	// Existing installations therefore keep every other setting unchanged.
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"contacts_json",
+		"TEXT NOT NULL DEFAULT '[]'",
+	); err != nil {
+		return fmt.Errorf("add site_settings.contacts_json column: %w", err)
 	}
 
 	// CREATE TABLE IF NOT EXISTS не добавляет новые колонки в уже существующую БД.

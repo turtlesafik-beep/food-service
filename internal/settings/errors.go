@@ -5,4 +5,8 @@ import "errors"
 var (
 	ErrInvalidCurrency = errors.New("invalid currency")
 	ErrLogoNotUploaded = errors.New("site logo is not uploaded")
+
+	ErrInvalidContact  = errors.New("Укажите название и значение контакта.")
+	ErrTooManyContacts = errors.New("Можно добавить не больше 50 контактов.")
+	ErrContactTooLong  = errors.New("Название контакта — до 120 символов, значение — до 500.")
 )

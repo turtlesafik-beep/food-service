@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"food-service/internal/database"
@@ -453,5 +454,240 @@ func TestInitSchemaUpgradesOlderDatabaseWithoutLosingData(t *testing.T) {
 	}
 	if value.ShowPrices || value.Currency != CurrencyUSD || value.BrandName != brandName {
 		t.Errorf("settings after restart = %+v, want show_prices=false currency=USD brand_name=%q", value, brandName)
+	}
+}
+
+func TestContactsAreStoredInOrderAndSurviveOtherUpdates(t *testing.T) {
+	service := newTestService(t)
+
+	contacts := []Contact{
+		{Name: "  Instagram  ", Value: "  https://instagram.com/example  "},
+		{Name: "WhatsApp", Value: "+5491112345678"},
+		{Name: "Email", Value: "example@mail.com"},
+	}
+	value, err := service.Update(UpdateInput{Contacts: &contacts})
+	if err != nil {
+		t.Fatalf("save contacts: %v", err)
+	}
+
+	if len(value.Contacts) != 3 {
+		t.Fatalf("saved contacts = %#v, want three entries", value.Contacts)
+	}
+	if value.Contacts[0].Name != "Instagram" ||
+		value.Contacts[0].Value != "https://instagram.com/example" {
+		t.Errorf("first contact = %#v, want trimmed values", value.Contacts[0])
+	}
+
+	reopened := &Service{DB: service.DB}
+	reloaded, err := reopened.Get()
+	if err != nil {
+		t.Fatalf("reload settings: %v", err)
+	}
+	if len(reloaded.Contacts) != 3 ||
+		reloaded.Contacts[1].Value != "+5491112345678" ||
+		reloaded.Contacts[2].Name != "Email" {
+		t.Fatalf("reloaded contacts = %#v, want saved order", reloaded.Contacts)
+	}
+
+	// Updating an unrelated setting must not lose the contact list.
+	brandName := "Casa Tatiana"
+	value, err = service.Update(UpdateInput{BrandName: &brandName})
+	if err != nil {
+		t.Fatalf("update brand name: %v", err)
+	}
+	if value.BrandName != brandName || len(value.Contacts) != 3 {
+		t.Errorf("settings after unrelated update = %#v", value)
+	}
+
+	// Reordering is expressed by the array order and is persisted as is.
+	reordered := []Contact{value.Contacts[2], value.Contacts[0], value.Contacts[1]}
+	value, err = service.Update(UpdateInput{Contacts: &reordered})
+	if err != nil {
+		t.Fatalf("save reordered contacts: %v", err)
+	}
+	if value.Contacts[0].Name != "Email" || value.Contacts[2].Name != "WhatsApp" {
+		t.Errorf("reordered contacts = %#v", value.Contacts)
+	}
+
+	// An explicitly empty list clears the contacts.
+	empty := []Contact{}
+	value, err = service.Update(UpdateInput{Contacts: &empty})
+	if err != nil {
+		t.Fatalf("clear contacts: %v", err)
+	}
+	if len(value.Contacts) != 0 {
+		t.Errorf("contacts after clearing = %#v, want empty", value.Contacts)
+	}
+}
+
+func TestContactsValidation(t *testing.T) {
+	service := newTestService(t)
+
+	incomplete := []Contact{{Name: "Instagram", Value: "   "}}
+	if _, err := service.Update(UpdateInput{Contacts: &incomplete}); !errors.Is(err, ErrInvalidContact) {
+		t.Fatalf("incomplete contact error = %v, want ErrInvalidContact", err)
+	}
+
+	tooLong := []Contact{{Name: "Телефон", Value: string(make([]byte, MaxContactValueLength+1))}}
+	if _, err := service.Update(UpdateInput{Contacts: &tooLong}); !errors.Is(err, ErrContactTooLong) {
+		t.Fatalf("too long contact error = %v, want ErrContactTooLong", err)
+	}
+
+	tooMany := make([]Contact, MaxContacts+1)
+	for i := range tooMany {
+		tooMany[i] = Contact{Name: "Контакт", Value: "значение"}
+	}
+	if _, err := service.Update(UpdateInput{Contacts: &tooMany}); !errors.Is(err, ErrTooManyContacts) {
+		t.Fatalf("too many contacts error = %v, want ErrTooManyContacts", err)
+	}
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get settings after invalid updates: %v", err)
+	}
+	if len(value.Contacts) != 0 {
+		t.Errorf("invalid updates stored contacts: %#v", value.Contacts)
+	}
+
+	// A fully blank editor row is harmless and is dropped, not rejected.
+	blank := []Contact{{Name: "  ", Value: "  "}, {Name: "Телефон", Value: "+1 555"}}
+	value, err = service.Update(UpdateInput{Contacts: &blank})
+	if err != nil {
+		t.Fatalf("save contacts with blank row: %v", err)
+	}
+	if len(value.Contacts) != 1 || value.Contacts[0].Name != "Телефон" {
+		t.Errorf("contacts = %#v, want blank row dropped", value.Contacts)
+	}
+}
+
+func TestContactsSurviveSchemaReinitialization(t *testing.T) {
+	service := newTestService(t)
+
+	contacts := []Contact{{Name: "Телефон", Value: "+5491112345678"}}
+	if _, err := service.Update(UpdateInput{Contacts: &contacts}); err != nil {
+		t.Fatalf("save contacts: %v", err)
+	}
+
+	if err := database.InitSchema(service.DB); err != nil {
+		t.Fatalf("re-init schema: %v", err)
+	}
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get settings: %v", err)
+	}
+	if len(value.Contacts) != 1 || value.Contacts[0].Value != "+5491112345678" {
+		t.Errorf("contacts after schema re-init = %#v", value.Contacts)
+	}
+}
+
+func TestContactShowQRDefaultsToFalseAndPersists(t *testing.T) {
+	service := newTestService(t)
+
+	// Existing editor rows without the field must save as hidden.
+	legacy := []Contact{
+		{Name: "Instagram", Value: "https://instagram.com/example"},
+		{Name: "Телефон", Value: "+5491112345678"},
+	}
+	value, err := service.Update(UpdateInput{Contacts: &legacy})
+	if err != nil {
+		t.Fatalf("save contacts without show_qr: %v", err)
+	}
+	for index, contact := range value.Contacts {
+		if contact.ShowQR {
+			t.Errorf("contact %d show_qr = true, want default false", index)
+		}
+	}
+
+	withQR := []Contact{
+		{Name: "Instagram", Value: "https://instagram.com/example", ShowQR: true},
+		{Name: "Телефон", Value: "+5491112345678"},
+	}
+	value, err = service.Update(UpdateInput{Contacts: &withQR})
+	if err != nil {
+		t.Fatalf("save contacts with show_qr: %v", err)
+	}
+	if !value.Contacts[0].ShowQR {
+		t.Fatalf("Instagram show_qr = false, want true")
+	}
+	if value.Contacts[1].ShowQR {
+		t.Fatalf("Телефон show_qr = true, want false")
+	}
+
+	// A fresh service instance reads the switch back from SQLite.
+	reopened := &Service{DB: service.DB}
+	reloaded, err := reopened.Get()
+	if err != nil {
+		t.Fatalf("reload contacts: %v", err)
+	}
+	if len(reloaded.Contacts) != 2 || !reloaded.Contacts[0].ShowQR || reloaded.Contacts[1].ShowQR {
+		t.Fatalf("reloaded contacts = %#v, want per-contact QR switches", reloaded.Contacts)
+	}
+
+	var encoded string
+	if err := service.DB.QueryRow(`SELECT contacts_json FROM site_settings WHERE id = 1`).Scan(&encoded); err != nil {
+		t.Fatalf("read stored contacts: %v", err)
+	}
+	if !strings.Contains(encoded, `"show_qr":true`) || !strings.Contains(encoded, `"show_qr":false`) {
+		t.Errorf("stored contacts_json = %s, want show_qr for every entry", encoded)
+	}
+
+	// An unrelated settings update must not lose the QR switch.
+	brandName := "Casa Tatiana"
+	value, err = service.Update(UpdateInput{BrandName: &brandName})
+	if err != nil {
+		t.Fatalf("update brand name: %v", err)
+	}
+	if !value.Contacts[0].ShowQR || value.Contacts[1].ShowQR {
+		t.Errorf("contacts after unrelated update = %#v", value.Contacts)
+	}
+
+	// Turning the switch off is persisted as well.
+	disabled := []Contact{
+		{Name: "Instagram", Value: "https://instagram.com/example"},
+		{Name: "Телефон", Value: "+5491112345678", ShowQR: true},
+	}
+	value, err = service.Update(UpdateInput{Contacts: &disabled})
+	if err != nil {
+		t.Fatalf("disable show_qr: %v", err)
+	}
+	if value.Contacts[0].ShowQR || !value.Contacts[1].ShowQR {
+		t.Errorf("updated contacts = %#v, want switched QR flags", value.Contacts)
+	}
+}
+
+func TestLegacyContactsJSONWithoutShowQRLoadsAsHidden(t *testing.T) {
+	service := newTestService(t)
+
+	const legacyJSON = `[{"name":"Instagram","value":"https://instagram.com/example"},` +
+		`{"name":"Телефон","value":"+5491112345678"}]`
+	if _, err := service.DB.Exec(
+		`UPDATE site_settings SET contacts_json = ? WHERE id = 1`,
+		legacyJSON,
+	); err != nil {
+		t.Fatalf("store legacy contacts: %v", err)
+	}
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get legacy contacts: %v", err)
+	}
+	if len(value.Contacts) != 2 {
+		t.Fatalf("legacy contacts = %#v, want two entries", value.Contacts)
+	}
+	for index, contact := range value.Contacts {
+		if contact.ShowQR {
+			t.Errorf("legacy contact %d show_qr = true, want false", index)
+		}
+	}
+
+	// Re-saving keeps the contacts and writes an explicit false value.
+	contacts := value.Contacts
+	value, err = service.Update(UpdateInput{Contacts: &contacts})
+	if err != nil {
+		t.Fatalf("resave legacy contacts: %v", err)
+	}
+	if len(value.Contacts) != 2 || value.Contacts[0].ShowQR || value.Contacts[1].ShowQR {
+		t.Fatalf("resaved legacy contacts = %#v, want unchanged hidden QR", value.Contacts)
 	}
 }

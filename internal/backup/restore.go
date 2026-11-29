@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"food-service/internal/database"
+	"food-service/internal/settings"
 )
 
 const journalVersion = 2
@@ -261,7 +262,7 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		return restoreSummary{}, abort(fmt.Errorf("sync gallery directory: %w", err))
 	}
 
-	if err := s.replaceDatabase(ctx, session.DBPath, session.ID, session.Manifest.Branding); err != nil {
+	if err := s.replaceDatabase(ctx, session.DBPath, session.ID, session.Manifest.Branding, session.Manifest.Contacts); err != nil {
 		if errors.Is(err, errRestoreCommitUnknown) {
 			gateHeld = false
 			restoreFinished = true
@@ -367,7 +368,7 @@ func restoreDirectory(liveDir, rollbackDir string, liveExisted bool) error {
 	return syncDir(parent)
 }
 
-func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID string, branding *brandingInfo) error {
+func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID string, branding *brandingInfo, contacts []settings.Contact) error {
 	db, err := sql.Open("sqlite", database.DSN(s.cfg.DBPath))
 	if err != nil {
 		return fmt.Errorf("open database for restore: %w", err)
@@ -453,6 +454,10 @@ func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID s
 	}
 
 	if err := s.restoreBranding(ctx, conn, branding); err != nil {
+		return err
+	}
+
+	if err := s.restoreContacts(ctx, conn, contacts); err != nil {
 		return err
 	}
 
@@ -542,6 +547,29 @@ func (s *Service) restoreBranding(ctx context.Context, conn *sql.Conn, branding 
 		WHERE id = 1
 	`, logoURL, showLogo, heroPhotoURL); err != nil {
 		return fmt.Errorf("restore site branding: %w", err)
+	}
+	return nil
+}
+
+// restoreContacts replaces the contact list only when the archive carries one.
+// Older archives have no contacts field (nil) and keep whatever the live site
+// already has configured.
+func (s *Service) restoreContacts(ctx context.Context, conn *sql.Conn, contacts []settings.Contact) error {
+	if contacts == nil {
+		return nil
+	}
+
+	encoded, err := settings.MarshalContacts(contacts)
+	if err != nil {
+		return fmt.Errorf("encode restored contacts: %w", err)
+	}
+
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE main.site_settings
+		SET contacts_json = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, encoded); err != nil {
+		return fmt.Errorf("restore site contacts: %w", err)
 	}
 	return nil
 }

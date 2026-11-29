@@ -21,6 +21,7 @@ import (
 
 	"food-service/internal/database"
 	"food-service/internal/maintenance"
+	"food-service/internal/settings"
 )
 
 const (
@@ -451,6 +452,11 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		return nil, err
 	}
 
+	contacts, err := s.contactsForBackup(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	counts, fingerprint, version, err := s.inspectSnapshot(ctx, dbPath)
 	if err != nil {
 		return nil, err
@@ -480,6 +486,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		Photos:   photos,
 		Gallery:  galleryPhotos,
 		Branding: branding,
+		Contacts: contacts,
 	}
 
 	success = true
@@ -541,6 +548,28 @@ func (s *Service) brandingForBackup(ctx context.Context, photos []photoInfo) (*b
 	}
 
 	return branding, nil
+}
+
+// contactsForBackup reads the ordered public contact list from the global site
+// settings. The list is archived in the manifest because the site_settings
+// table itself is intentionally not copied into backups. ParseContacts always
+// returns a non-nil slice, so a new archive explicitly records even an empty
+// list and a restore can clear removed contacts.
+func (s *Service) contactsForBackup(ctx context.Context) ([]settings.Contact, error) {
+	var raw string
+	err := s.cfg.DB.QueryRowContext(ctx, `
+		SELECT contacts_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []settings.Contact{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read site contacts: %w", err)
+	}
+
+	return settings.ParseContacts(raw), nil
 }
 
 type fileDigest struct {

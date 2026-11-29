@@ -43,6 +43,12 @@ func writeSettingsError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if errors.Is(err, ErrInvalidContact) ||
+		errors.Is(err, ErrTooManyContacts) ||
+		errors.Is(err, ErrContactTooLong) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	log.Printf("settings API error: %v", err)
 	http.Error(w, "Internal server error", http.StatusInternalServerError)

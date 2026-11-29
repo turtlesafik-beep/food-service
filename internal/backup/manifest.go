@@ -1,6 +1,10 @@
 package backup
 
-import "time"
+import (
+	"time"
+
+	"food-service/internal/settings"
+)
 
 type manifest struct {
 	Format            string           `json:"format"`
@@ -17,6 +21,12 @@ type manifest struct {
 	// as an empty gallery.
 	Gallery  []photoInfo   `json:"gallery,omitempty"`
 	Branding *brandingInfo `json:"branding,omitempty"`
+	// Contacts carries the public contact list, which lives in site_settings.
+	// site_settings is not copied as a table, so the list travels with the
+	// manifest like branding. A nil value means the archive predates contacts;
+	// such an archive keeps the contacts already configured in the live site.
+	// A non-nil empty list is a real "no contacts" state and clears them.
+	Contacts []settings.Contact `json:"contacts"`
 }
 
 // brandingInfo carries the site logo and home page photo settings with their

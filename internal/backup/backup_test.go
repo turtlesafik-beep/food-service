@@ -18,6 +18,7 @@ import (
 	"food-service/internal/database"
 	"food-service/internal/maintenance"
 	"food-service/internal/orders"
+	"food-service/internal/settings"
 )
 
 type testEnv struct {
@@ -1088,7 +1089,7 @@ func TestRecoverAfterCommitBeforeJournalCleanup(t *testing.T) {
 	if err := os.Rename(journal.StagedDir, journal.LiveDir); err != nil {
 		t.Fatalf("install staged: %v", err)
 	}
-	if err := env.service.replaceDatabase(context.Background(), session.DBPath, session.ID, session.Manifest.Branding); err != nil {
+	if err := env.service.replaceDatabase(context.Background(), session.DBPath, session.ID, session.Manifest.Branding, session.Manifest.Contacts); err != nil {
 		t.Fatalf("commit database: %v", err)
 	}
 
@@ -1268,5 +1269,204 @@ func TestStartupKeepsRollbackForOtherOrUnknownRestore(t *testing.T) {
 	}
 	if _, err := os.Stat(unknownRollback); err != nil {
 		t.Fatalf("rollback must be kept when restore state is unknown: %v", err)
+	}
+}
+
+func saveTestContacts(t *testing.T, db *sql.DB, contacts []settings.Contact) {
+	t.Helper()
+
+	encoded, err := settings.MarshalContacts(contacts)
+	if err != nil {
+		t.Fatalf("encode contacts: %v", err)
+	}
+	if _, err := db.Exec(
+		`UPDATE site_settings SET contacts_json = ? WHERE id = 1`,
+		encoded,
+	); err != nil {
+		t.Fatalf("save contacts: %v", err)
+	}
+}
+
+func readTestContacts(t *testing.T, db *sql.DB) []settings.Contact {
+	t.Helper()
+
+	var raw string
+	if err := db.QueryRow(
+		`SELECT contacts_json FROM site_settings WHERE id = 1`,
+	).Scan(&raw); err != nil {
+		t.Fatalf("read contacts: %v", err)
+	}
+	return settings.ParseContacts(raw)
+}
+
+func TestBackupAndRestoreIncludesContacts(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	contacts := []settings.Contact{
+		{Name: "Instagram", Value: "https://instagram.com/example", ShowQR: true},
+		{Name: "WhatsApp", Value: "+5491112345678"},
+		{Name: "Email", Value: "example@mail.com", ShowQR: true},
+	}
+	saveTestContacts(t, env.db, contacts)
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if len(archived.Contacts) != len(contacts) {
+		t.Fatalf("manifest contacts = %#v, want %d entries", archived.Contacts, len(contacts))
+	}
+	if archived.Contacts[1].Name != "WhatsApp" || archived.Contacts[2].Value != "example@mail.com" {
+		t.Fatalf("manifest contacts order = %#v", archived.Contacts)
+	}
+	if !archived.Contacts[0].ShowQR || archived.Contacts[1].ShowQR || !archived.Contacts[2].ShowQR {
+		t.Fatalf("manifest contact QR switches = %#v", archived.Contacts)
+	}
+
+	// Replace the live list before restoring the archive.
+	saveTestContacts(t, env.db, []settings.Contact{{Name: "Телефон", Value: "+10000000000"}})
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	restored := readTestContacts(t, env.db)
+	if len(restored) != len(contacts) {
+		t.Fatalf("restored contacts = %#v, want %d entries", restored, len(contacts))
+	}
+	for index := range contacts {
+		if restored[index] != contacts[index] {
+			t.Fatalf("restored contact %d = %#v, want %#v", index, restored[index], contacts[index])
+		}
+	}
+}
+
+func TestRestoreContactsFromOldArchiveWithoutShowQR(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	saveTestContacts(t, env.db, []settings.Contact{
+		{Name: "Instagram", Value: "https://instagram.com/example", ShowQR: true},
+	})
+
+	archive := buildArchive(t, env.service)
+
+	// Simulate an archive created before show_qr existed by removing the field
+	// from the raw manifest. Every archived contact must still restore.
+	var raw map[string]any
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &raw); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	contactList, ok := raw["contacts"].([]any)
+	if !ok || len(contactList) != 1 {
+		t.Fatalf("manifest contacts = %#v, want one entry", raw["contacts"])
+	}
+	for _, entry := range contactList {
+		contact, ok := entry.(map[string]any)
+		if !ok {
+			t.Fatalf("manifest contact = %#v, want object", entry)
+		}
+		delete(contact, "show_qr")
+	}
+	manifestData, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{"manifest.json": manifestData}, nil)
+
+	// Replace the live list so the restore result is observable.
+	saveTestContacts(t, env.db, []settings.Contact{
+		{Name: "Телефон", Value: "+10000000000", ShowQR: true},
+	})
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply old restore: %v", err)
+	}
+
+	restored := readTestContacts(t, env.db)
+	if len(restored) != 1 || restored[0].Name != "Instagram" {
+		t.Fatalf("restored contacts = %#v, want archived Instagram contact", restored)
+	}
+	if restored[0].ShowQR {
+		t.Fatalf("old archive show_qr = true, want false")
+	}
+}
+
+func TestRestoreOldArchiveWithoutContactsKeepsCurrentContacts(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	archive := buildArchive(t, env.service)
+
+	// Simulate an archive created before contacts existed.
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.Contacts = nil
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{"manifest.json": manifestData}, nil)
+
+	current := []settings.Contact{{Name: "Телефон", Value: "+5491112345678"}}
+	saveTestContacts(t, env.db, current)
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply old restore: %v", err)
+	}
+
+	restored := readTestContacts(t, env.db)
+	if len(restored) != 1 || restored[0] != current[0] {
+		t.Fatalf("old archive changed contacts to %#v, want %#v", restored, current)
 	}
 }

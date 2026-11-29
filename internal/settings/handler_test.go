@@ -413,3 +413,75 @@ func TestLogoRejectsNonImageUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateHandlerSavesContactsAndPublicHandlerReturnsThem(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service}
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/admin/settings",
+		strings.NewReader(`{"contacts":[{"name":"Instagram","value":"https://instagram.com/example","show_qr":true},{"name":"Телефон","value":"+5491112345678"}]}`),
+	)
+	handler.Update(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("update status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+
+	var updated SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&updated); err != nil {
+		t.Fatalf("decode update response: %v", err)
+	}
+	if len(updated.Contacts) != 2 || updated.Contacts[1].Name != "Телефон" {
+		t.Fatalf("updated contacts = %#v", updated.Contacts)
+	}
+	if !updated.Contacts[0].ShowQR || updated.Contacts[1].ShowQR {
+		t.Errorf("updated contact QR switches = %#v", updated.Contacts)
+	}
+	if !updated.ShowPrices || updated.BrandName != DefaultBrandName {
+		t.Errorf("other settings changed by contacts update: %+v", updated)
+	}
+
+	recorder = httptest.NewRecorder()
+	handler.GetPublic(recorder, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+
+	var public SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&public); err != nil {
+		t.Fatalf("decode public settings: %v", err)
+	}
+	if len(public.Contacts) != 2 ||
+		public.Contacts[0].Value != "https://instagram.com/example" ||
+		public.Contacts[1].Value != "+5491112345678" {
+		t.Fatalf("public contacts = %#v", public.Contacts)
+	}
+	if !public.Contacts[0].ShowQR || public.Contacts[1].ShowQR {
+		t.Errorf("public contact QR switches = %#v", public.Contacts)
+	}
+}
+
+func TestUpdateHandlerRejectsIncompleteContact(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service}
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/admin/settings",
+		strings.NewReader(`{"contacts":[{"name":"Instagram","value":""}]}`),
+	)
+	handler.Update(recorder, request)
+
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", recorder.Code)
+	}
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get settings: %v", err)
+	}
+	if len(value.Contacts) != 0 {
+		t.Errorf("invalid request stored contacts: %#v", value.Contacts)
+	}
+}

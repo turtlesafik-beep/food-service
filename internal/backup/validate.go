@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"food-service/internal/database"
+	"food-service/internal/settings"
 )
 
 const (
@@ -260,6 +261,9 @@ func (s *Service) extractAndValidate(
 	if err := validateBranding(archiveManifest.Branding, photos); err != nil {
 		return nil, err
 	}
+	if err := validateContacts(archiveManifest.Contacts); err != nil {
+		return nil, err
+	}
 
 	if err := s.validateDatabaseFile(ctx, dbPath, photos, galleryPhotos, archiveManifest); err != nil {
 		return nil, err
@@ -413,6 +417,19 @@ func validateBrandingImage(label, imageURL string, photos map[string]photoInfo) 
 	}
 	if _, exists := photos[name]; !exists {
 		return fmt.Errorf("%w: в архиве отсутствует %s %s", ErrBadArchive, label, name)
+	}
+	return nil
+}
+
+// validateContacts accepts a missing list for archives created before contacts
+// existed. When a list is present, the same limits as the admin editor apply so
+// a hand-edited archive cannot inject arbitrary data into the settings row.
+func validateContacts(contacts []settings.Contact) error {
+	if contacts == nil {
+		return nil
+	}
+	if err := settings.ValidateContacts(contacts); err != nil {
+		return fmt.Errorf("%w: некорректный список контактов: %v", ErrBadArchive, err)
 	}
 	return nil
 }

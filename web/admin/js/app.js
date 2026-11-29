@@ -3186,6 +3186,30 @@ function renderSettingsPageContent(settings) {
                     </div>
                 </div>
 
+                <div class="settings-row settings-contacts">
+                    <div class="settings-row-copy">
+                        <h2>Контакты</h2>
+                        <p class="backup-description">
+                            Контакты показываются в нижней части главной страницы.
+                            Нажатие на контакт копирует его значение в буфер обмена.
+                            QR-код для отмеченных записей строится из значения контакта
+                            и показывается только на широких экранах.
+                            Порядок записей сохраняется.
+                        </p>
+                    </div>
+                    <div class="contacts-editor">
+                        <div class="contacts-editor-list" id="settings-contacts-list"></div>
+                        <p class="hint" id="settings-contacts-empty" hidden>
+                            Контактов пока нет. Добавьте первую запись.
+                        </p>
+                        <div class="contacts-editor-add">
+                            <button type="button" class="secondary-button" id="settings-contact-add">
+                                Добавить контакт
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="settings-actions">
                     <button class="primary-button" type="submit" id="settings-save-button">
                         Сохранить настройки
@@ -3214,6 +3238,177 @@ function renderSettingsPageContent(settings) {
 
     setLogoControls(settings);
     setHeroControls(settings);
+
+    const contactsListEditor = pageContent.querySelector("#settings-contacts-list");
+    const contactsEmpty = pageContent.querySelector("#settings-contacts-empty");
+    const contactAddButton = pageContent.querySelector("#settings-contact-add");
+    let contactDraft = Array.isArray(settings.contacts)
+        ? settings.contacts.map((contact) => ({
+            name: String(contact?.name ?? ""),
+            value: String(contact?.value ?? ""),
+            showQr: contact?.show_qr === true
+        }))
+        : [];
+
+    function renderContactsEditor() {
+        contactsEmpty.hidden = contactDraft.length > 0;
+        contactsListEditor.innerHTML = contactDraft.map((contact, index) => `
+            <div class="contact-editor-row" data-contact-index="${index}">
+                <div class="form-field">
+                    <label for="contact-name-${index}">Название</label>
+                    <input
+                        type="text"
+                        id="contact-name-${index}"
+                        data-contact-field="name"
+                        maxlength="120"
+                        autocomplete="off"
+                        placeholder="Instagram"
+                        value="${escapeHtml(contact.name)}"
+                    >
+                </div>
+                <div class="form-field">
+                    <label for="contact-value-${index}">Значение</label>
+                    <input
+                        type="text"
+                        id="contact-value-${index}"
+                        data-contact-field="value"
+                        maxlength="500"
+                        autocomplete="off"
+                        placeholder="https://instagram.com/example"
+                        value="${escapeHtml(contact.value)}"
+                    >
+                </div>
+                <label class="checkbox-label contact-editor-qr">
+                    <input
+                        type="checkbox"
+                        data-contact-field="show_qr"
+                        ${contact.showQr ? "checked" : ""}
+                    >
+                    <span>Показывать QR-код</span>
+                </label>
+                <div class="contact-editor-actions">
+                    <button type="button" class="action-button" data-contact-action="up" ${index === 0 ? "disabled" : ""}>
+                        Выше
+                    </button>
+                    <button type="button" class="action-button" data-contact-action="down" ${index === contactDraft.length - 1 ? "disabled" : ""}>
+                        Ниже
+                    </button>
+                    <button type="button" class="action-button action-danger" data-contact-action="remove">
+                        Удалить
+                    </button>
+                </div>
+            </div>
+        `).join("");
+    }
+
+    function focusContactControl(index, action) {
+        if (action === "name" || action === "value") {
+            const input = contactsListEditor.querySelector(
+                `[data-contact-index="${index}"] [data-contact-field="${action}"]`
+            );
+            if (input) {
+                input.focus();
+                return;
+            }
+        } else if (action) {
+            const button = contactsListEditor.querySelector(
+                `[data-contact-index="${index}"] [data-contact-action="${action}"]`
+            );
+            if (button) {
+                button.focus();
+                return;
+            }
+        }
+
+        contactAddButton.focus();
+    }
+
+    function collectContactsForSave() {
+        const prepared = [];
+
+        for (let index = 0; index < contactDraft.length; index += 1) {
+            const name = contactDraft[index].name.trim();
+            const value = contactDraft[index].value.trim();
+
+            if (name === "" && value === "") {
+                continue;
+            }
+            if (name === "" || value === "") {
+                toast("Укажите название и значение для каждого контакта.", "error");
+                focusContactControl(index, name === "" ? "name" : "value");
+                return null;
+            }
+
+            prepared.push({ name, value, show_qr: contactDraft[index].showQr === true });
+        }
+
+        return prepared;
+    }
+
+    contactsListEditor.addEventListener("input", (event) => {
+        const input = event.target.closest("[data-contact-field]");
+        if (!input) {
+            return;
+        }
+
+        const row = input.closest("[data-contact-index]");
+        const index = Number(row ? row.dataset.contactIndex : NaN);
+        if (!Number.isInteger(index) || !contactDraft[index]) {
+            return;
+        }
+
+        const field = input.dataset.contactField === "show_qr"
+            ? "showQr"
+            : input.dataset.contactField;
+        contactDraft[index][field] = input.type === "checkbox"
+            ? input.checked
+            : input.value;
+    });
+
+    contactsListEditor.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-contact-action]");
+        if (!button) {
+            return;
+        }
+
+        const row = button.closest("[data-contact-index]");
+        const index = Number(row ? row.dataset.contactIndex : NaN);
+        if (!Number.isInteger(index) || !contactDraft[index]) {
+            return;
+        }
+
+        const action = button.dataset.contactAction;
+        let nextIndex = index;
+
+        if (action === "remove") {
+            contactDraft.splice(index, 1);
+            nextIndex = Math.min(index, contactDraft.length - 1);
+        } else if (action === "up" && index > 0) {
+            [contactDraft[index - 1], contactDraft[index]] = [contactDraft[index], contactDraft[index - 1]];
+            nextIndex = index - 1;
+        } else if (action === "down" && index < contactDraft.length - 1) {
+            [contactDraft[index + 1], contactDraft[index]] = [contactDraft[index], contactDraft[index + 1]];
+            nextIndex = index + 1;
+        } else {
+            return;
+        }
+
+        renderContactsEditor();
+        focusContactControl(nextIndex, action);
+    });
+
+    contactAddButton.addEventListener("click", () => {
+        if (contactDraft.length >= 50) {
+            toast("Можно добавить не больше 50 контактов.", "error");
+            return;
+        }
+
+        contactDraft.push({ name: "", value: "", showQr: false });
+        renderContactsEditor();
+        focusContactControl(contactDraft.length - 1, "name");
+    });
+
+    renderContactsEditor();
 
     function setLogoControls(value) {
         hasLogo = Boolean(value.logo_url);
@@ -3386,6 +3581,11 @@ function renderSettingsPageContent(settings) {
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
+        const preparedContacts = collectContactsForSave();
+        if (!preparedContacts) {
+            return;
+        }
+
         saveButton.disabled = true;
         saveButton.textContent = "Сохраняем…";
 
@@ -3396,7 +3596,8 @@ function renderSettingsPageContent(settings) {
                     brand_name: brandName.value,
                     show_prices: showPrices.checked,
                     currency: currency.value,
-                    show_logo: showLogo.checked
+                    show_logo: showLogo.checked,
+                    contacts: preparedContacts
                 })
             });
 
@@ -3405,6 +3606,14 @@ function renderSettingsPageContent(settings) {
             currency.value = updated.currency;
             setLogoControls(updated);
             setHeroControls(updated);
+            contactDraft = Array.isArray(updated.contacts)
+                ? updated.contacts.map((contact) => ({
+                    name: String(contact?.name ?? ""),
+                    value: String(contact?.value ?? ""),
+                    showQr: contact?.show_qr === true
+                }))
+                : [];
+            renderContactsEditor();
             toast("Настройки сайта сохранены.", "success");
         } catch (error) {
             toast(error.message, "error");
