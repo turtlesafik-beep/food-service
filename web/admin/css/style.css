@@ -2450,6 +2450,20 @@ body.modal-open {
     border-radius: 10px;
 }
 
+/* The site logo is a transparent vector, so the dark editor background would
+   hide it. A light checkerboard makes the artwork visible and also shows
+   which parts of the image are genuinely transparent. */
+#settings-logo-preview {
+    background-color: #f6f1e8;
+    background-image:
+        linear-gradient(45deg, #e9e2d6 25%, transparent 25%),
+        linear-gradient(-45deg, #e9e2d6 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e9e2d6 75%),
+        linear-gradient(-45deg, transparent 75%, #e9e2d6 75%);
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-size: 16px 16px;
+}
+
 .settings-logo-preview img {
     display: block;
     width: 100%;

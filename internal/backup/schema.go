@@ -255,8 +255,10 @@ func validPhotoName(name string) bool {
 		return false
 	}
 
+	// SVG is allowed because the site logo can be stored as a transparent
+	// vector file next to the raster dish photos.
 	switch strings.ToLower(filepath.Ext(name)) {
-	case ".jpg", ".jpeg", ".png", ".webp":
+	case ".jpg", ".jpeg", ".png", ".webp", ".svg":
 		return true
 	default:
 		return false

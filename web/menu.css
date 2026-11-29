@@ -189,18 +189,37 @@ p {
     box-shadow: 0 4px 12px rgba(72, 58, 42, 0.06);
 }
 
-/* Header logo: the uploaded artwork is the whole element. No old round
-   container, border, background or shadow is kept around it. The mark itself
-   is hidden by default and only shown by JS when a logo is enabled. */
+/* Header logo: the uploaded artwork stays transparent and keeps its
+   proportions. The fixed square frame only reserves layout space, and
+   object-fit keeps square, horizontal and vertical logos undistorted. The
+   mark itself is hidden by default and only shown by JS when a logo is
+   enabled. A small, soft cream pad sits behind the artwork so it stays legible
+   on the header. The pad is intentionally quiet: no border, outline or shadow,
+   just a warm low-contrast tint with a small radius that does not read as a
+   card or a sticker. */
 .brand-mark[data-brand-mark] {
+    --brand-mark-size: clamp(56px, 6.8vw, 74px);
+    --brand-mark-pad: 5px;
+    position: relative;
+    isolation: isolate;
     display: block;
     flex: none;
-    width: clamp(40px, 5.5vw, 54px);
-    height: clamp(40px, 5.5vw, 54px);
+    width: var(--brand-mark-size);
+    height: var(--brand-mark-size);
+    padding: 0;
     border: 0;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+}
+
+.brand-mark[data-brand-mark]::before {
+    position: absolute;
+    z-index: -1;
+    inset: calc(var(--brand-mark-pad) * -1);
+    border-radius: 12px;
+    background: rgba(241, 230, 210, 0.72);
+    content: "";
 }
 
 .brand-mark[data-brand-mark] .brand-logo {
@@ -224,6 +243,12 @@ p {
     line-height: 1.3;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+}
+
+/* The header wordmark is intentionally larger than the footer one. Only the
+   size changes: font, colour, spacing and the two-line clamp stay the same. */
+.site-header .brand-name {
+    font-size: clamp(36px, 4.35vw, 49px);
 }
 
 .site-nav {
@@ -1915,8 +1940,21 @@ body.has-floating-cart {
         font-size: 18px;
     }
 
+    .brand-mark[data-brand-mark] {
+        --brand-mark-size: 56px;
+        --brand-mark-pad: 4px;
+    }
+
+    .brand-mark[data-brand-mark]::before {
+        border-radius: 10px;
+    }
+
     .brand-name {
         font-size: clamp(23px, 6.2vw, 31px);
+    }
+
+    .site-header .brand-name {
+        font-size: clamp(29px, 7.9vw, 40px);
     }
 
     .site-nav {

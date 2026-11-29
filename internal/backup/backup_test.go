@@ -476,9 +476,9 @@ func TestBackupAndRestoreIncludesSiteLogo(t *testing.T) {
 	env := newTestEnv(t, 0)
 	seedData(t, env, "photo.jpg")
 	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
-	writePhoto(t, env.uploadDir, "site-logo.png", []byte("transparent-png-data"))
+	writePhoto(t, env.uploadDir, "site-logo.svg", []byte("transparent-svg-data"))
 
-	logoURL := "/media/dishes/site-logo.png"
+	logoURL := "/media/dishes/site-logo.svg"
 	if _, err := env.db.Exec(
 		`UPDATE site_settings SET logo_url = ?, show_logo = 1 WHERE id = 1`,
 		logoURL,
@@ -495,7 +495,7 @@ func TestBackupAndRestoreIncludesSiteLogo(t *testing.T) {
 	if archived.Branding == nil || archived.Branding.LogoURL != logoURL || !archived.Branding.ShowLogo {
 		t.Fatalf("manifest branding = %#v", archived.Branding)
 	}
-	if data := readArchiveEntry(t, archive, "uploads/dishes/site-logo.png"); string(data) != "transparent-png-data" {
+	if data := readArchiveEntry(t, archive, "uploads/dishes/site-logo.svg"); string(data) != "transparent-svg-data" {
 		t.Fatalf("logo file was not archived: %q", data)
 	}
 
@@ -539,7 +539,7 @@ func TestBackupAndRestoreIncludesSiteLogo(t *testing.T) {
 	if restoredLogo != logoURL || restoredShow != 1 {
 		t.Fatalf("restored branding = %q/%d, want %q/1", restoredLogo, restoredShow, logoURL)
 	}
-	if data, err := os.ReadFile(filepath.Join(env.uploadDir, "site-logo.png")); err != nil || string(data) != "transparent-png-data" {
+	if data, err := os.ReadFile(filepath.Join(env.uploadDir, "site-logo.svg")); err != nil || string(data) != "transparent-svg-data" {
 		t.Fatalf("restored logo file missing or changed: %q, %v", data, err)
 	}
 	if _, err := os.Stat(filepath.Join(env.uploadDir, "current-logo.png")); !os.IsNotExist(err) {

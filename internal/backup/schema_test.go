@@ -40,3 +40,19 @@ func TestBusinessTableAllowlistCoversSchema(t *testing.T) {
 		t.Fatalf("iterate tables: %v", err)
 	}
 }
+
+func TestValidPhotoNameAllowsVectorLogo(t *testing.T) {
+	valid := []string{"photo.jpg", "photo.jpeg", "photo.png", "photo.webp", "site-logo.svg"}
+	for _, name := range valid {
+		if !validPhotoName(name) {
+			t.Errorf("validPhotoName(%q) = false, want true", name)
+		}
+	}
+
+	invalid := []string{"", ".", "..", "../logo.svg", `dir\logo.svg`, "logo.html", "logo.svg.exe"}
+	for _, name := range invalid {
+		if validPhotoName(name) {
+			t.Errorf("validPhotoName(%q) = true, want false", name)
+		}
+	}
+}

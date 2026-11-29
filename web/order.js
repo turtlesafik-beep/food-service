@@ -8,6 +8,13 @@ const CURRENCY_FORMATS = {
     ARS: { prefix: "ARS ", suffix: "" }
 };
 
+const DEFAULT_BRAND_NAME = "Tatiana al sabor";
+
+function normalizeBrandName(value) {
+    const name = String(value ?? "").trim();
+    return name || DEFAULT_BRAND_NAME;
+}
+
 function normalizeCurrency(value) {
     if (value === "MXN") {
         return "ARS";
@@ -18,7 +25,10 @@ function normalizeCurrency(value) {
 const state = {
     settings: {
         showPrices: true,
-        currency: "RUB"
+        currency: "RUB",
+        brandName: DEFAULT_BRAND_NAME,
+        logoUrl: "",
+        showLogo: false
     }
 };
 
@@ -66,11 +76,63 @@ async function loadSettings() {
 
         state.settings = {
             showPrices: data.show_prices !== false,
-            currency: normalizeCurrency(data.currency)
+            currency: normalizeCurrency(data.currency),
+            brandName: normalizeBrandName(data.brand_name),
+            logoUrl: typeof data.logo_url === "string" ? data.logo_url : "",
+            showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== ""
         };
     } catch (error) {
         // Настройки недоступны: сохраняем безопасные значения по умолчанию.
+    } finally {
+        updateBrand();
     }
+}
+
+function updateBrand() {
+    const brandName = state.settings.brandName;
+
+    document.querySelectorAll("[data-brand-name]").forEach((element) => {
+        element.textContent = brandName;
+        element.title = brandName;
+    });
+
+    const brandLink = document.querySelector("[data-brand-link]");
+    if (brandLink) {
+        brandLink.setAttribute("aria-label", `${brandName} — на главную`);
+    }
+
+    const mark = document.querySelector("[data-brand-mark]");
+    if (!mark) {
+        return;
+    }
+
+    const image = mark.querySelector("[data-brand-logo]");
+    if (!image) {
+        return;
+    }
+
+    if (!image.dataset.fallbackBound) {
+        image.dataset.fallbackBound = "true";
+        image.addEventListener("error", () => {
+            image.hidden = true;
+            image.removeAttribute("src");
+            mark.hidden = true;
+        });
+    }
+
+    const logoUrl = state.settings.showLogo ? state.settings.logoUrl : "";
+    if (!logoUrl) {
+        image.hidden = true;
+        image.removeAttribute("src");
+        mark.hidden = true;
+        return;
+    }
+
+    if (image.getAttribute("src") !== logoUrl) {
+        image.src = logoUrl;
+    }
+    image.hidden = false;
+    mark.hidden = false;
 }
 
 function formatQuantity(value) {
@@ -310,14 +372,14 @@ function renderOrder(order, token) {
 }
 
 async function main() {
+    await loadSettings();
+
     const token = getToken();
 
     if (!token) {
         showError("Ссылка неполная", "Откройте ссылку на заказ из сообщения или скопируйте её полностью.");
         return;
     }
-
-    await loadSettings();
 
     try {
         const response = await fetch(`/api/orders/${encodeURIComponent(token)}`, { cache: "no-store" });
