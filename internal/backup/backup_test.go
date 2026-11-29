@@ -621,6 +621,208 @@ func TestBackupAndRestoreIncludesHeroPhoto(t *testing.T) {
 	}
 }
 
+func TestBackupAndRestoreIncludesGallery(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	if err := os.MkdirAll(env.service.cfg.GalleryDir, 0o755); err != nil {
+		t.Fatalf("create gallery dir: %v", err)
+	}
+	writePhoto(t, env.service.cfg.GalleryDir, "event.jpg", []byte("event-photo"))
+	if _, err := env.db.Exec(
+		`INSERT INTO gallery_photos (filename, description, sort_order) VALUES ('event.jpg', 'Свадебный банкет', -1)`,
+	); err != nil {
+		t.Fatalf("insert gallery photo: %v", err)
+	}
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if len(archived.Gallery) != 1 || archived.Gallery[0].Name != "event.jpg" {
+		t.Fatalf("unexpected gallery manifest: %#v", archived.Gallery)
+	}
+	if archived.Counts["gallery_photos"] != 1 {
+		t.Fatalf("gallery count = %d, want 1", archived.Counts["gallery_photos"])
+	}
+	if data := readArchiveEntry(t, archive, "uploads/gallery/event.jpg"); string(data) != "event-photo" {
+		t.Fatalf("gallery file was not archived: %q", data)
+	}
+
+	// Change the live gallery before restoring the archive: the new photo and
+	// the changed description must both disappear.
+	writePhoto(t, env.service.cfg.GalleryDir, "current.jpg", []byte("current-photo"))
+	if _, err := env.db.Exec(
+		`UPDATE gallery_photos SET description = 'Новое описание' WHERE filename = 'event.jpg'`,
+	); err != nil {
+		t.Fatalf("change gallery description: %v", err)
+	}
+	if _, err := env.db.Exec(
+		`INSERT INTO gallery_photos (filename, description, sort_order) VALUES ('current.jpg', 'Новая фотография', -2)`,
+	); err != nil {
+		t.Fatalf("insert current gallery photo: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	if summary.GalleryCount != 1 {
+		t.Fatalf("summary gallery count = %d, want 1", summary.GalleryCount)
+	}
+
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	var (
+		count       int
+		description string
+		order       int64
+	)
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM gallery_photos`).Scan(&count); err != nil {
+		t.Fatalf("count restored gallery: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("restored gallery rows = %d, want 1", count)
+	}
+	if err := env.db.QueryRow(
+		`SELECT description, sort_order FROM gallery_photos WHERE filename = 'event.jpg'`,
+	).Scan(&description, &order); err != nil {
+		t.Fatalf("read restored gallery row: %v", err)
+	}
+	if description != "Свадебный банкет" || order != -1 {
+		t.Fatalf("restored description/order = %q/%d", description, order)
+	}
+	if data, err := os.ReadFile(filepath.Join(env.service.cfg.GalleryDir, "event.jpg")); err != nil || string(data) != "event-photo" {
+		t.Fatalf("restored gallery file missing or changed: %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(env.service.cfg.GalleryDir, "current.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("current gallery photo survived restore")
+	}
+}
+
+func TestRestoreOldArchiveWithoutGalleryClearsCurrentGallery(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	archive := buildArchive(t, env.service)
+
+	// Simulate an archive created before the gallery feature: its database has
+	// no gallery table, the manifest has no gallery data, and no gallery files
+	// are present in the ZIP.
+	oldDBData := readArchiveEntry(t, archive, "database/orders.db")
+	oldDBPath := filepath.Join(t.TempDir(), "old.db")
+	if err := os.WriteFile(oldDBPath, oldDBData, 0o600); err != nil {
+		t.Fatalf("write old database: %v", err)
+	}
+	db, err := openSQLite(oldDBPath, true)
+	if err != nil {
+		t.Fatalf("open old database: %v", err)
+	}
+	if _, err := db.Exec(`DROP TABLE gallery_photos`); err != nil {
+		db.Close()
+		t.Fatalf("drop gallery table: %v", err)
+	}
+	fingerprint, err := schemaFingerprint(context.Background(), db)
+	if err != nil {
+		db.Close()
+		t.Fatalf("fingerprint old database: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close old database: %v", err)
+	}
+	oldDBData, err = os.ReadFile(oldDBPath)
+	if err != nil {
+		t.Fatalf("read old database: %v", err)
+	}
+	oldDBInfo, err := fileInfo(oldDBPath)
+	if err != nil {
+		t.Fatalf("stat old database: %v", err)
+	}
+
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.Gallery = nil
+	manifestValue.SchemaFingerprint = fingerprint
+	manifestValue.Database.Size = oldDBInfo.Size()
+	manifestValue.Database.SHA256 = oldDBInfo.hash
+	delete(manifestValue.Counts, "gallery_photos")
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+
+	archive = rewriteZip(t, archive, map[string][]byte{
+		"manifest.json":      manifestData,
+		"database/orders.db": oldDBData,
+	}, nil)
+
+	// The current installation has gallery data that must be cleared.
+	if err := os.MkdirAll(env.service.cfg.GalleryDir, 0o755); err != nil {
+		t.Fatalf("create gallery dir: %v", err)
+	}
+	writePhoto(t, env.service.cfg.GalleryDir, "current.jpg", []byte("current-photo"))
+	if _, err := env.db.Exec(
+		`INSERT INTO gallery_photos (filename, description, sort_order) VALUES ('current.jpg', 'Текущая', -1)`,
+	); err != nil {
+		t.Fatalf("insert current gallery photo: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	if summary.GalleryCount != 0 {
+		t.Fatalf("old archive gallery count = %d, want 0", summary.GalleryCount)
+	}
+
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply old restore: %v", err)
+	}
+
+	var count int
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM gallery_photos`).Scan(&count); err != nil {
+		t.Fatalf("count gallery after old restore: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("old archive left %d gallery rows, want 0", count)
+	}
+	entries, err := os.ReadDir(env.service.cfg.GalleryDir)
+	if err != nil {
+		t.Fatalf("read gallery dir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("old archive left gallery files: %#v", entries)
+	}
+}
+
 func TestRestoreOldArchiveWithoutHeroPhotoFallsBackToIllustration(t *testing.T) {
 	env := newTestEnv(t, 0)
 	seedData(t, env, "photo.jpg")
@@ -847,17 +1049,21 @@ func prepareCrashState(t *testing.T, env *testEnv, archive []byte) (*restoreSess
 		t.Fatalf("write marker: %v", err)
 	}
 
+	parent := filepath.Dir(env.uploadDir)
 	journal := restoreJournal{
-		Version:     journalVersion,
-		OpID:        session.ID,
-		CreatedAt:   time.Now().UTC(),
-		LiveDir:     env.uploadDir,
-		RollbackDir: filepath.Join(filepath.Dir(env.uploadDir), ".rollback-"+session.ID),
-		StagedDir:   session.PhotosDir,
-		TempRoot:    session.TempRoot,
-		PhotosRoot:  session.PhotosRoot,
-		MarkerName:  markerName,
-		LiveExisted: true,
+		Version:            journalVersion,
+		OpID:               session.ID,
+		CreatedAt:          time.Now().UTC(),
+		LiveDir:            env.uploadDir,
+		RollbackDir:        filepath.Join(parent, ".rollback-"+session.ID),
+		StagedDir:          session.PhotosDir,
+		GalleryLiveDir:     env.service.cfg.GalleryDir,
+		GalleryRollbackDir: filepath.Join(parent, ".rollback-"+session.ID+"-gallery"),
+		GalleryStagedDir:   session.GalleryDir,
+		TempRoot:           session.TempRoot,
+		PhotosRoot:         session.PhotosRoot,
+		MarkerName:         markerName,
+		LiveExisted:        true,
 	}
 	if err := writeJournal(env.service.journalPath(), journal); err != nil {
 		t.Fatalf("write journal: %v", err)

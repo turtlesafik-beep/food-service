@@ -27,6 +27,9 @@ const (
 type tableSpec struct {
 	name    string
 	columns []string
+	// optional tables may be absent from archives created before the feature
+	// existed. A missing optional table restores as an empty table.
+	optional bool
 }
 
 // businessTables is in parent -> child order, which is also the INSERT order.
@@ -72,14 +75,11 @@ var businessTables = []tableSpec{
 		name:    "order_ingredients",
 		columns: []string{"id", "order_item_id", "ingredient_name", "unit", "quantity"},
 	},
-}
-
-func businessTableNames() []string {
-	names := make([]string, 0, len(businessTables))
-	for _, table := range businessTables {
-		names = append(names, table.name)
-	}
-	return names
+	{
+		name:     "gallery_photos",
+		columns:  []string{"id", "filename", "description", "created_at", "sort_order"},
+		optional: true,
+	},
 }
 
 func tableByName(name string) (tableSpec, bool) {
@@ -105,6 +105,21 @@ func quoteIdent(name string) string {
 func schemaFingerprint(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) (string, error) {
+	return schemaFingerprintExcluding(ctx, q, nil)
+}
+
+// legacySchemaFingerprint ignores the gallery table. It is used only to accept
+// archives created before the gallery existed and to compare their schema with
+// the current application without treating the additive table as a mismatch.
+func legacySchemaFingerprint(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) (string, error) {
+	return schemaFingerprintExcluding(ctx, q, map[string]bool{"gallery_photos": true})
+}
+
+func schemaFingerprintExcluding(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, excluded map[string]bool) (string, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT name
 		FROM sqlite_master
@@ -138,6 +153,9 @@ func schemaFingerprint(ctx context.Context, q interface {
 
 	var builder strings.Builder
 	for _, table := range tables {
+		if excluded[table] {
+			continue
+		}
 		columns, err := tableColumns(ctx, q, table)
 		if err != nil {
 			return "", err
@@ -211,6 +229,17 @@ func countRows(ctx context.Context, q rowQuerier, table string) (int64, error) {
 func businessCounts(ctx context.Context, q rowQuerier) (map[string]int64, error) {
 	counts := make(map[string]int64, len(businessTables))
 	for _, table := range businessTables {
+		if table.optional {
+			exists, err := tableExists(ctx, q, table.name)
+			if err != nil {
+				return nil, err
+			}
+			if !exists {
+				counts[table.name] = 0
+				continue
+			}
+		}
+
 		count, err := countRows(ctx, q, table.name)
 		if err != nil {
 			return nil, err
@@ -242,6 +271,20 @@ func photoName(photoURL string) (string, bool) {
 		return "", false
 	}
 	return name, true
+}
+
+// validGalleryPhotoName is stricter than validPhotoName: gallery files are
+// generated raster images, so SVG and other upload types are never valid there.
+func validGalleryPhotoName(name string) bool {
+	if !validPhotoName(name) {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".jpg", ".jpeg", ".png", ".webp":
+		return true
+	default:
+		return false
+	}
 }
 
 func validPhotoName(name string) bool {

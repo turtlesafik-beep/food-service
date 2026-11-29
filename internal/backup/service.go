@@ -45,6 +45,7 @@ type Config struct {
 	DB              *sql.DB
 	DBPath          string
 	UploadDir       string
+	GalleryDir      string
 	TempDir         string
 	PublicBaseURL   string
 	MaxArchiveBytes int64
@@ -73,6 +74,7 @@ type backupSession struct {
 	SHA256       string
 	Counts       map[string]int64
 	PhotoCount   int
+	GalleryCount int
 }
 
 type restoreSession struct {
@@ -84,16 +86,18 @@ type restoreSession struct {
 	TempRoot     string
 	PhotosRoot   string
 	PhotosDir    string
+	GalleryDir   string
 	DBPath       string
 	Manifest     manifest
 }
 
 type exportArtifacts struct {
-	TempRoot   string
-	PhotosRoot string
-	DBPath     string
-	Photos     []photoInfo
-	Manifest   manifest
+	TempRoot      string
+	PhotosRoot    string
+	DBPath        string
+	Photos        []photoInfo
+	GalleryPhotos []photoInfo
+	Manifest      manifest
 }
 
 func (a *exportArtifacts) cleanup() {
@@ -118,6 +122,9 @@ func NewService(cfg Config, gate *maintenance.Gate) (*Service, error) {
 	if cfg.UploadDir == "" {
 		cfg.UploadDir = filepath.Join("data", "uploads", "dishes")
 	}
+	if cfg.GalleryDir == "" {
+		cfg.GalleryDir = filepath.Join(filepath.Dir(cfg.UploadDir), "gallery")
+	}
 	if cfg.TempDir == "" {
 		cfg.TempDir = filepath.Join(filepath.Dir(cfg.DBPath), "tmp")
 	}
@@ -133,6 +140,7 @@ func NewService(cfg Config, gate *maintenance.Gate) (*Service, error) {
 
 	cfg.DBPath = absolutePath(cfg.DBPath)
 	cfg.UploadDir = absolutePath(cfg.UploadDir)
+	cfg.GalleryDir = absolutePath(cfg.GalleryDir)
 	cfg.TempDir = absolutePath(cfg.TempDir)
 	cfg.PublicBaseURL = strings.TrimSpace(cfg.PublicBaseURL)
 
@@ -294,6 +302,7 @@ func (session *backupSession) summary() backupSummary {
 		SchemaVersion: database.SchemaVersion,
 		Counts:        cloneCounts(session.Counts),
 		PhotoCount:    session.PhotoCount,
+		GalleryCount:  session.GalleryCount,
 	}
 }
 
@@ -345,6 +354,7 @@ func (d *Download) Write(w io.Writer) error {
 	d.session.SHA256 = hex.EncodeToString(hash.Sum(nil))
 	d.session.Counts = cloneCounts(d.artifacts.Manifest.Counts)
 	d.session.PhotoCount = len(d.artifacts.Manifest.Photos)
+	d.session.GalleryCount = len(d.artifacts.Manifest.Gallery)
 	d.service.mu.Unlock()
 
 	return nil
@@ -394,6 +404,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 	dbPath := filepath.Join(tempRoot, "orders.db")
 	photosRoot := filepath.Join(filepath.Dir(s.cfg.UploadDir), ".backup-"+id)
 	photosDir := filepath.Join(photosRoot, "dishes")
+	galleryDir := filepath.Join(photosRoot, "gallery")
 	artifacts.PhotosRoot = photosRoot
 
 	// Block changes only while the SQLite snapshot and photo hard links are
@@ -406,6 +417,9 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		}
 		if err := stagePhotos(s.cfg.UploadDir, photosDir); err != nil {
 			return fmt.Errorf("stage photos: %w", err)
+		}
+		if err := stagePhotos(s.cfg.GalleryDir, galleryDir); err != nil {
+			return fmt.Errorf("stage gallery photos: %w", err)
 		}
 		return nil
 	}()
@@ -427,6 +441,10 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 	if err != nil {
 		return nil, err
 	}
+	galleryPhotos, err := galleryPhotoInfos(galleryDir)
+	if err != nil {
+		return nil, err
+	}
 
 	branding, err := s.brandingForBackup(ctx, photos)
 	if err != nil {
@@ -437,7 +455,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 	if err != nil {
 		return nil, err
 	}
-	if err := verifySnapshotPhotos(ctx, dbPath, photos); err != nil {
+	if err := verifySnapshotPhotos(ctx, dbPath, photos, galleryPhotos); err != nil {
 		return nil, err
 	}
 
@@ -445,6 +463,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 	// Hard links point to the original inode, so the paths used by the ZIP can
 	// remain the staging directory even after release of the gate.
 	artifacts.Photos = photos
+	artifacts.GalleryPhotos = galleryPhotos
 	artifacts.Manifest = manifest{
 		Format:            manifestFormat,
 		FormatVersion:     manifestFormatVersion,
@@ -459,6 +478,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		},
 		Counts:   counts,
 		Photos:   photos,
+		Gallery:  galleryPhotos,
 		Branding: branding,
 	}
 
@@ -597,7 +617,7 @@ func (s *Service) snapshotDatabase(ctx context.Context, destination string) erro
 	return nil
 }
 
-func verifySnapshotPhotos(ctx context.Context, dbPath string, photos []photoInfo) error {
+func verifySnapshotPhotos(ctx context.Context, dbPath string, photos, galleryPhotos []photoInfo) error {
 	db, err := openSQLite(dbPath, false)
 	if err != nil {
 		return err
@@ -608,7 +628,11 @@ func verifySnapshotPhotos(ctx context.Context, dbPath string, photos []photoInfo
 	for _, photo := range photos {
 		available[photo.Name] = photo
 	}
-	return validatePhotoReferences(ctx, db, available)
+	galleryAvailable := make(map[string]photoInfo, len(galleryPhotos))
+	for _, photo := range galleryPhotos {
+		galleryAvailable[photo.Name] = photo
+	}
+	return validatePhotoReferences(ctx, db, available, galleryAvailable)
 }
 
 func (s *Service) inspectSnapshot(ctx context.Context, path string) (map[string]int64, string, int, error) {
@@ -799,6 +823,43 @@ func photoInfos(directory string) ([]photoInfo, error) {
 	return photos, nil
 }
 
+// galleryPhotoInfos is the gallery counterpart of photoInfos. SVG is accepted
+// in the dish directory for the site logo, but gallery uploads are raster-only.
+func galleryPhotoInfos(directory string) ([]photoInfo, error) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []photoInfo{}, nil
+		}
+		return nil, err
+	}
+
+	photos := make([]photoInfo, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		if !validGalleryPhotoName(entry.Name()) {
+			return nil, fmt.Errorf("unsupported gallery photo file: %s", entry.Name())
+		}
+
+		info, err := fileInfo(filepath.Join(directory, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		photos = append(photos, photoInfo{
+			Name:   entry.Name(),
+			Size:   info.Size(),
+			SHA256: info.hash,
+		})
+	}
+
+	sort.Slice(photos, func(i, j int) bool {
+		return photos[i].Name < photos[j].Name
+	})
+	return photos, nil
+}
+
 func (s *Service) writeZip(w io.Writer, artifacts *exportArtifacts) error {
 	archive := zip.NewWriter(w)
 
@@ -814,6 +875,11 @@ func (s *Service) writeZip(w io.Writer, artifacts *exportArtifacts) error {
 	}
 	for _, photo := range artifacts.Photos {
 		if err := writeZipFile(archive, "uploads/dishes/"+photo.Name, filepath.Join(artifacts.PhotosRoot, "dishes", photo.Name)); err != nil {
+			return err
+		}
+	}
+	for _, photo := range artifacts.GalleryPhotos {
+		if err := writeZipFile(archive, "uploads/gallery/"+photo.Name, filepath.Join(artifacts.PhotosRoot, "gallery", photo.Name)); err != nil {
 			return err
 		}
 	}

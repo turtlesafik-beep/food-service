@@ -1958,11 +1958,42 @@ body.has-floating-cart {
     }
 
     .site-nav {
-        gap: 0;
+        gap: 8px;
     }
 
     .nav-link {
         display: none;
+    }
+
+    /* The gallery stays reachable on phones even though the other text links
+       collapse into the home page navigation. */
+    .nav-link.nav-gallery {
+        display: inline-flex;
+        align-items: center;
+        min-height: 38px;
+        padding: 8px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .nav-link.nav-gallery::after {
+        display: none;
+    }
+
+    .nav-link.nav-gallery:hover {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--accent);
+    }
+
+    .nav-link.nav-gallery[aria-current="page"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--accent);
     }
 
     .nav-cart {

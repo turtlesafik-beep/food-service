@@ -206,6 +206,10 @@ const state = {
         limit: 20,
         q: ""
     },
+    gallery: {
+        photos: [],
+        pending: []
+    },
     backups: {
         restore: null,
         safety: null,
@@ -2378,6 +2382,357 @@ async function renderOrdersPage() {
     await loadOrders();
 }
 
+function galleryPhotoCard(photo, index, total) {
+    const description = photo.description || "";
+    const missingBadge = photo.missing
+        ? `<span class="gallery-admin-missing">Файл не найден</span>`
+        : "";
+
+    return `
+        <article class="gallery-admin-item" data-gallery-id="${photo.id}">
+            <div class="gallery-admin-thumb">
+                ${photo.missing
+                    ? `<div class="gallery-admin-thumb-empty">Нет файла</div>`
+                    : `<img src="${escapeHtml(photo.url)}" alt="${escapeHtml(description || "Фотография галереи")}" loading="lazy">`}
+            </div>
+            <div class="gallery-admin-item-body">
+                <div class="gallery-admin-meta">
+                    <span>Фото №${index + 1} из ${total}</span>
+                    <span>${escapeHtml(formatDate(photo.created_at))}</span>
+                    ${missingBadge}
+                </div>
+                <div class="form-field">
+                    <label for="gallery-description-${photo.id}">Описание (необязательно)</label>
+                    <textarea
+                        id="gallery-description-${photo.id}"
+                        rows="2"
+                        maxlength="500"
+                        data-gallery-description
+                        placeholder="Например: Свадебный банкет, июль 2026"
+                    >${escapeHtml(description)}</textarea>
+                </div>
+                <div class="gallery-admin-actions">
+                    <button type="button" class="secondary-button" data-gallery-save>
+                        Сохранить описание
+                    </button>
+                    <button type="button" class="action-button" data-gallery-move="up" ${index === 0 ? "disabled" : ""}>
+                        ↑ Выше
+                    </button>
+                    <button type="button" class="action-button" data-gallery-move="down" ${index === total - 1 ? "disabled" : ""}>
+                        ↓ Ниже
+                    </button>
+                    <button type="button" class="action-button action-danger" data-gallery-delete>
+                        Удалить
+                    </button>
+                </div>
+            </div>
+        </article>
+    `;
+}
+
+function renderGalleryList() {
+    const list = pageContent.querySelector("#gallery-list");
+    if (!list) {
+        return;
+    }
+
+    if (state.gallery.photos.length === 0) {
+        list.innerHTML = `
+            <div class="gallery-admin-empty">
+                В галерее пока нет фотографий. Загрузите первую фотографию выше.
+            </div>
+        `;
+        return;
+    }
+
+    list.innerHTML = state.gallery.photos
+        .map((photo, index) => galleryPhotoCard(photo, index, state.gallery.photos.length))
+        .join("");
+}
+
+function releaseGalleryPreviews() {
+    state.gallery.pending.forEach((item) => {
+        if (item.url) {
+            URL.revokeObjectURL(item.url);
+        }
+    });
+    state.gallery.pending = [];
+}
+
+function renderGalleryPreview() {
+    const preview = pageContent.querySelector("#gallery-preview");
+    const uploadButton = pageContent.querySelector("#gallery-upload");
+    if (!preview || !uploadButton) {
+        return;
+    }
+
+    if (state.gallery.pending.length === 0) {
+        preview.hidden = true;
+        preview.innerHTML = "";
+        uploadButton.disabled = true;
+        uploadButton.textContent = "Загрузить фотографии";
+        return;
+    }
+
+    preview.hidden = false;
+    preview.innerHTML = state.gallery.pending.map((item, index) => `
+        <div class="gallery-preview-item" data-pending-index="${index}">
+            <img src="${item.url}" alt="Предпросмотр ${escapeHtml(item.file.name)}">
+            <div class="form-field">
+                <label for="gallery-pending-description-${index}">Описание (необязательно)</label>
+                <textarea
+                    id="gallery-pending-description-${index}"
+                    rows="2"
+                    maxlength="500"
+                    data-pending-description
+                    placeholder="Можно добавить или изменить позже"
+                >${escapeHtml(item.description)}</textarea>
+            </div>
+            <button type="button" class="action-button action-danger" data-pending-remove>
+                Убрать
+            </button>
+        </div>
+    `).join("");
+
+    uploadButton.disabled = false;
+    uploadButton.textContent = `Загрузить фотографии (${state.gallery.pending.length})`;
+}
+
+async function reloadGalleryPhotos() {
+    const data = await api("/api/admin/gallery");
+    state.gallery.photos = Array.isArray(data.photos) ? data.photos : [];
+    renderGalleryList();
+}
+
+async function renderGalleryPage() {
+    pageContent.innerHTML = `
+        <div class="gallery-page">
+            <section class="backup-card">
+                <div>
+                    <h2>Добавить фотографии</h2>
+                    <p class="backup-description">
+                        Выберите одну или несколько фотографий мероприятий. Перед сохранением
+                        можно посмотреть предпросмотр и сразу добавить описание. Новые
+                        фотографии появляются в начале галереи. Поддерживаются JPEG, PNG и WebP
+                        размером до 20 МБ.
+                    </p>
+                </div>
+                <div class="backup-upload-row">
+                    <input
+                        type="file"
+                        id="gallery-file-input"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                    >
+                    <button type="button" class="secondary-button" id="gallery-clear-selection" hidden>
+                        Очистить выбор
+                    </button>
+                </div>
+                <div class="gallery-preview" id="gallery-preview" hidden></div>
+                <div class="backup-actions">
+                    <button type="button" class="primary-button" id="gallery-upload" disabled>
+                        Загрузить фотографии
+                    </button>
+                </div>
+            </section>
+
+            <section class="backup-card">
+                <div>
+                    <h2>Фотографии в галерее</h2>
+                    <p class="backup-description">
+                        Описание можно добавить, изменить или полностью очистить, не удаляя
+                        фотографию. Кнопки «Выше» и «Ниже» меняют порядок на публичной странице.
+                    </p>
+                </div>
+                <div class="gallery-admin-list" id="gallery-list"></div>
+            </section>
+        </div>
+    `;
+
+    const fileInput = pageContent.querySelector("#gallery-file-input");
+    const clearButton = pageContent.querySelector("#gallery-clear-selection");
+    const preview = pageContent.querySelector("#gallery-preview");
+    const uploadButton = pageContent.querySelector("#gallery-upload");
+    const list = pageContent.querySelector("#gallery-list");
+
+    const resetSelection = () => {
+        releaseGalleryPreviews();
+        fileInput.value = "";
+        clearButton.hidden = true;
+        renderGalleryPreview();
+    };
+
+    fileInput.addEventListener("change", () => {
+        releaseGalleryPreviews();
+
+        const files = Array.from(fileInput.files || []);
+        const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+        for (const file of files) {
+            if (file.type && !allowedTypes.includes(file.type)) {
+                toast(`Файл «${file.name}» не поддерживается. Нужны JPEG, PNG или WebP.`, "error");
+                continue;
+            }
+            if (file.size > 20 * 1024 * 1024) {
+                toast(`Файл «${file.name}» больше 20 МБ.`, "error");
+                continue;
+            }
+            state.gallery.pending.push({
+                file,
+                description: "",
+                url: URL.createObjectURL(file)
+            });
+        }
+
+        // File input cannot be cleared while we keep references to the files,
+        // but selecting the same files again should still work.
+        fileInput.value = "";
+        clearButton.hidden = state.gallery.pending.length === 0;
+        renderGalleryPreview();
+    });
+
+    clearButton.addEventListener("click", resetSelection);
+
+    preview.addEventListener("input", (event) => {
+        const field = event.target.closest("[data-pending-description]");
+        if (!field) {
+            return;
+        }
+        const item = field.closest("[data-pending-index]");
+        const index = Number(item.dataset.pendingIndex);
+        if (state.gallery.pending[index]) {
+            state.gallery.pending[index].description = field.value;
+        }
+    });
+
+    preview.addEventListener("click", (event) => {
+        const removeButton = event.target.closest("[data-pending-remove]");
+        if (!removeButton) {
+            return;
+        }
+        const item = removeButton.closest("[data-pending-index]");
+        const index = Number(item.dataset.pendingIndex);
+        const removed = state.gallery.pending[index];
+        if (removed && removed.url) {
+            URL.revokeObjectURL(removed.url);
+        }
+        state.gallery.pending.splice(index, 1);
+        clearButton.hidden = state.gallery.pending.length === 0;
+        renderGalleryPreview();
+    });
+
+    uploadButton.addEventListener("click", async () => {
+        if (state.gallery.pending.length === 0) {
+            return;
+        }
+
+        const items = state.gallery.pending.slice();
+        uploadButton.disabled = true;
+        let uploaded = 0;
+
+        for (const item of items) {
+            uploadButton.textContent = `Загружаем ${uploaded + 1} из ${items.length}…`;
+            const formData = new FormData();
+            formData.append("photo", item.file, item.file.name || "gallery-photo");
+            if (item.description.trim()) {
+                formData.append("description", item.description);
+            }
+
+            try {
+                await api("/api/admin/gallery", { method: "POST", body: formData });
+                uploaded += 1;
+            } catch (error) {
+                toast(`«${item.file.name}»: ${error.message}`, "error");
+            }
+        }
+
+        resetSelection();
+
+        try {
+            await reloadGalleryPhotos();
+        } catch (error) {
+            toast(error.message, "error");
+        }
+
+        if (uploaded > 0) {
+            toast(`Загружено фотографий: ${uploaded}.`, "success");
+        }
+    });
+
+    list.addEventListener("click", async (event) => {
+        const item = event.target.closest("[data-gallery-id]");
+        if (!item) {
+            return;
+        }
+        const id = Number(item.dataset.galleryId);
+        const photo = state.gallery.photos.find((candidate) => candidate.id === id);
+        if (!photo) {
+            return;
+        }
+
+        const saveButton = event.target.closest("[data-gallery-save]");
+        if (saveButton) {
+            const description = item.querySelector("[data-gallery-description]").value;
+            saveButton.disabled = true;
+            saveButton.textContent = "Сохраняем…";
+            try {
+                const updated = await api(`/api/admin/gallery/${id}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ description })
+                });
+                Object.assign(photo, updated);
+                toast("Описание сохранено.", "success");
+            } catch (error) {
+                toast(error.message, "error");
+            } finally {
+                saveButton.disabled = false;
+                saveButton.textContent = "Сохранить описание";
+            }
+            return;
+        }
+
+        const moveButton = event.target.closest("[data-gallery-move]");
+        if (moveButton) {
+            moveButton.disabled = true;
+            try {
+                await api(`/api/admin/gallery/${id}/move`, {
+                    method: "POST",
+                    body: JSON.stringify({ direction: moveButton.dataset.galleryMove })
+                });
+                await reloadGalleryPhotos();
+            } catch (error) {
+                toast(error.message, "error");
+                moveButton.disabled = false;
+            }
+            return;
+        }
+
+        const deleteButton = event.target.closest("[data-gallery-delete]");
+        if (deleteButton) {
+            if (!window.confirm("Удалить эту фотографию из галереи? Файл также будет удалён.")) {
+                return;
+            }
+            deleteButton.disabled = true;
+            try {
+                await api(`/api/admin/gallery/${id}`, { method: "DELETE" });
+                await reloadGalleryPhotos();
+                toast("Фотография удалена.", "success");
+            } catch (error) {
+                toast(error.message, "error");
+                deleteButton.disabled = false;
+            }
+        }
+    });
+
+    renderGalleryPreview();
+    renderGalleryList();
+
+    try {
+        await reloadGalleryPhotos();
+    } catch (error) {
+        list.innerHTML = `<div class="page-error">${escapeHtml(humanizeError(error.message))}</div>`;
+    }
+}
+
 function restoreSummaryHtml(summary) {
     const counts = summary.counts || {};
     const items = [
@@ -2386,7 +2741,8 @@ function restoreSummaryHtml(summary) {
         ["Блюда", counts.dishes || 0],
         ["Категории", counts.categories || 0],
         ["Ингредиенты", counts.ingredients || 0],
-        ["Фотографии", summary.photo_count || counts.photos || 0]
+        ["Фотографии блюд", summary.photo_count || counts.photos || 0],
+        ["Фотографии галереи", summary.gallery_count || counts.gallery_photos || 0]
     ];
 
     return `
@@ -2416,9 +2772,10 @@ async function renderBackupsPage() {
                 <div>
                     <h2>Скачать резервную копию</h2>
                     <p class="backup-description">
-                        ZIP содержит все заказы и связанные данные, блюда, категории, ингредиенты
-                        и загруженные фотографии. Служебная очередь Telegram-уведомлений,
-                        пароли и настройки сервера в архив не попадают.
+                        ZIP содержит все заказы и связанные данные, блюда, категории, ингредиенты,
+                        загруженные фотографии и галерею мероприятий вместе с описаниями
+                        и порядком. Служебная очередь Telegram-уведомлений, пароли
+                        и настройки сервера в архив не попадают.
                     </p>
                 </div>
                 <div class="backup-actions">
@@ -2453,9 +2810,9 @@ async function renderBackupsPage() {
                 <div class="backup-confirm" id="restore-confirm" hidden>
                     <div class="backup-danger-warning">
                         <strong>Внимание: полная замена данных.</strong>
-                        Текущие заказы, блюда, категории, ингредиенты и фотографии будут
-                        заменены содержимым архива. Это действие нельзя отменить без
-                        страховочной копии.
+                        Текущие заказы, блюда, категории, ингредиенты, фотографии блюд
+                        и галерея мероприятий будут заменены содержимым архива. Это действие
+                        нельзя отменить без страховочной копии.
                     </div>
 
                     <div class="backup-step">
@@ -3079,6 +3436,10 @@ const pages = {
     orders: {
         title: "Заказы",
         render: renderOrdersPage
+    },
+    gallery: {
+        title: "Галерея",
+        render: renderGalleryPage
     },
     backups: {
         title: "Резервные копии",

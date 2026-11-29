@@ -12,7 +12,11 @@ type manifest struct {
 	Database          databaseInfo     `json:"database"`
 	Counts            map[string]int64 `json:"counts"`
 	Photos            []photoInfo      `json:"photos"`
-	Branding          *brandingInfo    `json:"branding,omitempty"`
+	// Gallery lists event gallery files archived under uploads/gallery. It is
+	// omitted for archives created before the gallery existed, which restores
+	// as an empty gallery.
+	Gallery  []photoInfo   `json:"gallery,omitempty"`
+	Branding *brandingInfo `json:"branding,omitempty"`
 }
 
 // brandingInfo carries the site logo and home page photo settings with their
@@ -49,6 +53,7 @@ type backupSummary struct {
 	SchemaVersion int              `json:"schema_version,omitempty"`
 	Counts        map[string]int64 `json:"counts,omitempty"`
 	PhotoCount    int              `json:"photo_count,omitempty"`
+	GalleryCount  int              `json:"gallery_count,omitempty"`
 }
 
 type restoreSummary struct {
@@ -60,6 +65,7 @@ type restoreSummary struct {
 	SchemaVersion int              `json:"schema_version"`
 	Counts        map[string]int64 `json:"counts"`
 	PhotoCount    int              `json:"photo_count"`
+	GalleryCount  int              `json:"gallery_count"`
 }
 
 type applyRequest struct {

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f1e8">
+    <title>Галерея мероприятий — Tatiana al sabor</title>
+    <meta name="description" content="Фотографии банкетов, свадеб и праздников, которые мы оформили. Галерея мероприятий Tatiana al sabor.">
+    <link rel="stylesheet" href="/menu.css?v=20261129-gallery-nav">
+    <link rel="stylesheet" href="/gallery.css?v=20261129-gallery">
+    <script src="/gallery.js?v=20261129-gallery" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#gallery">Перейти к галерее</a>
+
+    <header class="site-header">
+        <div class="container header-inner">
+            <a class="brand" href="/" aria-label="Tatiana al sabor — на главную" data-brand-link>
+                <span class="brand-mark" aria-hidden="true" data-brand-mark hidden>
+                    <img class="brand-logo" data-brand-logo alt="" hidden>
+                </span>
+                <span class="brand-name" data-brand-name>Tatiana al sabor</span>
+            </a>
+
+            <nav class="site-nav" aria-label="Основная навигация">
+                <a class="nav-link" href="/#menu">Меню</a>
+                <a class="nav-link nav-gallery" href="/gallery" aria-current="page">Галерея</a>
+                <a class="nav-link" href="/#how-it-works">Как это работает</a>
+            </nav>
+        </div>
+    </header>
+
+    <main id="top">
+        <section class="gallery-section" id="gallery">
+            <div class="container">
+                <div class="gallery-head">
+                    <p class="eyebrow">Наши мероприятия</p>
+                    <h1>Вкусные <em>воспоминания</em></h1>
+                    <p class="gallery-lead">
+                        Свадьбы, дни рождения и юбилеи, для которых мы готовили и накрывали столы.
+                        Нажмите на фотографию, чтобы рассмотреть её крупнее.
+                    </p>
+                </div>
+
+                <div class="gallery-status" id="gallery-status" role="status" aria-live="polite"></div>
+                <div class="gallery-grid" id="gallery-grid" aria-busy="true"></div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div class="footer-brand">
+                <span class="brand-mark" aria-hidden="true">🍽️</span>
+                <div>
+                    <div class="brand-name" data-brand-name>Tatiana al sabor</div>
+                    <p>Домашняя кухня с понятным составом и аккуратной подачей.</p>
+                </div>
+            </div>
+            <div class="footer-meta">
+                <p>Заказы принимаются на сайте.</p>
+                <a href="/#menu">К меню</a>
+            </div>
+        </div>
+    </footer>
+
+    <div class="gallery-lightbox" id="gallery-lightbox" role="dialog" aria-modal="true" aria-label="Просмотр фотографии" hidden>
+        <button class="gallery-lightbox-close" type="button" data-lightbox-close aria-label="Закрыть просмотр">×</button>
+        <button class="gallery-lightbox-nav gallery-lightbox-prev" type="button" data-lightbox-prev aria-label="Предыдущая фотография">←</button>
+        <figure class="gallery-lightbox-figure">
+            <img class="gallery-lightbox-image" data-lightbox-image alt="">
+            <figcaption class="gallery-lightbox-caption" data-lightbox-caption hidden></figcaption>
+        </figure>
+        <button class="gallery-lightbox-nav gallery-lightbox-next" type="button" data-lightbox-next aria-label="Следующая фотография">→</button>
+        <p class="gallery-lightbox-counter" data-lightbox-counter aria-live="polite"></p>
+    </div>
+
+    <noscript>
+        <div class="noscript">Для просмотра галереи включите JavaScript.</div>
+    </noscript>
+</body>
+</html>

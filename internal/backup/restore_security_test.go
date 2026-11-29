@@ -11,17 +11,21 @@ import (
 )
 
 func validJournalForSession(env *testEnv, session *restoreSession) restoreJournal {
+	parent := filepath.Dir(env.uploadDir)
 	return restoreJournal{
-		Version:     journalVersion,
-		OpID:        session.ID,
-		CreatedAt:   time.Now().UTC(),
-		LiveDir:     env.uploadDir,
-		RollbackDir: filepath.Join(filepath.Dir(env.uploadDir), ".rollback-"+session.ID),
-		StagedDir:   session.PhotosDir,
-		TempRoot:    session.TempRoot,
-		PhotosRoot:  session.PhotosRoot,
-		MarkerName:  ".restore-complete-" + session.ID,
-		LiveExisted: true,
+		Version:            journalVersion,
+		OpID:               session.ID,
+		CreatedAt:          time.Now().UTC(),
+		LiveDir:            env.uploadDir,
+		RollbackDir:        filepath.Join(parent, ".rollback-"+session.ID),
+		StagedDir:          session.PhotosDir,
+		GalleryLiveDir:     env.service.cfg.GalleryDir,
+		GalleryRollbackDir: filepath.Join(parent, ".rollback-"+session.ID+"-gallery"),
+		GalleryStagedDir:   session.GalleryDir,
+		TempRoot:           session.TempRoot,
+		PhotosRoot:         session.PhotosRoot,
+		MarkerName:         ".restore-complete-" + session.ID,
+		LiveExisted:        true,
 	}
 }
 
@@ -67,6 +71,9 @@ func TestValidateRestoreJournalRejectsUnexpectedValues(t *testing.T) {
 		{"staged dir", func(j *restoreJournal) { j.StagedDir = outside }},
 		{"temp root", func(j *restoreJournal) { j.TempRoot = outside }},
 		{"photos root", func(j *restoreJournal) { j.PhotosRoot = outside }},
+		{"gallery live dir", func(j *restoreJournal) { j.GalleryLiveDir = outside }},
+		{"gallery rollback dir", func(j *restoreJournal) { j.GalleryRollbackDir = outside }},
+		{"gallery staged dir", func(j *restoreJournal) { j.GalleryStagedDir = outside }},
 		{"relative live dir", func(j *restoreJournal) { j.LiveDir = "relative/dishes" }},
 		{"empty live dir", func(j *restoreJournal) { j.LiveDir = "" }},
 	}

@@ -15,7 +15,7 @@ import (
 	"food-service/internal/database"
 )
 
-const journalVersion = 1
+const journalVersion = 2
 
 var (
 	errRestoreCommitUnknown  = errors.New("restore commit result is unknown")
@@ -29,10 +29,15 @@ type restoreJournal struct {
 	LiveDir     string    `json:"live_dir"`
 	RollbackDir string    `json:"rollback_dir"`
 	StagedDir   string    `json:"staged_dir"`
-	TempRoot    string    `json:"temp_root"`
-	PhotosRoot  string    `json:"photos_root"`
-	MarkerName  string    `json:"marker_name"`
-	LiveExisted bool      `json:"live_existed"`
+	// Gallery counterparts are swapped atomically with the dish photos.
+	GalleryLiveDir     string `json:"gallery_live_dir"`
+	GalleryRollbackDir string `json:"gallery_rollback_dir"`
+	GalleryStagedDir   string `json:"gallery_staged_dir"`
+	TempRoot           string `json:"temp_root"`
+	PhotosRoot         string `json:"photos_root"`
+	MarkerName         string `json:"marker_name"`
+	LiveExisted        bool   `json:"live_existed"`
+	GalleryLiveExisted bool   `json:"gallery_live_existed"`
 }
 
 func (s *Service) journalPath() string {
@@ -69,6 +74,9 @@ func (s *Service) validateRestoreJournal(journal restoreJournal) error {
 		{"live_dir", journal.LiveDir, s.cfg.UploadDir},
 		{"rollback_dir", journal.RollbackDir, filepath.Join(photoParent, ".rollback-"+journal.OpID)},
 		{"staged_dir", journal.StagedDir, filepath.Join(photoRoot, "dishes")},
+		{"gallery_live_dir", journal.GalleryLiveDir, s.cfg.GalleryDir},
+		{"gallery_rollback_dir", journal.GalleryRollbackDir, filepath.Join(photoParent, ".rollback-"+journal.OpID+"-gallery")},
+		{"gallery_staged_dir", journal.GalleryStagedDir, filepath.Join(photoRoot, "gallery")},
 		{"temp_root", journal.TempRoot, filepath.Join(s.cfg.TempDir, "restore-"+journal.OpID)},
 		{"photos_root", journal.PhotosRoot, photoRoot},
 		{"marker_name", journal.MarkerName, ".restore-complete-" + journal.OpID},
@@ -163,15 +171,19 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		}
 	}()
 
+	photoParent := filepath.Dir(s.cfg.UploadDir)
 	journal := restoreJournal{
-		Version:     journalVersion,
-		OpID:        session.ID,
-		CreatedAt:   time.Now().UTC(),
-		LiveDir:     s.cfg.UploadDir,
-		RollbackDir: filepath.Join(filepath.Dir(s.cfg.UploadDir), ".rollback-"+session.ID),
-		StagedDir:   session.PhotosDir,
-		TempRoot:    session.TempRoot,
-		PhotosRoot:  session.PhotosRoot,
+		Version:            journalVersion,
+		OpID:               session.ID,
+		CreatedAt:          time.Now().UTC(),
+		LiveDir:            s.cfg.UploadDir,
+		RollbackDir:        filepath.Join(photoParent, ".rollback-"+session.ID),
+		StagedDir:          session.PhotosDir,
+		GalleryLiveDir:     s.cfg.GalleryDir,
+		GalleryRollbackDir: filepath.Join(photoParent, ".rollback-"+session.ID+"-gallery"),
+		GalleryStagedDir:   session.GalleryDir,
+		TempRoot:           session.TempRoot,
+		PhotosRoot:         session.PhotosRoot,
 	}
 
 	if _, err := os.Stat(journal.LiveDir); err == nil {
@@ -179,11 +191,21 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 	} else if !os.IsNotExist(err) {
 		return restoreSummary{}, fmt.Errorf("check photo directory: %w", err)
 	}
+	if _, err := os.Stat(journal.GalleryLiveDir); err == nil {
+		journal.GalleryLiveExisted = true
+	} else if !os.IsNotExist(err) {
+		return restoreSummary{}, fmt.Errorf("check gallery directory: %w", err)
+	}
 
 	if _, err := os.Stat(journal.RollbackDir); err == nil {
 		return restoreSummary{}, fmt.Errorf("временный каталог восстановления уже существует")
 	} else if !os.IsNotExist(err) {
 		return restoreSummary{}, fmt.Errorf("check rollback directory: %w", err)
+	}
+	if _, err := os.Stat(journal.GalleryRollbackDir); err == nil {
+		return restoreSummary{}, fmt.Errorf("временный каталог восстановления галереи уже существует")
+	} else if !os.IsNotExist(err) {
+		return restoreSummary{}, fmt.Errorf("check gallery rollback directory: %w", err)
 	}
 
 	// The marker lives inside the staged photo directory. After COMMIT,
@@ -217,12 +239,26 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 			return restoreSummary{}, abort(fmt.Errorf("sync photo directory: %w", err))
 		}
 	}
+	if journal.GalleryLiveExisted {
+		if err := os.Rename(journal.GalleryLiveDir, journal.GalleryRollbackDir); err != nil {
+			return restoreSummary{}, abort(fmt.Errorf("move current gallery photos: %w", err))
+		}
+		if err := syncDir(filepath.Dir(journal.GalleryLiveDir)); err != nil {
+			return restoreSummary{}, abort(fmt.Errorf("sync gallery directory: %w", err))
+		}
+	}
 
 	if err := os.Rename(journal.StagedDir, journal.LiveDir); err != nil {
 		return restoreSummary{}, abort(fmt.Errorf("install restored photos: %w", err))
 	}
 	if err := syncDir(filepath.Dir(journal.LiveDir)); err != nil {
 		return restoreSummary{}, abort(fmt.Errorf("sync photo directory: %w", err))
+	}
+	if err := os.Rename(journal.GalleryStagedDir, journal.GalleryLiveDir); err != nil {
+		return restoreSummary{}, abort(fmt.Errorf("install restored gallery photos: %w", err))
+	}
+	if err := syncDir(filepath.Dir(journal.GalleryLiveDir)); err != nil {
+		return restoreSummary{}, abort(fmt.Errorf("sync gallery directory: %w", err))
 	}
 
 	if err := s.replaceDatabase(ctx, session.DBPath, session.ID, session.Manifest.Branding); err != nil {
@@ -240,8 +276,14 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 	if err := os.RemoveAll(journal.RollbackDir); err != nil {
 		log.Printf("backup: remove rollback photos: %v", err)
 	}
+	if err := os.RemoveAll(journal.GalleryRollbackDir); err != nil {
+		log.Printf("backup: remove rollback gallery photos: %v", err)
+	}
 	if err := os.RemoveAll(journal.StagedDir); err != nil {
 		log.Printf("backup: remove staged photos: %v", err)
+	}
+	if err := os.RemoveAll(journal.GalleryStagedDir); err != nil {
+		log.Printf("backup: remove staged gallery photos: %v", err)
 	}
 	if err := os.RemoveAll(journal.PhotosRoot); err != nil {
 		log.Printf("backup: remove photo restore root: %v", err)
@@ -292,13 +334,20 @@ func (s *Service) rollbackPhotos(journal restoreJournal, cause error) error {
 }
 
 func restorePhotoDirectory(journal restoreJournal) error {
-	parent := filepath.Dir(journal.LiveDir)
+	if err := restoreDirectory(journal.LiveDir, journal.RollbackDir, journal.LiveExisted); err != nil {
+		return err
+	}
+	return restoreDirectory(journal.GalleryLiveDir, journal.GalleryRollbackDir, journal.GalleryLiveExisted)
+}
 
-	if _, err := os.Stat(journal.RollbackDir); err == nil {
-		if err := os.RemoveAll(journal.LiveDir); err != nil {
+func restoreDirectory(liveDir, rollbackDir string, liveExisted bool) error {
+	parent := filepath.Dir(liveDir)
+
+	if _, err := os.Stat(rollbackDir); err == nil {
+		if err := os.RemoveAll(liveDir); err != nil {
 			return fmt.Errorf("remove new photo directory: %w", err)
 		}
-		if err := os.Rename(journal.RollbackDir, journal.LiveDir); err != nil {
+		if err := os.Rename(rollbackDir, liveDir); err != nil {
 			return fmt.Errorf("restore old photo directory: %w", err)
 		}
 		return syncDir(parent)
@@ -308,11 +357,11 @@ func restorePhotoDirectory(journal restoreJournal) error {
 
 	// No rollback directory: either the old directory was never renamed, or
 	// the live path did not exist before the operation.
-	if !journal.LiveExisted {
-		if err := os.RemoveAll(journal.LiveDir); err != nil {
+	if !liveExisted {
+		if err := os.RemoveAll(liveDir); err != nil {
 			return fmt.Errorf("remove new photo directory: %w", err)
 		}
-	} else if _, err := os.Stat(journal.LiveDir); err != nil {
+	} else if _, err := os.Stat(liveDir); err != nil {
 		return fmt.Errorf("old photo directory disappeared during restore: %w", err)
 	}
 	return syncDir(parent)
@@ -380,6 +429,19 @@ func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID s
 	}
 
 	for _, table := range businessTables {
+		exists, err := sourceTableExists(ctx, conn, table.name)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			if table.optional {
+				// Older archives have no gallery table. The main table was
+				// cleared above, so this restores it as empty.
+				continue
+			}
+			return fmt.Errorf("restore %s: table is missing from archive", table.name)
+		}
+
 		columns := strings.Join(quoteAll(table.columns), ", ")
 		query := fmt.Sprintf(
 			"INSERT INTO main.%s (%s) SELECT %s FROM src.%s",
@@ -514,15 +576,33 @@ func quoteAll(columns []string) []string {
 	return result
 }
 
+func sourceTableExists(ctx context.Context, conn *sql.Conn, table string) (bool, error) {
+	var count int
+	if err := conn.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM src.sqlite_master WHERE type = 'table' AND name = ?`,
+		table,
+	).Scan(&count); err != nil {
+		return false, fmt.Errorf("check archive table %s: %w", table, err)
+	}
+	return count > 0, nil
+}
+
 func verifyRestoredCounts(ctx context.Context, conn *sql.Conn) error {
 	for _, table := range businessTables {
 		var restored int64
 		if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM main."+quoteIdent(table.name)).Scan(&restored); err != nil {
 			return fmt.Errorf("count restored %s: %w", table.name, err)
 		}
+
 		var source int64
-		if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM src."+quoteIdent(table.name)).Scan(&source); err != nil {
-			return fmt.Errorf("count source %s: %w", table.name, err)
+		exists, err := sourceTableExists(ctx, conn, table.name)
+		if err != nil {
+			return err
+		}
+		if exists {
+			if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM src."+quoteIdent(table.name)).Scan(&source); err != nil {
+				return fmt.Errorf("count source %s: %w", table.name, err)
+			}
 		}
 		if restored != source {
 			return fmt.Errorf("restored row count mismatch in %s: got %d, expected %d", table.name, restored, source)
@@ -613,8 +693,14 @@ func (s *Service) RecoverOnStartup(ctx context.Context) error {
 		if err := os.RemoveAll(journal.RollbackDir); err != nil {
 			log.Printf("backup: recovery remove rollback photos: %v", err)
 		}
+		if err := os.RemoveAll(journal.GalleryRollbackDir); err != nil {
+			log.Printf("backup: recovery remove rollback gallery photos: %v", err)
+		}
 		if err := os.RemoveAll(journal.StagedDir); err != nil {
 			log.Printf("backup: recovery remove staged photos: %v", err)
+		}
+		if err := os.RemoveAll(journal.GalleryStagedDir); err != nil {
+			log.Printf("backup: recovery remove staged gallery photos: %v", err)
 		}
 	} else {
 		// The database did not commit this operation. Put the old photos back.
@@ -715,7 +801,7 @@ func (s *Service) cleanupOrphans(ctx context.Context, applied string, allowRollb
 				_ = removeDirWithin(parent, name)
 			}
 		case strings.HasPrefix(name, ".rollback-"):
-			opID, ok := operationIDAfter(name, ".rollback-")
+			opID, ok := operationIDAfterRollback(name)
 			if !ok || !allowRollbackCleanup || !validOperationID(applied) {
 				continue
 			}
@@ -726,6 +812,17 @@ func (s *Service) cleanupOrphans(ctx context.Context, applied string, allowRollb
 			}
 		}
 	}
+}
+
+// operationIDAfterRollback accepts both the dish rollback directory and its
+// gallery companion (.rollback-<id> and .rollback-<id>-gallery).
+func operationIDAfterRollback(name string) (string, bool) {
+	id := strings.TrimPrefix(name, ".rollback-")
+	id = strings.TrimSuffix(id, "-gallery")
+	if !validOperationID(id) {
+		return "", false
+	}
+	return id, true
 }
 
 func operationIDAfter(name, prefix string) (string, bool) {

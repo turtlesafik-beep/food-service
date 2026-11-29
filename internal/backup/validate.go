@@ -39,6 +39,7 @@ func (s *Service) ValidateRestore(ctx context.Context, body io.Reader, declaredS
 	tempRoot := filepath.Join(s.cfg.TempDir, "restore-"+id)
 	photosRoot := filepath.Join(filepath.Dir(s.cfg.UploadDir), ".restore-"+id)
 	photosDir := filepath.Join(photosRoot, "dishes")
+	galleryDir := filepath.Join(photosRoot, "gallery")
 
 	cleanup := func() {
 		_ = os.RemoveAll(tempRoot)
@@ -57,6 +58,9 @@ func (s *Service) ValidateRestore(ctx context.Context, body io.Reader, declaredS
 	if err := os.MkdirAll(photosDir, 0o755); err != nil {
 		return restoreSummary{}, fmt.Errorf("create restore photo directory: %w", err)
 	}
+	if err := os.MkdirAll(galleryDir, 0o755); err != nil {
+		return restoreSummary{}, fmt.Errorf("create restore gallery directory: %w", err)
+	}
 
 	zipPath := filepath.Join(tempRoot, "upload.zip")
 	archiveSize, err := receiveArchive(body, zipPath, s.cfg.MaxArchiveBytes, declaredSize)
@@ -65,7 +69,7 @@ func (s *Service) ValidateRestore(ctx context.Context, body io.Reader, declaredS
 	}
 	defer os.Remove(zipPath)
 
-	session, err := s.extractAndValidate(ctx, id, zipPath, archiveSize, tempRoot, photosRoot, photosDir)
+	session, err := s.extractAndValidate(ctx, id, zipPath, archiveSize, tempRoot, photosRoot, photosDir, galleryDir)
 	if err != nil {
 		return restoreSummary{}, err
 	}
@@ -116,7 +120,7 @@ func (s *Service) extractAndValidate(
 	ctx context.Context,
 	id, zipPath string,
 	archiveSize int64,
-	tempRoot, photosRoot, photosDir string,
+	tempRoot, photosRoot, photosDir, galleryDir string,
 ) (*restoreSession, error) {
 	reader, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -141,6 +145,7 @@ func (s *Service) extractAndValidate(
 	var dbInfo *fileDigest
 	var dbSize int64
 	photos := make(map[string]photoInfo)
+	galleryPhotos := make(map[string]photoInfo)
 	var totalUncompressed int64
 
 	dbPath := filepath.Join(tempRoot, "orders.db")
@@ -209,6 +214,21 @@ func (s *Service) extractAndValidate(
 				Size:   size,
 				SHA256: digest.hash,
 			}
+		case strings.HasPrefix(name, "uploads/gallery/"):
+			photoName := strings.TrimPrefix(name, "uploads/gallery/")
+			if !validGalleryPhotoName(photoName) {
+				return nil, fmt.Errorf("%w: недопустимое имя фотографии галереи", ErrBadArchive)
+			}
+			destination := filepath.Join(galleryDir, photoName)
+			digest, size, err := extractFile(file, destination, 0o644)
+			if err != nil {
+				return nil, err
+			}
+			galleryPhotos[photoName] = photoInfo{
+				Name:   photoName,
+				Size:   size,
+				SHA256: digest.hash,
+			}
 		default:
 			return nil, fmt.Errorf("%w: недопустимый файл в архиве: %s", ErrBadArchive, name)
 		}
@@ -234,11 +254,14 @@ func (s *Service) extractAndValidate(
 	if err := comparePhotos(archiveManifest.Photos, photos); err != nil {
 		return nil, err
 	}
+	if err := comparePhotos(archiveManifest.Gallery, galleryPhotos); err != nil {
+		return nil, err
+	}
 	if err := validateBranding(archiveManifest.Branding, photos); err != nil {
 		return nil, err
 	}
 
-	if err := s.validateDatabaseFile(ctx, dbPath, photos, archiveManifest); err != nil {
+	if err := s.validateDatabaseFile(ctx, dbPath, photos, galleryPhotos, archiveManifest); err != nil {
 		return nil, err
 	}
 
@@ -252,6 +275,7 @@ func (s *Service) extractAndValidate(
 		TempRoot:     tempRoot,
 		PhotosRoot:   photosRoot,
 		PhotosDir:    photosDir,
+		GalleryDir:   galleryDir,
 		DBPath:       dbPath,
 		Manifest:     archiveManifest,
 	}, nil
@@ -350,10 +374,20 @@ func validateManifest(value manifest) error {
 	if value.Database.Size <= 0 || value.Database.SHA256 == "" {
 		return fmt.Errorf("%w: неверные метаданные базы", ErrBadArchive)
 	}
-	for _, table := range businessTableNames() {
-		if value.Counts[table] < 0 {
+	for _, table := range businessTables {
+		count, ok := value.Counts[table.name]
+		if !ok {
+			if table.optional {
+				continue
+			}
+			return fmt.Errorf("%w: в манифесте нет количества для %s", ErrBadArchive, table.name)
+		}
+		if count < 0 {
 			return fmt.Errorf("%w: неверное количество строк", ErrBadArchive)
 		}
+	}
+	if count, ok := value.Counts["gallery_photos"]; ok && count != int64(len(value.Gallery)) {
+		return fmt.Errorf("%w: количество фотографий галереи не совпадает", ErrBadArchive)
 	}
 	return nil
 }
@@ -413,6 +447,7 @@ func (s *Service) validateDatabaseFile(
 	ctx context.Context,
 	dbPath string,
 	photos map[string]photoInfo,
+	galleryPhotos map[string]photoInfo,
 	archiveManifest manifest,
 ) error {
 	db, err := openSQLite(dbPath, false)
@@ -443,12 +478,34 @@ func (s *Service) validateDatabaseFile(
 	if !strings.EqualFold(fingerprint, archiveManifest.SchemaFingerprint) {
 		return fmt.Errorf("%w: схема базы не совпадает с манифестом", ErrIncompatible)
 	}
-	currentFingerprint, err := schemaFingerprint(ctx, s.cfg.DB)
+
+	// Archives created before the gallery existed have no gallery_photos
+	// table. Compare both sides without that additive table so they remain
+	// restorable, while new archives still require the full current schema.
+	archiveHasGallery, err := tableExists(ctx, db, "gallery_photos")
 	if err != nil {
-		return fmt.Errorf("read current schema: %w", err)
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
 	}
-	if !strings.EqualFold(fingerprint, currentFingerprint) {
-		return fmt.Errorf("%w: схема архива не совпадает с текущей схемой приложения", ErrIncompatible)
+	if archiveHasGallery {
+		currentFingerprint, err := schemaFingerprint(ctx, s.cfg.DB)
+		if err != nil {
+			return fmt.Errorf("read current schema: %w", err)
+		}
+		if !strings.EqualFold(fingerprint, currentFingerprint) {
+			return fmt.Errorf("%w: схема архива не совпадает с текущей схемой приложения", ErrIncompatible)
+		}
+	} else {
+		archiveLegacy, err := legacySchemaFingerprint(ctx, db)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrBadArchive, err)
+		}
+		currentLegacy, err := legacySchemaFingerprint(ctx, s.cfg.DB)
+		if err != nil {
+			return fmt.Errorf("read current schema: %w", err)
+		}
+		if !strings.EqualFold(archiveLegacy, currentLegacy) {
+			return fmt.Errorf("%w: схема старого архива не совпадает с текущей схемой приложения", ErrIncompatible)
+		}
 	}
 
 	counts, err := businessCounts(ctx, db)
@@ -467,7 +524,7 @@ func (s *Service) validateDatabaseFile(
 		}
 	}
 	for _, table := range businessTables {
-		if _, ok := archiveManifest.Counts[table.name]; !ok {
+		if _, ok := archiveManifest.Counts[table.name]; !ok && !table.optional {
 			return fmt.Errorf("%w: в манифесте нет количества для %s", ErrBadArchive, table.name)
 		}
 	}
@@ -495,14 +552,19 @@ func (s *Service) validateDatabaseFile(
 		}
 	}
 
-	if err := validatePhotoReferences(ctx, db, photos); err != nil {
+	if err := validatePhotoReferences(ctx, db, photos, galleryPhotos); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func validatePhotoReferences(ctx context.Context, db *sql.DB, photos map[string]photoInfo) error {
+func validatePhotoReferences(
+	ctx context.Context,
+	db *sql.DB,
+	photos map[string]photoInfo,
+	galleryPhotos map[string]photoInfo,
+) error {
 	rows, err := db.QueryContext(ctx, `SELECT DISTINCT photo_url FROM dishes WHERE photo_url <> ''`)
 	if err != nil {
 		return fmt.Errorf("%w: не удалось проверить фотографии: %v", ErrBadArchive, err)
@@ -525,6 +587,36 @@ func validatePhotoReferences(ctx context.Context, db *sql.DB, photos map[string]
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("%w: не удалось проверить фотографии: %v", ErrBadArchive, err)
 	}
+
+	exists, err := tableExists(ctx, db, "gallery_photos")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	if !exists {
+		return nil
+	}
+
+	galleryRows, err := db.QueryContext(ctx, `SELECT filename FROM gallery_photos`)
+	if err != nil {
+		return fmt.Errorf("%w: не удалось проверить галерею: %v", ErrBadArchive, err)
+	}
+	defer galleryRows.Close()
+
+	for galleryRows.Next() {
+		var name string
+		if err := galleryRows.Scan(&name); err != nil {
+			return fmt.Errorf("%w: не удалось прочитать файл галереи", ErrBadArchive)
+		}
+		if !validGalleryPhotoName(name) {
+			return fmt.Errorf("%w: некорректное имя фотографии галереи в базе", ErrInvalidData)
+		}
+		if _, exists := galleryPhotos[name]; !exists {
+			return fmt.Errorf("%w: в архиве отсутствует фотография галереи %s", ErrInvalidData, name)
+		}
+	}
+	if err := galleryRows.Err(); err != nil {
+		return fmt.Errorf("%w: не удалось проверить галерею: %v", ErrBadArchive, err)
+	}
 	return nil
 }
 
@@ -534,6 +626,7 @@ func (session *restoreSession) summary() restoreSummary {
 		counts = make(map[string]int64)
 	}
 	counts["photos"] = int64(len(session.Manifest.Photos))
+	counts["gallery_photos"] = int64(len(session.Manifest.Gallery))
 
 	return restoreSummary{
 		ID:            session.ID,
@@ -544,5 +637,6 @@ func (session *restoreSession) summary() restoreSummary {
 		SchemaVersion: session.Manifest.SchemaVersion,
 		Counts:        counts,
 		PhotoCount:    len(session.Manifest.Photos),
+		GalleryCount:  len(session.Manifest.Gallery),
 	}
 }

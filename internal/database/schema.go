@@ -110,6 +110,17 @@ func InitSchema(db *sql.DB) error {
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
+	-- Public event photo gallery. Files live in UPLOAD_DIR/../gallery and are
+	-- referenced by a generated, safe filename. sort_order is ascending; new
+	-- photos receive a smaller value so they appear at the top.
+	CREATE TABLE IF NOT EXISTS gallery_photos (
+		id INTEGER PRIMARY KEY,
+		filename TEXT NOT NULL UNIQUE,
+		description TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		sort_order INTEGER NOT NULL DEFAULT 0
+	);
+
 	CREATE TABLE IF NOT EXISTS notification_outbox (
 		id INTEGER PRIMARY KEY,
 		order_id INTEGER NOT NULL,
@@ -157,6 +168,8 @@ func InitSchema(db *sql.DB) error {
 		ON dish_categories(dish_id);
 	CREATE INDEX IF NOT EXISTS idx_dish_categories_category_id
 		ON dish_categories(category_id);
+	CREATE INDEX IF NOT EXISTS idx_gallery_photos_order
+		ON gallery_photos(sort_order, id);
 	`
 
 	_, err := db.Exec(query)

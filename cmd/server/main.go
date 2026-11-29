@@ -6,11 +6,13 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"food-service/internal/backup"
 	"food-service/internal/database"
+	"food-service/internal/gallery"
 	"food-service/internal/maintenance"
 	"food-service/internal/notifications"
 	"food-service/internal/orders"
@@ -71,6 +73,11 @@ func main() {
 	settingsHandler := &settings.Handler{
 		Service:   settingsService,
 		UploadDir: configuredUploadDir(),
+	}
+
+	galleryHandler := &gallery.Handler{
+		Service:   &gallery.Service{DB: db},
+		UploadDir: configuredGalleryDir(),
 	}
 
 	if telegramConfig, err := notifications.LoadConfig(); err != nil {
@@ -164,6 +171,14 @@ func main() {
 	}))
 
 	mux.HandleFunc("GET /media/dishes/{filename}", productHandler.ServeDishPhoto)
+
+	mux.HandleFunc("GET /api/gallery", galleryHandler.ListPublic)
+	mux.HandleFunc("GET /media/gallery/{filename}", galleryHandler.ServePhoto)
+	mux.HandleFunc("GET /api/admin/gallery", adminAuth(galleryHandler.ListAdmin))
+	mux.HandleFunc("POST /api/admin/gallery", adminAuth(galleryHandler.Upload))
+	mux.HandleFunc("PATCH /api/admin/gallery/{id}", adminAuth(galleryHandler.UpdateDescription))
+	mux.HandleFunc("DELETE /api/admin/gallery/{id}", adminAuth(galleryHandler.Delete))
+	mux.HandleFunc("POST /api/admin/gallery/{id}/move", adminAuth(galleryHandler.Move))
 
 	mux.HandleFunc("GET /api/admin/orders", adminAuth(orderHandler.GetOrders))
 
@@ -297,6 +312,13 @@ func configuredUploadDir() string {
 		uploadDir = "data/uploads/dishes"
 	}
 	return uploadDir
+}
+
+// configuredGalleryDir keeps gallery files inside the same persistent upload
+// volume as dish photos. With the production UPLOAD_DIR=/app/uploads/dishes
+// this resolves to /app/uploads/gallery, so no additional mount is needed.
+func configuredGalleryDir() string {
+	return filepath.Join(filepath.Dir(configuredUploadDir()), "gallery")
 }
 
 func envInt64(name string, fallback int64) int64 {
