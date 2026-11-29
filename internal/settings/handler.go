@@ -47,7 +47,9 @@ func writeSettingsError(w http.ResponseWriter, err error) {
 	}
 	if errors.Is(err, ErrInvalidContact) ||
 		errors.Is(err, ErrTooManyContacts) ||
-		errors.Is(err, ErrContactTooLong) {
+		errors.Is(err, ErrContactTooLong) ||
+		errors.Is(err, ErrInvalidHeroCopy) ||
+		errors.Is(err, ErrHeroTextTooLong) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

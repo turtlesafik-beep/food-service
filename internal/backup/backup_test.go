@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -1089,7 +1090,14 @@ func TestRecoverAfterCommitBeforeJournalCleanup(t *testing.T) {
 	if err := os.Rename(journal.StagedDir, journal.LiveDir); err != nil {
 		t.Fatalf("install staged: %v", err)
 	}
-	if err := env.service.replaceDatabase(context.Background(), session.DBPath, session.ID, session.Manifest.Branding, session.Manifest.Contacts); err != nil {
+	if err := env.service.replaceDatabase(
+		context.Background(),
+		session.DBPath,
+		session.ID,
+		session.Manifest.Branding,
+		session.Manifest.Contacts,
+		session.Manifest.HeroCopy,
+	); err != nil {
 		t.Fatalf("commit database: %v", err)
 	}
 
@@ -1681,5 +1689,163 @@ func TestRestoreArchiveWithLegacyNotNullPriceColumns(t *testing.T) {
 	}
 	if dishPrice != 300 {
 		t.Fatalf("restored dish price = %d, want 300", dishPrice)
+	}
+}
+
+func heroCopyText(value string) *string {
+	return &value
+}
+
+func saveTestHeroCopy(t *testing.T, db *sql.DB, overrides settings.HeroCopyOverrides) {
+	t.Helper()
+
+	encoded, err := settings.MarshalHeroCopyOverrides(overrides)
+	if err != nil {
+		t.Fatalf("encode hero copy: %v", err)
+	}
+	if _, err := db.Exec(
+		`UPDATE site_settings SET hero_copy_json = ? WHERE id = 1`,
+		encoded,
+	); err != nil {
+		t.Fatalf("save hero copy: %v", err)
+	}
+}
+
+func readTestHeroCopy(t *testing.T, db *sql.DB) settings.HeroCopyOverrides {
+	t.Helper()
+
+	var raw string
+	if err := db.QueryRow(
+		`SELECT hero_copy_json FROM site_settings WHERE id = 1`,
+	).Scan(&raw); err != nil {
+		t.Fatalf("read hero copy: %v", err)
+	}
+	return settings.ParseHeroCopyOverrides(raw)
+}
+
+func TestBackupAndRestoreIncludesHeroCopyOverrides(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	overrides := settings.HeroCopyOverrides{
+		Eyebrow:     heroCopyText(""),
+		Title:       heroCopyText("Домашние блюда,"),
+		TitleAccent: heroCopyText("как у бабушки"),
+		Lead:        heroCopyText("Новый приветственный текст."),
+		Point1:      heroCopyText("Свои рецепты"),
+		BadgeLabel:  heroCopyText("Сегодня"),
+		BadgeText:   heroCopyText("Печём с утра"),
+	}
+	saveTestHeroCopy(t, env.db, overrides)
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if archived.HeroCopy == nil || !reflect.DeepEqual(*archived.HeroCopy, overrides) {
+		t.Fatalf("manifest hero copy = %#v, want %#v", archived.HeroCopy, overrides)
+	}
+	if archived.HeroCopy.Eyebrow == nil || *archived.HeroCopy.Eyebrow != "" {
+		t.Fatalf("manifest should keep the explicitly hidden eyebrow: %#v", archived.HeroCopy)
+	}
+	if archived.HeroCopy.Point2 != nil {
+		t.Fatalf("manifest should omit fields without overrides: %#v", archived.HeroCopy)
+	}
+
+	// Replace the live overrides before restoring the archive.
+	saveTestHeroCopy(t, env.db, settings.HeroCopyOverrides{
+		Eyebrow: heroCopyText("Текущая подпись"),
+		Point3:  heroCopyText("Текущее преимущество"),
+	})
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	restored := readTestHeroCopy(t, env.db)
+	if !reflect.DeepEqual(restored, overrides) {
+		t.Fatalf("restored hero copy = %#v, want %#v", restored, overrides)
+	}
+
+	// The effective value combines archived overrides with code defaults. The
+	// explicitly empty eyebrow stays hidden, while the omitted point 2 falls
+	// back to the original text.
+	value := settings.ResolveHeroCopy(restored)
+	if value.Eyebrow != "" {
+		t.Fatalf("restored eyebrow = %q, want hidden", value.Eyebrow)
+	}
+	if value.Point2 != settings.DefaultHeroPoint2 {
+		t.Fatalf("restored point 2 = %q, want original %q", value.Point2, settings.DefaultHeroPoint2)
+	}
+}
+
+func TestRestoreOldArchiveWithoutHeroCopyUsesCodeDefaults(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	archive := buildArchive(t, env.service)
+
+	// Simulate an archive created before the welcome block was editable.
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.HeroCopy = nil
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{"manifest.json": manifestData}, nil)
+
+	// Even a currently customized site must return to the original texts.
+	saveTestHeroCopy(t, env.db, settings.HeroCopyOverrides{
+		Title:      heroCopyText("Текущий заголовок"),
+		BadgeText:  heroCopyText("Текущая подпись"),
+		Point1:     heroCopyText("Текущее преимущество"),
+		BadgeLabel: heroCopyText("Завтра"),
+	})
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply old restore: %v", err)
+	}
+
+	restored := readTestHeroCopy(t, env.db)
+	if !restored.IsZero() {
+		t.Fatalf("old archive left overrides %#v, want defaults", restored)
+	}
+	if value := settings.ResolveHeroCopy(restored); value != settings.DefaultHeroCopy {
+		t.Fatalf("old archive effective copy = %#v, want %#v", value, settings.DefaultHeroCopy)
 	}
 }

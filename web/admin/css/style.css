@@ -2519,6 +2519,25 @@ body.modal-open {
     justify-content: flex-end;
 }
 
+/* The welcome block editor uses the full settings width because it contains
+   several short fields plus a multi-line lead. */
+.settings-hero-copy {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.hero-copy-editor {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+}
+
+.hero-copy-reset-row {
+    display: flex;
+    justify-content: flex-start;
+}
+
 /* The contacts editor needs the full settings width: every row holds two
    inputs and a group of order/delete buttons. */
 .settings-contacts {
@@ -2594,6 +2613,10 @@ body.modal-open {
 
     .settings-logo-editor {
         width: 100%;
+    }
+
+    .hero-copy-editor {
+        grid-template-columns: 1fr;
     }
 
     .settings-actions .primary-button {

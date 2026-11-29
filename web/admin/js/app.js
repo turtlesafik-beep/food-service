@@ -3161,6 +3161,114 @@ function renderSettingsPageContent(settings) {
                     </div>
                 </div>
 
+                <div class="settings-row settings-hero-copy">
+                    <div class="settings-row-copy">
+                        <h2>Текст приветственного блока</h2>
+                        <p class="backup-description">
+                            Тексты приветственного блока на главной странице: подпись над
+                            заголовком, сам заголовок, вступительный текст, преимущества и
+                            подпись на фотографии. Исходные тексты всегда сохраняются в
+                            приложении: пустое поле или кнопка восстановления возвращают
+                            первоначальный вариант.
+                        </p>
+                    </div>
+                    <div class="hero-copy-editor">
+                        <div class="form-field form-field-wide">
+                            <label for="setting-hero-eyebrow">Подпись над заголовком</label>
+                            <input
+                                type="text"
+                                id="setting-hero-eyebrow"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.hero_copy?.eyebrow ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-hero-title">Заголовок: первая строка</label>
+                            <input
+                                type="text"
+                                id="setting-hero-title"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.hero_copy?.title ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-hero-title-accent">Заголовок: выделенная строка</label>
+                            <input
+                                type="text"
+                                id="setting-hero-title-accent"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.hero_copy?.title_accent ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field form-field-wide">
+                            <label for="setting-hero-lead">Приветственный текст</label>
+                            <textarea
+                                id="setting-hero-lead"
+                                rows="3"
+                                maxlength="2000"
+                            >${escapeHtml(settings.hero_copy?.lead ?? "")}</textarea>
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-hero-point-1">Преимущество 1</label>
+                            <input
+                                type="text"
+                                id="setting-hero-point-1"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.hero_copy?.point_1 ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-hero-point-2">Преимущество 2</label>
+                            <input
+                                type="text"
+                                id="setting-hero-point-2"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.hero_copy?.point_2 ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-hero-point-3">Преимущество 3</label>
+                            <input
+                                type="text"
+                                id="setting-hero-point-3"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.hero_copy?.point_3 ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-hero-badge-label">Лейбл на фотографии</label>
+                            <input
+                                type="text"
+                                id="setting-hero-badge-label"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.hero_copy?.badge_label ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-hero-badge-text">Текст на фотографии</label>
+                            <input
+                                type="text"
+                                id="setting-hero-badge-text"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.hero_copy?.badge_text ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field-wide hero-copy-reset-row">
+                            <button type="button" class="secondary-button" id="settings-hero-copy-reset">
+                                Восстановить исходные тексты
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="settings-row">
                     <div class="settings-row-copy">
                         <h2>Отображение цен</h2>
@@ -3238,6 +3346,18 @@ function renderSettingsPageContent(settings) {
     const heroInput = pageContent.querySelector("#settings-hero-input");
     const heroUploadButton = pageContent.querySelector("#settings-hero-upload");
     const heroRemoveButton = pageContent.querySelector("#settings-hero-remove");
+    const heroCopyFields = {
+        eyebrow: pageContent.querySelector("#setting-hero-eyebrow"),
+        title: pageContent.querySelector("#setting-hero-title"),
+        titleAccent: pageContent.querySelector("#setting-hero-title-accent"),
+        lead: pageContent.querySelector("#setting-hero-lead"),
+        point1: pageContent.querySelector("#setting-hero-point-1"),
+        point2: pageContent.querySelector("#setting-hero-point-2"),
+        point3: pageContent.querySelector("#setting-hero-point-3"),
+        badgeLabel: pageContent.querySelector("#setting-hero-badge-label"),
+        badgeText: pageContent.querySelector("#setting-hero-badge-text")
+    };
+    const heroCopyResetButton = pageContent.querySelector("#settings-hero-copy-reset");
     const saveButton = pageContent.querySelector("#settings-save-button");
     let hasLogo = Boolean(settings.logo_url);
     let hasHeroPhoto = Boolean(settings.hero_photo_url);
@@ -3456,6 +3576,23 @@ function renderSettingsPageContent(settings) {
         heroRemoveButton.hidden = !hasHeroPhoto;
     }
 
+    function setHeroCopyControls(value) {
+        const copy = value && typeof value === "object" ? value : {};
+        const read = (key) => typeof copy[key] === "string" ? copy[key] : "";
+
+        heroCopyFields.eyebrow.value = read("eyebrow");
+        heroCopyFields.title.value = read("title");
+        heroCopyFields.titleAccent.value = read("title_accent");
+        heroCopyFields.lead.value = read("lead");
+        heroCopyFields.point1.value = read("point_1");
+        heroCopyFields.point2.value = read("point_2");
+        heroCopyFields.point3.value = read("point_3");
+        heroCopyFields.badgeLabel.value = read("badge_label");
+        heroCopyFields.badgeText.value = read("badge_text");
+    }
+
+    setHeroCopyControls(settings.hero_copy);
+
     logoUploadButton.addEventListener("click", () => {
         logoInput.click();
     });
@@ -3584,6 +3721,32 @@ function renderSettingsPageContent(settings) {
         }
     });
 
+    heroCopyResetButton.addEventListener("click", async () => {
+        if (!window.confirm(
+            "Восстановить исходные тексты приветственного блока? " +
+            "Все ваши изменения этих текстов будут удалены."
+        )) {
+            return;
+        }
+
+        heroCopyResetButton.disabled = true;
+        heroCopyResetButton.textContent = "Восстанавливаем…";
+
+        try {
+            const updated = await api("/api/admin/settings", {
+                method: "PUT",
+                body: JSON.stringify({ reset_hero_copy: true })
+            });
+            setHeroCopyControls(updated.hero_copy);
+            toast("Исходные тексты приветственного блока восстановлены.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            heroCopyResetButton.disabled = false;
+            heroCopyResetButton.textContent = "Восстановить исходные тексты";
+        }
+    });
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
@@ -3603,7 +3766,18 @@ function renderSettingsPageContent(settings) {
                     show_prices: showPrices.checked,
                     currency: currency.value,
                     show_logo: showLogo.checked,
-                    contacts: preparedContacts
+                    contacts: preparedContacts,
+                    hero_copy: {
+                        eyebrow: heroCopyFields.eyebrow.value,
+                        title: heroCopyFields.title.value,
+                        title_accent: heroCopyFields.titleAccent.value,
+                        lead: heroCopyFields.lead.value,
+                        point_1: heroCopyFields.point1.value,
+                        point_2: heroCopyFields.point2.value,
+                        point_3: heroCopyFields.point3.value,
+                        badge_label: heroCopyFields.badgeLabel.value,
+                        badge_text: heroCopyFields.badgeText.value
+                    }
                 })
             });
 
@@ -3612,6 +3786,7 @@ function renderSettingsPageContent(settings) {
             currency.value = updated.currency;
             setLogoControls(updated);
             setHeroControls(updated);
+            setHeroCopyControls(updated.hero_copy);
             contactDraft = Array.isArray(updated.contacts)
                 ? updated.contacts.map((contact) => ({
                     name: String(contact?.name ?? ""),

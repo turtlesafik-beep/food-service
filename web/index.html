@@ -8,7 +8,7 @@
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
     <link rel="stylesheet" href="/menu.css?v=20261129-mobile-nav">
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
-    <script src="/menu.js?v=20261129-mobile-nav" defer></script>
+    <script src="/menu.js?v=20261129-hero-hide" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#menu">Перейти к меню</a>
@@ -76,9 +76,9 @@
         <section class="hero">
             <div class="container hero-inner">
                 <div class="hero-copy">
-                    <p class="eyebrow">Домашняя кухня · готовим с душой</p>
-                    <h1>Вкусная еда,<br><em>как дома</em></h1>
-                    <p class="hero-lead">
+                    <p class="eyebrow" data-hero-eyebrow>Домашняя кухня · готовим с душой</p>
+                    <h1 data-hero-title>Вкусная еда,<br><em>как дома</em></h1>
+                    <p class="hero-lead" data-hero-lead>
                         Спокойный домашний вкус, понятный состав и аккуратная подача.
                         Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов.
                     </p>
@@ -99,9 +99,9 @@
                     </div>
 
                     <ul class="hero-points" aria-label="Преимущества">
-                        <li>Свежие продукты</li>
-                        <li>Понятный состав</li>
-                        <li>Готовим под заказ</li>
+                        <li data-hero-point="0">Свежие продукты</li>
+                        <li data-hero-point="1">Понятный состав</li>
+                        <li data-hero-point="2">Готовим под заказ</li>
                     </ul>
                 </div>
 
@@ -206,8 +206,8 @@
                     </div>
 
                     <div class="hero-badge">
-                        <span class="hero-badge-label">Сегодня</span>
-                        <span class="hero-badge-text">Готовим под заказ</span>
+                        <span class="hero-badge-label" data-hero-badge-label>Сегодня</span>
+                        <span class="hero-badge-text" data-hero-badge-text>Готовим под заказ</span>
                     </div>
                 </div>
             </div>

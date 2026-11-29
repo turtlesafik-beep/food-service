@@ -47,6 +47,9 @@ type SiteSettings struct {
 	// Contacts is the ordered list shown in the public contacts block. Both
 	// fields are free-form: the owner decides what to add.
 	Contacts []Contact `json:"contacts"`
+	// HeroCopy is the effective welcome block. Original texts come from
+	// DefaultHeroCopy; only administrator overrides are stored in SQLite.
+	HeroCopy HeroCopy `json:"hero_copy"`
 }
 
 // Contact is one entry of the public contact list. JSON tags are also used by
@@ -70,6 +73,12 @@ type UpdateInput struct {
 	// Contacts replaces the whole ordered list when present. A pointer keeps
 	// "not sent" distinct from an explicitly empty list.
 	Contacts *[]Contact `json:"contacts"`
+	// HeroCopy updates the welcome block overrides. Omitted fields keep their
+	// current override; explicitly blank fields hide that element until reset.
+	HeroCopy *HeroCopyInput `json:"hero_copy"`
+	// ResetHeroCopy removes every welcome block override in one request. The
+	// original texts are never touched: they live in DefaultHeroCopy.
+	ResetHeroCopy *bool `json:"reset_hero_copy"`
 }
 
 func IsValidCurrency(currency string) bool {

@@ -262,7 +262,14 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		return restoreSummary{}, abort(fmt.Errorf("sync gallery directory: %w", err))
 	}
 
-	if err := s.replaceDatabase(ctx, session.DBPath, session.ID, session.Manifest.Branding, session.Manifest.Contacts); err != nil {
+	if err := s.replaceDatabase(
+		ctx,
+		session.DBPath,
+		session.ID,
+		session.Manifest.Branding,
+		session.Manifest.Contacts,
+		session.Manifest.HeroCopy,
+	); err != nil {
 		if errors.Is(err, errRestoreCommitUnknown) {
 			gateHeld = false
 			restoreFinished = true
@@ -368,7 +375,13 @@ func restoreDirectory(liveDir, rollbackDir string, liveExisted bool) error {
 	return syncDir(parent)
 }
 
-func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID string, branding *brandingInfo, contacts []settings.Contact) error {
+func (s *Service) replaceDatabase(
+	ctx context.Context,
+	sourcePath, operationID string,
+	branding *brandingInfo,
+	contacts []settings.Contact,
+	heroCopy *settings.HeroCopyOverrides,
+) error {
 	db, err := sql.Open("sqlite", database.DSN(s.cfg.DBPath))
 	if err != nil {
 		return fmt.Errorf("open database for restore: %w", err)
@@ -458,6 +471,10 @@ func (s *Service) replaceDatabase(ctx context.Context, sourcePath, operationID s
 	}
 
 	if err := s.restoreContacts(ctx, conn, contacts); err != nil {
+		return err
+	}
+
+	if err := s.restoreHeroCopy(ctx, conn, heroCopy); err != nil {
 		return err
 	}
 
@@ -570,6 +587,35 @@ func (s *Service) restoreContacts(ctx context.Context, conn *sql.Conn, contacts 
 		WHERE id = 1
 	`, encoded); err != nil {
 		return fmt.Errorf("restore site contacts: %w", err)
+	}
+	return nil
+}
+
+// restoreHeroCopy replaces only the administrator overrides of the welcome
+// block. Missing data (including every archive created before this feature)
+// clears the overrides, so the public page immediately uses the original texts
+// from settings.DefaultHeroCopy. Explicitly empty fields in the archive stay
+// empty and keep their elements hidden. The original constants are never part
+// of the archive.
+func (s *Service) restoreHeroCopy(ctx context.Context, conn *sql.Conn, heroCopy *settings.HeroCopyOverrides) error {
+	encoded := ""
+	if heroCopy != nil {
+		normalized, err := settings.NormalizeHeroCopyOverrides(*heroCopy)
+		if err != nil {
+			return fmt.Errorf("normalize restored hero copy: %w", err)
+		}
+		encoded, err = settings.MarshalHeroCopyOverrides(normalized)
+		if err != nil {
+			return fmt.Errorf("encode restored hero copy: %w", err)
+		}
+	}
+
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE main.site_settings
+		SET hero_copy_json = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, encoded); err != nil {
+		return fmt.Errorf("restore hero copy: %w", err)
 	}
 	return nil
 }

@@ -112,6 +112,9 @@ func InitSchema(db *sql.DB) error {
 		show_logo INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1)),
 		hero_photo_url TEXT NOT NULL DEFAULT '',
 		contacts_json TEXT NOT NULL DEFAULT '[]',
+		-- Only administrator overrides of the welcome block are stored here.
+		-- The original texts are code constants and never enter this column.
+		hero_copy_json TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -241,6 +244,14 @@ func InitSchema(db *sql.DB) error {
 		"TEXT NOT NULL DEFAULT '[]'",
 	); err != nil {
 		return fmt.Errorf("add site_settings.contacts_json column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"hero_copy_json",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.hero_copy_json column: %w", err)
 	}
 
 	// CREATE TABLE IF NOT EXISTS не добавляет новые колонки в уже существующую БД.

@@ -27,6 +27,12 @@ type manifest struct {
 	// such an archive keeps the contacts already configured in the live site.
 	// A non-nil empty list is a real "no contacts" state and clears them.
 	Contacts []settings.Contact `json:"contacts"`
+	// HeroCopy carries only administrator overrides of the welcome block.
+	// Original texts are code constants in settings.DefaultHeroCopy and never
+	// travel in the archive. Explicitly empty fields are archived as empty
+	// strings so hidden elements stay hidden. A nil value (including archives
+	// created before this field existed) restores the code defaults.
+	HeroCopy *settings.HeroCopyOverrides `json:"hero_copy,omitempty"`
 }
 
 // brandingInfo carries the site logo and home page photo settings with their

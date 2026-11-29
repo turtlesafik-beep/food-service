@@ -264,6 +264,9 @@ func (s *Service) extractAndValidate(
 	if err := validateContacts(archiveManifest.Contacts); err != nil {
 		return nil, err
 	}
+	if err := validateHeroCopy(archiveManifest.HeroCopy); err != nil {
+		return nil, err
+	}
 
 	if err := s.validateDatabaseFile(ctx, dbPath, photos, galleryPhotos, archiveManifest); err != nil {
 		return nil, err
@@ -430,6 +433,19 @@ func validateContacts(contacts []settings.Contact) error {
 	}
 	if err := settings.ValidateContacts(contacts); err != nil {
 		return fmt.Errorf("%w: некорректный список контактов: %v", ErrBadArchive, err)
+	}
+	return nil
+}
+
+// validateHeroCopy accepts a missing object for archives created before the
+// welcome block became editable. When overrides are present, the same limits as
+// the admin editor apply so a hand-edited archive cannot inject oversized data.
+func validateHeroCopy(heroCopy *settings.HeroCopyOverrides) error {
+	if heroCopy == nil {
+		return nil
+	}
+	if err := settings.ValidateHeroCopyOverrides(*heroCopy); err != nil {
+		return fmt.Errorf("%w: некорректный текст приветственного блока: %v", ErrBadArchive, err)
 	}
 	return nil
 }

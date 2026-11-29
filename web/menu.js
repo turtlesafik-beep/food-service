@@ -20,6 +20,23 @@ function normalizeBrandName(value) {
     return name || DEFAULT_SETTINGS.brandName;
 }
 
+function normalizeHeroCopy(value) {
+    const source = value && typeof value === "object" ? value : {};
+    const read = (key) => typeof source[key] === "string" ? source[key].trim() : "";
+
+    return {
+        eyebrow: read("eyebrow"),
+        title: read("title"),
+        titleAccent: read("title_accent"),
+        lead: read("lead"),
+        point1: read("point_1"),
+        point2: read("point_2"),
+        point3: read("point_3"),
+        badgeLabel: read("badge_label"),
+        badgeText: read("badge_text")
+    };
+}
+
 function normalizeContacts(value) {
     if (!Array.isArray(value)) {
         return [];
@@ -41,6 +58,7 @@ const DEFAULT_SETTINGS = {
     logoUrl: "",
     showLogo: false,
     heroPhotoUrl: "",
+    heroCopy: null,
     contacts: []
 };
 
@@ -164,6 +182,9 @@ async function loadSettings() {
             logoUrl: typeof data.logo_url === "string" ? data.logo_url : "",
             showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== "",
             heroPhotoUrl: typeof data.hero_photo_url === "string" ? data.hero_photo_url : "",
+            heroCopy: data.hero_copy && typeof data.hero_copy === "object"
+                ? normalizeHeroCopy(data.hero_copy)
+                : null,
             contacts: normalizeContacts(data.contacts)
         };
     } catch (error) {
@@ -245,6 +266,81 @@ function updateHeroPhoto() {
     art.classList.add("has-photo");
 }
 
+function updateHeroCopy() {
+    const copy = state.settings.heroCopy;
+    if (!copy) {
+        return;
+    }
+
+    const eyebrow = document.querySelector("[data-hero-eyebrow]");
+    if (eyebrow) {
+        eyebrow.textContent = copy.eyebrow;
+        eyebrow.hidden = !copy.eyebrow;
+    }
+
+    const title = document.querySelector("[data-hero-title]");
+    if (title) {
+        const main = Array.from(title.childNodes).find(
+            (node) => node.nodeType === Node.TEXT_NODE && node.nodeValue.trim() !== ""
+        );
+        const accent = title.querySelector("em");
+        const lineBreak = title.querySelector("br");
+        const hasTitle = Boolean(copy.title);
+        const hasAccent = Boolean(copy.titleAccent);
+
+        if (main) {
+            main.nodeValue = hasTitle ? copy.title : "";
+        }
+        if (accent) {
+            accent.textContent = hasAccent ? copy.titleAccent : "";
+            accent.hidden = !hasAccent;
+        }
+        // Do not leave a dangling line break when only one title line remains.
+        if (lineBreak) {
+            lineBreak.hidden = !(hasTitle && hasAccent);
+        }
+        title.hidden = !hasTitle && !hasAccent;
+    }
+
+    const lead = document.querySelector("[data-hero-lead]");
+    if (lead) {
+        lead.textContent = copy.lead;
+        lead.hidden = !copy.lead;
+    }
+
+    const pointValues = [copy.point1, copy.point2, copy.point3];
+    let visiblePoints = 0;
+    document.querySelectorAll("[data-hero-point]").forEach((element, index) => {
+        const value = pointValues[index] || "";
+        element.textContent = value;
+        element.hidden = !value;
+        if (value) {
+            visiblePoints += 1;
+        }
+    });
+    const pointsList = document.querySelector(".hero-points");
+    if (pointsList) {
+        pointsList.hidden = visiblePoints === 0;
+    }
+
+    const badgeLabel = document.querySelector("[data-hero-badge-label]");
+    if (badgeLabel) {
+        badgeLabel.textContent = copy.badgeLabel;
+        badgeLabel.hidden = !copy.badgeLabel;
+    }
+
+    const badgeText = document.querySelector("[data-hero-badge-text]");
+    if (badgeText) {
+        badgeText.textContent = copy.badgeText;
+        badgeText.hidden = !copy.badgeText;
+    }
+
+    const badge = document.querySelector(".hero-badge");
+    if (badge) {
+        badge.hidden = !copy.badgeLabel && !copy.badgeText;
+    }
+}
+
 function updatePublicCopy() {
     const brandName = state.settings.brandName;
     document.querySelectorAll("[data-brand-name]").forEach((element) => {
@@ -258,6 +354,7 @@ function updatePublicCopy() {
 
     updateBrandLogo();
     updateHeroPhoto();
+    updateHeroCopy();
 
     const pricesVisible = showPrices();
 

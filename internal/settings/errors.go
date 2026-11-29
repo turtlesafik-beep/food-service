@@ -9,4 +9,7 @@ var (
 	ErrInvalidContact  = errors.New("Укажите название и значение контакта.")
 	ErrTooManyContacts = errors.New("Можно добавить не больше 50 контактов.")
 	ErrContactTooLong  = errors.New("Название контакта — до 120 символов, значение — до 500.")
+
+	ErrInvalidHeroCopy = errors.New("Некорректный текст приветственного блока.")
+	ErrHeroTextTooLong = errors.New("Текст приветственного блока слишком длинный.")
 )

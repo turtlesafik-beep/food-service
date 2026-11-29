@@ -457,6 +457,11 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		return nil, err
 	}
 
+	heroCopy, err := s.heroCopyForBackup(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	counts, fingerprint, version, err := s.inspectSnapshot(ctx, dbPath)
 	if err != nil {
 		return nil, err
@@ -487,6 +492,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		Gallery:  galleryPhotos,
 		Branding: branding,
 		Contacts: contacts,
+		HeroCopy: heroCopy,
 	}
 
 	success = true
@@ -570,6 +576,30 @@ func (s *Service) contactsForBackup(ctx context.Context) ([]settings.Contact, er
 	}
 
 	return settings.ParseContacts(raw), nil
+}
+
+// heroCopyForBackup archives only the administrator layer of the welcome
+// block. DefaultHeroCopy is application code and must not depend on the archive
+// contents. A site without overrides produces nil, which the manifest omits.
+func (s *Service) heroCopyForBackup(ctx context.Context) (*settings.HeroCopyOverrides, error) {
+	var raw string
+	err := s.cfg.DB.QueryRowContext(ctx, `
+		SELECT hero_copy_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read hero copy overrides: %w", err)
+	}
+
+	overrides := settings.ParseHeroCopyOverrides(raw)
+	if overrides.IsZero() {
+		return nil, nil
+	}
+	return &overrides, nil
 }
 
 type fileDigest struct {

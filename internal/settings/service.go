@@ -22,13 +22,18 @@ func (s *Service) Get() (SiteSettings, error) {
 		showLogo     int
 		heroPhotoURL string
 		contactsJSON string
+		heroCopyJSON string
 	)
 
 	err := s.DB.QueryRow(`
-		SELECT show_prices, currency, brand_name, logo_url, show_logo, hero_photo_url, contacts_json
+		SELECT show_prices, currency, brand_name, logo_url, show_logo,
+		       hero_photo_url, contacts_json, hero_copy_json
 		FROM site_settings
 		WHERE id = 1
-	`).Scan(&showPrices, &currency, &brandName, &logoURL, &showLogo, &heroPhotoURL, &contactsJSON)
+	`).Scan(
+		&showPrices, &currency, &brandName, &logoURL, &showLogo,
+		&heroPhotoURL, &contactsJSON, &heroCopyJSON,
+	)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, err := s.DB.Exec(`
@@ -42,6 +47,7 @@ func (s *Service) Get() (SiteSettings, error) {
 			ShowPrices: true,
 			Currency:   DefaultCurrency,
 			BrandName:  DefaultBrandName,
+			HeroCopy:   DefaultHeroCopy,
 		}, nil
 	}
 	if err != nil {
@@ -65,7 +71,26 @@ func (s *Service) Get() (SiteSettings, error) {
 		ShowLogo:     showLogo != 0 && logoURL != "",
 		HeroPhotoURL: heroPhotoURL,
 		Contacts:     ParseContacts(contactsJSON),
+		HeroCopy:     ResolveHeroCopy(ParseHeroCopyOverrides(heroCopyJSON)),
 	}, nil
+}
+
+// heroCopyOverrides reads only the administrator layer. The original texts are
+// code constants and are never read from or written to the database.
+func (s *Service) heroCopyOverrides() (HeroCopyOverrides, error) {
+	var raw string
+	err := s.DB.QueryRow(`
+		SELECT hero_copy_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return HeroCopyOverrides{}, nil
+	}
+	if err != nil {
+		return HeroCopyOverrides{}, fmt.Errorf("read hero copy overrides: %w", err)
+	}
+	return ParseHeroCopyOverrides(raw), nil
 }
 
 func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
@@ -80,6 +105,7 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		brandName    any
 		showLogo     any
 		contactsJSON any
+		heroCopyJSON any
 	)
 
 	if input.ShowPrices != nil {
@@ -125,6 +151,26 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		contactsJSON = encoded
 	}
 
+	if input.ResetHeroCopy != nil && *input.ResetHeroCopy {
+		// Clearing the override column restores every original text at once.
+		// DefaultHeroCopy itself is never modified.
+		heroCopyJSON = ""
+	} else if input.HeroCopy != nil {
+		currentOverrides, err := s.heroCopyOverrides()
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		merged, err := ApplyHeroCopyInput(currentOverrides, *input.HeroCopy)
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		encoded, err := MarshalHeroCopyOverrides(merged)
+		if err != nil {
+			return SiteSettings{}, fmt.Errorf("encode hero copy: %w", err)
+		}
+		heroCopyJSON = encoded
+	}
+
 	_, err = s.DB.Exec(`
 		UPDATE site_settings
 		SET show_prices = COALESCE(?, show_prices),
@@ -132,9 +178,10 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		    brand_name = COALESCE(?, brand_name),
 		    show_logo = COALESCE(?, show_logo),
 		    contacts_json = COALESCE(?, contacts_json),
+		    hero_copy_json = COALESCE(?, hero_copy_json),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1
-	`, showPrices, currency, brandName, showLogo, contactsJSON)
+	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON)
 	if err != nil {
 		return SiteSettings{}, fmt.Errorf("update site settings: %w", err)
 	}
