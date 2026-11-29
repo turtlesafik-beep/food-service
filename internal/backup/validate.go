@@ -267,6 +267,9 @@ func (s *Service) extractAndValidate(
 	if err := validateHeroCopy(archiveManifest.HeroCopy); err != nil {
 		return nil, err
 	}
+	if err := validateGalleryCopy(archiveManifest.GalleryCopy); err != nil {
+		return nil, err
+	}
 
 	if err := s.validateDatabaseFile(ctx, dbPath, photos, galleryPhotos, archiveManifest); err != nil {
 		return nil, err
@@ -446,6 +449,20 @@ func validateHeroCopy(heroCopy *settings.HeroCopyOverrides) error {
 	}
 	if err := settings.ValidateHeroCopyOverrides(*heroCopy); err != nil {
 		return fmt.Errorf("%w: некорректный текст приветственного блока: %v", ErrBadArchive, err)
+	}
+	return nil
+}
+
+// validateGalleryCopy accepts a missing object for archives created before the
+// gallery title block became editable. When overrides are present, the same
+// limits as the admin editor apply so a hand-edited archive cannot inject
+// oversized data.
+func validateGalleryCopy(galleryCopy *settings.GalleryCopyOverrides) error {
+	if galleryCopy == nil {
+		return nil
+	}
+	if err := settings.ValidateGalleryCopyOverrides(*galleryCopy); err != nil {
+		return fmt.Errorf("%w: некорректный текст приветственного блока галереи: %v", ErrBadArchive, err)
 	}
 	return nil
 }

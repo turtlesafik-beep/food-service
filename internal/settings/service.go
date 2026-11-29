@@ -15,24 +15,25 @@ type Service struct {
 // every installation; the fallback keeps a manually prepared database usable.
 func (s *Service) Get() (SiteSettings, error) {
 	var (
-		showPrices   int
-		currency     string
-		brandName    string
-		logoURL      string
-		showLogo     int
-		heroPhotoURL string
-		contactsJSON string
-		heroCopyJSON string
+		showPrices      int
+		currency        string
+		brandName       string
+		logoURL         string
+		showLogo        int
+		heroPhotoURL    string
+		contactsJSON    string
+		heroCopyJSON    string
+		galleryCopyJSON string
 	)
 
 	err := s.DB.QueryRow(`
 		SELECT show_prices, currency, brand_name, logo_url, show_logo,
-		       hero_photo_url, contacts_json, hero_copy_json
+		       hero_photo_url, contacts_json, hero_copy_json, gallery_copy_json
 		FROM site_settings
 		WHERE id = 1
 	`).Scan(
 		&showPrices, &currency, &brandName, &logoURL, &showLogo,
-		&heroPhotoURL, &contactsJSON, &heroCopyJSON,
+		&heroPhotoURL, &contactsJSON, &heroCopyJSON, &galleryCopyJSON,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -44,10 +45,11 @@ func (s *Service) Get() (SiteSettings, error) {
 		}
 
 		return SiteSettings{
-			ShowPrices: true,
-			Currency:   DefaultCurrency,
-			BrandName:  DefaultBrandName,
-			HeroCopy:   DefaultHeroCopy,
+			ShowPrices:  true,
+			Currency:    DefaultCurrency,
+			BrandName:   DefaultBrandName,
+			HeroCopy:    DefaultHeroCopy,
+			GalleryCopy: DefaultGalleryCopy,
 		}, nil
 	}
 	if err != nil {
@@ -72,6 +74,7 @@ func (s *Service) Get() (SiteSettings, error) {
 		HeroPhotoURL: heroPhotoURL,
 		Contacts:     ParseContacts(contactsJSON),
 		HeroCopy:     ResolveHeroCopy(ParseHeroCopyOverrides(heroCopyJSON)),
+		GalleryCopy:  ResolveGalleryCopy(ParseGalleryCopyOverrides(galleryCopyJSON)),
 	}, nil
 }
 
@@ -93,6 +96,25 @@ func (s *Service) heroCopyOverrides() (HeroCopyOverrides, error) {
 	return ParseHeroCopyOverrides(raw), nil
 }
 
+// galleryCopyOverrides reads only the administrator layer of the gallery title
+// block. The original texts are code constants and are never read from or
+// written to the database.
+func (s *Service) galleryCopyOverrides() (GalleryCopyOverrides, error) {
+	var raw string
+	err := s.DB.QueryRow(`
+		SELECT gallery_copy_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return GalleryCopyOverrides{}, nil
+	}
+	if err != nil {
+		return GalleryCopyOverrides{}, fmt.Errorf("read gallery copy overrides: %w", err)
+	}
+	return ParseGalleryCopyOverrides(raw), nil
+}
+
 func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 	current, err := s.Get()
 	if err != nil {
@@ -100,12 +122,13 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 	}
 
 	var (
-		showPrices   any
-		currency     any
-		brandName    any
-		showLogo     any
-		contactsJSON any
-		heroCopyJSON any
+		showPrices      any
+		currency        any
+		brandName       any
+		showLogo        any
+		contactsJSON    any
+		heroCopyJSON    any
+		galleryCopyJSON any
 	)
 
 	if input.ShowPrices != nil {
@@ -171,6 +194,26 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		heroCopyJSON = encoded
 	}
 
+	if input.ResetGalleryCopy != nil && *input.ResetGalleryCopy {
+		// Clearing the override column restores every original gallery text at
+		// once. DefaultGalleryCopy itself is never modified.
+		galleryCopyJSON = ""
+	} else if input.GalleryCopy != nil {
+		currentOverrides, err := s.galleryCopyOverrides()
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		merged, err := ApplyGalleryCopyInput(currentOverrides, *input.GalleryCopy)
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		encoded, err := MarshalGalleryCopyOverrides(merged)
+		if err != nil {
+			return SiteSettings{}, fmt.Errorf("encode gallery copy: %w", err)
+		}
+		galleryCopyJSON = encoded
+	}
+
 	_, err = s.DB.Exec(`
 		UPDATE site_settings
 		SET show_prices = COALESCE(?, show_prices),
@@ -179,9 +222,10 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		    show_logo = COALESCE(?, show_logo),
 		    contacts_json = COALESCE(?, contacts_json),
 		    hero_copy_json = COALESCE(?, hero_copy_json),
+		    gallery_copy_json = COALESCE(?, gallery_copy_json),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1
-	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON)
+	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON, galleryCopyJSON)
 	if err != nil {
 		return SiteSettings{}, fmt.Errorf("update site settings: %w", err)
 	}

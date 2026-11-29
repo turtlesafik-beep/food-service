@@ -33,6 +33,13 @@ type manifest struct {
 	// strings so hidden elements stay hidden. A nil value (including archives
 	// created before this field existed) restores the code defaults.
 	HeroCopy *settings.HeroCopyOverrides `json:"hero_copy,omitempty"`
+	// GalleryCopy carries only administrator overrides of the public gallery
+	// title block. Original texts are code constants in
+	// settings.DefaultGalleryCopy and never travel in the archive. Explicitly
+	// empty fields are archived as empty strings so hidden elements stay hidden.
+	// A nil value (including archives created before this field existed)
+	// restores the code defaults.
+	GalleryCopy *settings.GalleryCopyOverrides `json:"gallery_copy,omitempty"`
 }
 
 // brandingInfo carries the site logo and home page photo settings with their

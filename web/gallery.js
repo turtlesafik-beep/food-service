@@ -41,6 +41,70 @@ function normalizeBrandName(value) {
     return name || DEFAULT_BRAND_NAME;
 }
 
+function readCopyField(source, key) {
+    return source && typeof source[key] === "string" ? source[key] : "";
+}
+
+// The gallery title block mirrors the home page welcome block: the public API
+// returns effective texts, where an empty string means the administrator
+// intentionally hid that element. Text is always assigned via textContent so
+// the stored values can never inject markup.
+function applyGalleryCopy(value) {
+    if (!value || typeof value !== "object") {
+        return;
+    }
+
+    const eyebrowText = readCopyField(value, "eyebrow");
+    const titleText = readCopyField(value, "title");
+    const titleAccentText = readCopyField(value, "title_accent");
+    const leadText = readCopyField(value, "lead");
+
+    const eyebrow = document.querySelector("[data-gallery-eyebrow]");
+    if (eyebrow) {
+        eyebrow.textContent = eyebrowText;
+        eyebrow.hidden = eyebrowText === "";
+    }
+
+    const title = document.querySelector("[data-gallery-title]");
+    if (title) {
+        const main = Array.from(title.childNodes).find(
+            (node) => node.nodeType === Node.TEXT_NODE && node.nodeValue.trim() !== ""
+        );
+        const accent = title.querySelector("em");
+        const hasTitle = titleText !== "";
+        const hasAccent = titleAccentText !== "";
+
+        if (main) {
+            // Both title parts share one line, so a separating space is needed
+            // only when they are shown together.
+            main.nodeValue = hasTitle
+                ? (hasAccent ? `${titleText} ` : titleText)
+                : "";
+        }
+        if (accent) {
+            accent.textContent = titleAccentText;
+            accent.hidden = !hasAccent;
+        }
+        title.hidden = !hasTitle && !hasAccent;
+    }
+
+    const lead = document.querySelector("[data-gallery-lead]");
+    if (lead) {
+        lead.textContent = leadText;
+        lead.hidden = leadText === "";
+    }
+
+    // When every title element is hidden, hide the wrapper as well so no empty
+    // margin remains above the gallery toolbar.
+    const head = document.querySelector("[data-gallery-head]");
+    if (head) {
+        head.hidden = eyebrowText === ""
+            && titleText === ""
+            && titleAccentText === ""
+            && leadText === "";
+    }
+}
+
 function updateCartCounters() {
     let count = 0;
 
@@ -115,6 +179,7 @@ async function loadBranding() {
             brandName = normalizeBrandName(data.brand_name);
             logoUrl = typeof data.logo_url === "string" ? data.logo_url : "";
             showLogo = data.show_logo === true && logoUrl !== "";
+            applyGalleryCopy(data.gallery_copy);
         }
     } catch (error) {
         // The gallery still works with the default brand if settings fail.

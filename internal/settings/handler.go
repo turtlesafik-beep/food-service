@@ -49,7 +49,9 @@ func writeSettingsError(w http.ResponseWriter, err error) {
 		errors.Is(err, ErrTooManyContacts) ||
 		errors.Is(err, ErrContactTooLong) ||
 		errors.Is(err, ErrInvalidHeroCopy) ||
-		errors.Is(err, ErrHeroTextTooLong) {
+		errors.Is(err, ErrHeroTextTooLong) ||
+		errors.Is(err, ErrInvalidGalleryCopy) ||
+		errors.Is(err, ErrGalleryTextTooLong) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

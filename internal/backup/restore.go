@@ -269,6 +269,7 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		session.Manifest.Branding,
 		session.Manifest.Contacts,
 		session.Manifest.HeroCopy,
+		session.Manifest.GalleryCopy,
 	); err != nil {
 		if errors.Is(err, errRestoreCommitUnknown) {
 			gateHeld = false
@@ -381,6 +382,7 @@ func (s *Service) replaceDatabase(
 	branding *brandingInfo,
 	contacts []settings.Contact,
 	heroCopy *settings.HeroCopyOverrides,
+	galleryCopy *settings.GalleryCopyOverrides,
 ) error {
 	db, err := sql.Open("sqlite", database.DSN(s.cfg.DBPath))
 	if err != nil {
@@ -475,6 +477,10 @@ func (s *Service) replaceDatabase(
 	}
 
 	if err := s.restoreHeroCopy(ctx, conn, heroCopy); err != nil {
+		return err
+	}
+
+	if err := s.restoreGalleryCopy(ctx, conn, galleryCopy); err != nil {
 		return err
 	}
 
@@ -616,6 +622,35 @@ func (s *Service) restoreHeroCopy(ctx context.Context, conn *sql.Conn, heroCopy 
 		WHERE id = 1
 	`, encoded); err != nil {
 		return fmt.Errorf("restore hero copy: %w", err)
+	}
+	return nil
+}
+
+// restoreGalleryCopy replaces only the administrator overrides of the gallery
+// title block. Missing data (including every archive created before this
+// feature) clears the overrides, so the public page immediately uses the
+// original texts from settings.DefaultGalleryCopy. Explicitly empty fields in
+// the archive stay empty and keep their elements hidden. The original constants
+// are never part of the archive.
+func (s *Service) restoreGalleryCopy(ctx context.Context, conn *sql.Conn, galleryCopy *settings.GalleryCopyOverrides) error {
+	encoded := ""
+	if galleryCopy != nil {
+		normalized, err := settings.NormalizeGalleryCopyOverrides(*galleryCopy)
+		if err != nil {
+			return fmt.Errorf("normalize restored gallery copy: %w", err)
+		}
+		encoded, err = settings.MarshalGalleryCopyOverrides(normalized)
+		if err != nil {
+			return fmt.Errorf("encode restored gallery copy: %w", err)
+		}
+	}
+
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE main.site_settings
+		SET gallery_copy_json = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, encoded); err != nil {
+		return fmt.Errorf("restore gallery copy: %w", err)
 	}
 	return nil
 }

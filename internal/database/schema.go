@@ -115,6 +115,9 @@ func InitSchema(db *sql.DB) error {
 		-- Only administrator overrides of the welcome block are stored here.
 		-- The original texts are code constants and never enter this column.
 		hero_copy_json TEXT NOT NULL DEFAULT '',
+		-- Only administrator overrides of the gallery title block are stored
+		-- here. The original gallery texts are code constants as well.
+		gallery_copy_json TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -252,6 +255,14 @@ func InitSchema(db *sql.DB) error {
 		"TEXT NOT NULL DEFAULT ''",
 	); err != nil {
 		return fmt.Errorf("add site_settings.hero_copy_json column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"gallery_copy_json",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.gallery_copy_json column: %w", err)
 	}
 
 	// CREATE TABLE IF NOT EXISTS не добавляет новые колонки в уже существующую БД.

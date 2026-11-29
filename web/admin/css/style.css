@@ -2521,19 +2521,22 @@ body.modal-open {
 
 /* The welcome block editor uses the full settings width because it contains
    several short fields plus a multi-line lead. */
-.settings-hero-copy {
+.settings-hero-copy,
+.settings-gallery-copy {
     flex-direction: column;
     align-items: stretch;
 }
 
-.hero-copy-editor {
+.hero-copy-editor,
+.gallery-copy-editor {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
     width: 100%;
 }
 
-.hero-copy-reset-row {
+.hero-copy-reset-row,
+.gallery-copy-reset-row {
     display: flex;
     justify-content: flex-start;
 }
@@ -2615,7 +2618,8 @@ body.modal-open {
         width: 100%;
     }
 
-    .hero-copy-editor {
+    .hero-copy-editor,
+    .gallery-copy-editor {
         grid-template-columns: 1fr;
     }
 

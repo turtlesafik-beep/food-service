@@ -3269,6 +3269,65 @@ function renderSettingsPageContent(settings) {
                     </div>
                 </div>
 
+                <div class="settings-row settings-gallery-copy">
+                    <div class="settings-row-copy">
+                        <h2>Тексты галереи</h2>
+                        <p class="backup-description">
+                            Тексты титульного блока страницы «Галерея»: подпись над
+                            заголовком, две строки заголовка и вступительный текст.
+                            Исходные тексты всегда сохраняются в приложении. Если
+                            оставить поле пустым, соответствующий элемент будет
+                            полностью скрыт на странице галереи. Кнопка
+                            восстановления возвращает все исходные тексты.
+                        </p>
+                    </div>
+                    <div class="gallery-copy-editor">
+                        <div class="form-field form-field-wide">
+                            <label for="setting-gallery-eyebrow">Подпись над заголовком</label>
+                            <input
+                                type="text"
+                                id="setting-gallery-eyebrow"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.gallery_copy?.eyebrow ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-gallery-title">Заголовок: первая часть</label>
+                            <input
+                                type="text"
+                                id="setting-gallery-title"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.gallery_copy?.title ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="setting-gallery-title-accent">Заголовок: выделенная часть</label>
+                            <input
+                                type="text"
+                                id="setting-gallery-title-accent"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.gallery_copy?.title_accent ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field form-field-wide">
+                            <label for="setting-gallery-lead">Описание под заголовком</label>
+                            <textarea
+                                id="setting-gallery-lead"
+                                rows="3"
+                                maxlength="2000"
+                            >${escapeHtml(settings.gallery_copy?.lead ?? "")}</textarea>
+                        </div>
+                        <div class="form-field-wide gallery-copy-reset-row">
+                            <button type="button" class="secondary-button" id="settings-gallery-copy-reset">
+                                Восстановить исходные тексты
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="settings-row">
                     <div class="settings-row-copy">
                         <h2>Отображение цен</h2>
@@ -3358,6 +3417,13 @@ function renderSettingsPageContent(settings) {
         badgeText: pageContent.querySelector("#setting-hero-badge-text")
     };
     const heroCopyResetButton = pageContent.querySelector("#settings-hero-copy-reset");
+    const galleryCopyFields = {
+        eyebrow: pageContent.querySelector("#setting-gallery-eyebrow"),
+        title: pageContent.querySelector("#setting-gallery-title"),
+        titleAccent: pageContent.querySelector("#setting-gallery-title-accent"),
+        lead: pageContent.querySelector("#setting-gallery-lead")
+    };
+    const galleryCopyResetButton = pageContent.querySelector("#settings-gallery-copy-reset");
     const saveButton = pageContent.querySelector("#settings-save-button");
     let hasLogo = Boolean(settings.logo_url);
     let hasHeroPhoto = Boolean(settings.hero_photo_url);
@@ -3593,6 +3659,18 @@ function renderSettingsPageContent(settings) {
 
     setHeroCopyControls(settings.hero_copy);
 
+    function setGalleryCopyControls(value) {
+        const copy = value && typeof value === "object" ? value : {};
+        const read = (key) => typeof copy[key] === "string" ? copy[key] : "";
+
+        galleryCopyFields.eyebrow.value = read("eyebrow");
+        galleryCopyFields.title.value = read("title");
+        galleryCopyFields.titleAccent.value = read("title_accent");
+        galleryCopyFields.lead.value = read("lead");
+    }
+
+    setGalleryCopyControls(settings.gallery_copy);
+
     logoUploadButton.addEventListener("click", () => {
         logoInput.click();
     });
@@ -3747,6 +3825,32 @@ function renderSettingsPageContent(settings) {
         }
     });
 
+    galleryCopyResetButton.addEventListener("click", async () => {
+        if (!window.confirm(
+            "Восстановить исходные тексты галереи? " +
+            "Все ваши изменения этих текстов будут удалены."
+        )) {
+            return;
+        }
+
+        galleryCopyResetButton.disabled = true;
+        galleryCopyResetButton.textContent = "Восстанавливаем…";
+
+        try {
+            const updated = await api("/api/admin/settings", {
+                method: "PUT",
+                body: JSON.stringify({ reset_gallery_copy: true })
+            });
+            setGalleryCopyControls(updated.gallery_copy);
+            toast("Исходные тексты галереи восстановлены.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            galleryCopyResetButton.disabled = false;
+            galleryCopyResetButton.textContent = "Восстановить исходные тексты";
+        }
+    });
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
@@ -3777,6 +3881,12 @@ function renderSettingsPageContent(settings) {
                         point_3: heroCopyFields.point3.value,
                         badge_label: heroCopyFields.badgeLabel.value,
                         badge_text: heroCopyFields.badgeText.value
+                    },
+                    gallery_copy: {
+                        eyebrow: galleryCopyFields.eyebrow.value,
+                        title: galleryCopyFields.title.value,
+                        title_accent: galleryCopyFields.titleAccent.value,
+                        lead: galleryCopyFields.lead.value
                     }
                 })
             });
@@ -3787,6 +3897,7 @@ function renderSettingsPageContent(settings) {
             setLogoControls(updated);
             setHeroControls(updated);
             setHeroCopyControls(updated.hero_copy);
+            setGalleryCopyControls(updated.gallery_copy);
             contactDraft = Array.isArray(updated.contacts)
                 ? updated.contacts.map((contact) => ({
                     name: String(contact?.name ?? ""),

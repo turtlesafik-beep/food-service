@@ -12,4 +12,7 @@ var (
 
 	ErrInvalidHeroCopy = errors.New("Некорректный текст приветственного блока.")
 	ErrHeroTextTooLong = errors.New("Текст приветственного блока слишком длинный.")
+
+	ErrInvalidGalleryCopy = errors.New("Некорректный текст приветственного блока галереи.")
+	ErrGalleryTextTooLong = errors.New("Текст приветственного блока галереи слишком длинный.")
 )

@@ -169,3 +169,71 @@ func TestInitSchemaMigratesLegacyPriceColumns(t *testing.T) {
 		t.Fatalf("foreign key violations after migration: %d", violations)
 	}
 }
+
+// TestInitSchemaAddsGalleryCopyColumnToExistingSettings keeps installations
+// created before the gallery title block was editable working: the new column
+// is added with an empty default, while every existing setting is preserved.
+func TestInitSchemaAddsGalleryCopyColumnToExistingSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy-settings.db")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatalf("open legacy database: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+
+	if _, err := db.Exec(`
+		CREATE TABLE site_settings (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			show_prices INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1)),
+			currency TEXT NOT NULL DEFAULT 'RUB'
+				CHECK (currency IN ('RUB', 'USD', 'ARS')),
+			brand_name TEXT NOT NULL DEFAULT 'Tatiana al sabor',
+			logo_url TEXT NOT NULL DEFAULT '',
+			show_logo INTEGER NOT NULL DEFAULT 0 CHECK (show_logo IN (0, 1)),
+			hero_photo_url TEXT NOT NULL DEFAULT '',
+			contacts_json TEXT NOT NULL DEFAULT '[]',
+			hero_copy_json TEXT NOT NULL DEFAULT '',
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+
+		INSERT INTO site_settings (
+			id, show_prices, brand_name, contacts_json, hero_copy_json
+		) VALUES (
+			1, 0, 'Старый бренд', '[{"name":"Телефон","value":"+7"}]',
+			'{"title":"Старый заголовок"}'
+		);
+	`); err != nil {
+		t.Fatalf("create legacy settings: %v", err)
+	}
+
+	if err := InitSchema(db); err != nil {
+		t.Fatalf("migrate legacy settings: %v", err)
+	}
+
+	var (
+		brandName    string
+		contactsJSON string
+		heroCopyJSON string
+		galleryCopy  string
+	)
+	if err := db.QueryRow(`
+		SELECT brand_name, contacts_json, hero_copy_json, gallery_copy_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&brandName, &contactsJSON, &heroCopyJSON, &galleryCopy); err != nil {
+		t.Fatalf("read migrated settings: %v", err)
+	}
+
+	if brandName != "Старый бренд" {
+		t.Fatalf("brand name = %q, want the preserved value", brandName)
+	}
+	if contactsJSON != `[{"name":"Телефон","value":"+7"}]` {
+		t.Fatalf("contacts = %q, want the preserved list", contactsJSON)
+	}
+	if heroCopyJSON != `{"title":"Старый заголовок"}` {
+		t.Fatalf("hero copy = %q, want the preserved overrides", heroCopyJSON)
+	}
+	if galleryCopy != "" {
+		t.Fatalf("gallery copy = %q, want an empty default", galleryCopy)
+	}
+}

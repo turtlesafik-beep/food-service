@@ -50,6 +50,10 @@ type SiteSettings struct {
 	// HeroCopy is the effective welcome block. Original texts come from
 	// DefaultHeroCopy; only administrator overrides are stored in SQLite.
 	HeroCopy HeroCopy `json:"hero_copy"`
+	// GalleryCopy is the effective title block of the public gallery page.
+	// Original texts come from DefaultGalleryCopy; only administrator
+	// overrides are stored in SQLite.
+	GalleryCopy GalleryCopy `json:"gallery_copy"`
 }
 
 // Contact is one entry of the public contact list. JSON tags are also used by
@@ -79,6 +83,13 @@ type UpdateInput struct {
 	// ResetHeroCopy removes every welcome block override in one request. The
 	// original texts are never touched: they live in DefaultHeroCopy.
 	ResetHeroCopy *bool `json:"reset_hero_copy"`
+	// GalleryCopy updates the gallery title block overrides. Omitted fields
+	// keep their current override; explicitly blank fields hide that element
+	// until reset.
+	GalleryCopy *GalleryCopyInput `json:"gallery_copy"`
+	// ResetGalleryCopy removes every gallery title override in one request. The
+	// original texts are never touched: they live in DefaultGalleryCopy.
+	ResetGalleryCopy *bool `json:"reset_gallery_copy"`
 }
 
 func IsValidCurrency(currency string) bool {

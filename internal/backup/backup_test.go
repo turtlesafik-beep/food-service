@@ -1097,6 +1097,7 @@ func TestRecoverAfterCommitBeforeJournalCleanup(t *testing.T) {
 		session.Manifest.Branding,
 		session.Manifest.Contacts,
 		session.Manifest.HeroCopy,
+		session.Manifest.GalleryCopy,
 	); err != nil {
 		t.Fatalf("commit database: %v", err)
 	}
@@ -1847,5 +1848,157 @@ func TestRestoreOldArchiveWithoutHeroCopyUsesCodeDefaults(t *testing.T) {
 	}
 	if value := settings.ResolveHeroCopy(restored); value != settings.DefaultHeroCopy {
 		t.Fatalf("old archive effective copy = %#v, want %#v", value, settings.DefaultHeroCopy)
+	}
+}
+
+func galleryCopyText(value string) *string {
+	return &value
+}
+
+func saveTestGalleryCopy(t *testing.T, db *sql.DB, overrides settings.GalleryCopyOverrides) {
+	t.Helper()
+
+	encoded, err := settings.MarshalGalleryCopyOverrides(overrides)
+	if err != nil {
+		t.Fatalf("encode gallery copy: %v", err)
+	}
+	if _, err := db.Exec(
+		`UPDATE site_settings SET gallery_copy_json = ? WHERE id = 1`,
+		encoded,
+	); err != nil {
+		t.Fatalf("save gallery copy: %v", err)
+	}
+}
+
+func readTestGalleryCopy(t *testing.T, db *sql.DB) settings.GalleryCopyOverrides {
+	t.Helper()
+
+	var raw string
+	if err := db.QueryRow(
+		`SELECT gallery_copy_json FROM site_settings WHERE id = 1`,
+	).Scan(&raw); err != nil {
+		t.Fatalf("read gallery copy: %v", err)
+	}
+	return settings.ParseGalleryCopyOverrides(raw)
+}
+
+func TestBackupAndRestoreIncludesGalleryCopyOverrides(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	overrides := settings.GalleryCopyOverrides{
+		Eyebrow:     galleryCopyText(""),
+		Title:       galleryCopyText("Наши праздники"),
+		TitleAccent: galleryCopyText("в деталях"),
+		Lead:        galleryCopyText("Новый текст галереи."),
+	}
+	saveTestGalleryCopy(t, env.db, overrides)
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if archived.GalleryCopy == nil || !reflect.DeepEqual(*archived.GalleryCopy, overrides) {
+		t.Fatalf("manifest gallery copy = %#v, want %#v", archived.GalleryCopy, overrides)
+	}
+	if archived.GalleryCopy.Eyebrow == nil || *archived.GalleryCopy.Eyebrow != "" {
+		t.Fatalf("manifest should keep the explicitly hidden eyebrow: %#v", archived.GalleryCopy)
+	}
+
+	// Replace the live overrides before restoring the archive.
+	saveTestGalleryCopy(t, env.db, settings.GalleryCopyOverrides{
+		Title: galleryCopyText("Текущий заголовок"),
+		Lead:  galleryCopyText("Текущее описание"),
+	})
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	restored := readTestGalleryCopy(t, env.db)
+	if !reflect.DeepEqual(restored, overrides) {
+		t.Fatalf("restored gallery copy = %#v, want %#v", restored, overrides)
+	}
+
+	// The effective value combines archived overrides with code defaults. The
+	// explicitly empty eyebrow stays hidden, while every omitted field falls
+	// back to the original text.
+	value := settings.ResolveGalleryCopy(restored)
+	if value.Eyebrow != "" {
+		t.Fatalf("restored eyebrow = %q, want hidden", value.Eyebrow)
+	}
+	if value.Title != "Наши праздники" || value.TitleAccent != "в деталях" {
+		t.Fatalf("restored title = %#v, want the archived values", value)
+	}
+}
+
+func TestRestoreOldArchiveWithoutGalleryCopyUsesCodeDefaults(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	archive := buildArchive(t, env.service)
+
+	// Simulate an archive created before the gallery title block was editable.
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.GalleryCopy = nil
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{"manifest.json": manifestData}, nil)
+
+	// Even a currently customized gallery must return to the original texts.
+	saveTestGalleryCopy(t, env.db, settings.GalleryCopyOverrides{
+		Eyebrow:     galleryCopyText("Текущая подпись"),
+		Title:       galleryCopyText("Текущий заголовок"),
+		TitleAccent: galleryCopyText(""),
+		Lead:        galleryCopyText("Текущее описание"),
+	})
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply old restore: %v", err)
+	}
+
+	restored := readTestGalleryCopy(t, env.db)
+	if !restored.IsZero() {
+		t.Fatalf("old archive left overrides %#v, want defaults", restored)
+	}
+	if value := settings.ResolveGalleryCopy(restored); value != settings.DefaultGalleryCopy {
+		t.Fatalf("old archive effective copy = %#v, want %#v", value, settings.DefaultGalleryCopy)
 	}
 }
