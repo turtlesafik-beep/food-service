@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -19,7 +20,9 @@ func InitSchema(db *sql.DB) error {
 		name TEXT NOT NULL,
 		description TEXT NOT NULL,
 		weight_grams INTEGER CHECK(weight_grams > 0),
-		price INTEGER NOT NULL CHECK(price >= 0),
+		-- An absent price is stored as NULL, not as zero. This keeps a dish
+		-- without a known price distinct from a genuinely free dish.
+		price INTEGER CHECK(price >= 0),
 		is_available INTEGER NOT NULL DEFAULT 1,
 		menu_type TEXT NOT NULL DEFAULT 'home'
 			CHECK(menu_type IN ('home', 'banquet', 'both', 'hidden')),
@@ -80,7 +83,8 @@ func InitSchema(db *sql.DB) error {
 		dish_name TEXT NOT NULL,
 		weight_grams INTEGER,
 		quantity REAL NOT NULL CHECK(quantity > 0),
-		unit_price INTEGER NOT NULL CHECK(unit_price >= 0),
+		-- NULL means the dish had no known price when the order was placed.
+		unit_price INTEGER CHECK(unit_price >= 0),
 		FOREIGN KEY (order_id) REFERENCES orders(id),
 		FOREIGN KEY (dish_id) REFERENCES dishes(id)
 	);
@@ -271,6 +275,14 @@ func InitSchema(db *sql.DB) error {
 		return fmt.Errorf("add notification_outbox.job_token column: %w", err)
 	}
 
+	// Older databases declared price and unit_price as NOT NULL. SQLite cannot
+	// drop that constraint in place, so rebuild the two tables once. The change
+	// is data-compatible: existing amounts are copied unchanged, and the backup
+	// fingerprint only covers column names/types, so old archives still match.
+	if err := migrateNullablePriceColumns(db); err != nil {
+		return fmt.Errorf("migrate nullable price columns: %w", err)
+	}
+
 	// Backfill rows created before job_token existed. The trigger gives every
 	// future row a non-empty identity even when it is inserted without an
 	// explicit token (for example from a migration or a test fixture).
@@ -407,6 +419,166 @@ func migrateSiteSettingsCurrency(db *sql.DB) error {
 	}
 
 	return tx.Commit()
+}
+
+// migrateNullablePriceColumns rebuilds dishes and order_items when they were
+// created with NOT NULL price columns. The migration runs on one dedicated
+// connection with foreign keys temporarily disabled so dropping the old parent
+// tables cannot cascade into child rows. All data is copied verbatim.
+func migrateNullablePriceColumns(db *sql.DB) error {
+	needsDishes, err := columnIsNotNull(db, "dishes", "price")
+	if err != nil {
+		return err
+	}
+	needsOrderItems, err := columnIsNotNull(db, "order_items", "unit_price")
+	if err != nil {
+		return err
+	}
+	if !needsDishes && !needsOrderItems {
+		return nil
+	}
+
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer func() {
+		_, _ = conn.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`)
+	}()
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if needsDishes {
+		if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS dishes_nullable_price`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			CREATE TABLE dishes_nullable_price (
+				id INTEGER PRIMARY KEY,
+				name TEXT NOT NULL,
+				description TEXT NOT NULL,
+				weight_grams INTEGER CHECK(weight_grams > 0),
+				price INTEGER CHECK(price >= 0),
+				is_available INTEGER NOT NULL DEFAULT 1,
+				menu_type TEXT NOT NULL DEFAULT 'home'
+					CHECK(menu_type IN ('home', 'banquet', 'both', 'hidden')),
+				previous_menu_type TEXT NOT NULL DEFAULT '',
+				emoji TEXT NOT NULL DEFAULT '🍽️',
+				photo_url TEXT NOT NULL DEFAULT ''
+			)
+		`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO dishes_nullable_price (
+				id, name, description, weight_grams, price, is_available,
+				menu_type, previous_menu_type, emoji, photo_url
+			)
+			SELECT
+				id, name, description, weight_grams, price, is_available,
+				menu_type, previous_menu_type, emoji, photo_url
+			FROM dishes
+		`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DROP TABLE dishes`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`ALTER TABLE dishes_nullable_price RENAME TO dishes`,
+		); err != nil {
+			return err
+		}
+	}
+
+	if needsOrderItems {
+		if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS order_items_nullable_price`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			CREATE TABLE order_items_nullable_price (
+				id INTEGER PRIMARY KEY,
+				order_id INTEGER NOT NULL,
+				dish_id INTEGER,
+				dish_name TEXT NOT NULL,
+				weight_grams INTEGER,
+				quantity REAL NOT NULL CHECK(quantity > 0),
+				unit_price INTEGER CHECK(unit_price >= 0),
+				FOREIGN KEY (order_id) REFERENCES orders(id),
+				FOREIGN KEY (dish_id) REFERENCES dishes(id)
+			)
+		`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO order_items_nullable_price (
+				id, order_id, dish_id, dish_name, weight_grams, quantity, unit_price
+			)
+			SELECT
+				id, order_id, dish_id, dish_name, weight_grams, quantity, unit_price
+			FROM order_items
+		`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DROP TABLE order_items`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`ALTER TABLE order_items_nullable_price RENAME TO order_items`,
+		); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			CREATE INDEX IF NOT EXISTS idx_order_items_order_id
+				ON order_items(order_id)
+		`); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
+}
+
+// columnIsNotNull reports whether an existing column rejects NULL. Missing
+// columns are treated as already compatible: ensureColumn adds them before the
+// migration runs.
+func columnIsNotNull(db *sql.DB, table, column string) (bool, error) {
+	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			cid        int
+			name       string
+			typ        string
+			notNull    int
+			defaultV   sql.NullString
+			primaryKey int
+		)
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultV, &primaryKey); err != nil {
+			return false, err
+		}
+		if name == column {
+			return notNull != 0, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	return false, nil
 }
 
 func ensureColumn(db *sql.DB, table, column, definition string) error {

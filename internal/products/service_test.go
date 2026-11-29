@@ -35,7 +35,7 @@ func createTestDish(t *testing.T, service *Service, name string, menuType *strin
 	id, err := service.CreateDish(DishInput{
 		Name:        name,
 		Description: "test dish",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    menuType,
 		Ingredients: []RecipeIngredientInput{
 			{Name: "Test ingredient", Quantity: 100, Unit: "g"},
@@ -49,6 +49,10 @@ func createTestDish(t *testing.T, service *Service, name string, menuType *strin
 }
 
 func stringPtr(value string) *string {
+	return &value
+}
+
+func pricePtr(value int64) *int64 {
 	return &value
 }
 
@@ -102,7 +106,7 @@ func TestUpdateDishMenuType(t *testing.T) {
 	if err := service.UpdateDish(id, DishInput{
 		Name:        "dish",
 		Description: "updated",
-		Price:       100,
+		Price:       pricePtr(100),
 	}); err != nil {
 		t.Fatalf("update dish without menu type: %v", err)
 	}
@@ -113,7 +117,7 @@ func TestUpdateDishMenuType(t *testing.T) {
 	if err := service.UpdateDish(id, DishInput{
 		Name:        "dish",
 		Description: "updated",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(MenuTypeBanquet),
 	}); err != nil {
 		t.Fatalf("update dish menu type: %v", err)
@@ -129,7 +133,7 @@ func TestInvalidDishMenuType(t *testing.T) {
 	_, err := service.CreateDish(DishInput{
 		Name:        "invalid",
 		Description: "invalid menu type",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr("lunch"),
 		Ingredients: []RecipeIngredientInput{
 			{Name: "Test ingredient", Quantity: 100, Unit: "g"},
@@ -274,7 +278,7 @@ func TestUpdateDishHiddenUnpublishesAndRemembersMenu(t *testing.T) {
 	if err := service.UpdateDish(id, DishInput{
 		Name:        "both",
 		Description: "updated",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(MenuTypeHidden),
 	}); err != nil {
 		t.Fatalf("hide dish via update: %v", err)
@@ -342,7 +346,7 @@ func TestUpdateDishReturnFromHiddenPublishes(t *testing.T) {
 	if err := service.UpdateDish(id, DishInput{
 		Name:        "banquet",
 		Description: "updated",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(MenuTypeHidden),
 	}); err != nil {
 		t.Fatalf("hide dish: %v", err)
@@ -352,7 +356,7 @@ func TestUpdateDishReturnFromHiddenPublishes(t *testing.T) {
 	if err := service.UpdateDish(id, DishInput{
 		Name:        "banquet",
 		Description: "updated",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(MenuTypeBanquet),
 	}); err != nil {
 		t.Fatalf("return dish from hidden: %v", err)
@@ -378,7 +382,7 @@ func TestUpdateDishUnpublishMovesDishToHidden(t *testing.T) {
 	if err := service.UpdateDish(id, DishInput{
 		Name:        "home",
 		Description: "updated",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(MenuTypeHome),
 		IsAvailable: boolPtr(false),
 	}); err != nil {
@@ -497,7 +501,7 @@ func TestCreateDishKeepsVisibilityInSync(t *testing.T) {
 	draftID, err := service.CreateDish(DishInput{
 		Name:        "draft both",
 		Description: "unpublished on creation",
-		Price:       100,
+		Price:       pricePtr(100),
 		IsAvailable: &unpublished,
 		MenuType:    stringPtr(MenuTypeBoth),
 	})
@@ -511,5 +515,81 @@ func TestCreateDishKeepsVisibilityInSync(t *testing.T) {
 	}
 	if draft.PreviousMenuType != MenuTypeBoth {
 		t.Errorf("previous_menu_type = %q, want %q", draft.PreviousMenuType, MenuTypeBoth)
+	}
+}
+
+func findDish(t *testing.T, service *Service, id int64) Dish {
+	t.Helper()
+
+	dishes, err := service.GetDishes()
+	if err != nil {
+		t.Fatalf("get dishes: %v", err)
+	}
+	for _, dish := range dishes {
+		if dish.ID == id {
+			return dish
+		}
+	}
+	t.Fatalf("dish %d not found", id)
+	return Dish{}
+}
+
+func TestDishPriceIsOptional(t *testing.T) {
+	service := newTestService(t)
+
+	withoutPrice, err := service.CreateDish(DishInput{
+		Name:        "Без цены",
+		Description: "Стоимость уточняется",
+		Ingredients: []RecipeIngredientInput{
+			{Name: "Соль", Quantity: 1, Unit: "g"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create dish without price: %v", err)
+	}
+	if dish := findDish(t, service, withoutPrice); dish.Price != nil {
+		t.Fatalf("dish without price got %d, want nil", *dish.Price)
+	}
+
+	withPrice, err := service.CreateDish(DishInput{
+		Name:        "С ценой",
+		Description: "Обычное блюдо",
+		Price:       pricePtr(320),
+		Ingredients: []RecipeIngredientInput{
+			{Name: "Сахар", Quantity: 1, Unit: "g"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create dish with price: %v", err)
+	}
+	dish := findDish(t, service, withPrice)
+	if dish.Price == nil || *dish.Price != 320 {
+		t.Fatalf("dish price = %v, want 320", dish.Price)
+	}
+
+	if err := service.UpdateDish(withoutPrice, DishInput{
+		Name:        "Без цены",
+		Description: "Отредактировано без цены",
+		Ingredients: []RecipeIngredientInput{
+			{Name: "Соль", Quantity: 1, Unit: "g"},
+		},
+	}); err != nil {
+		t.Fatalf("update dish without price: %v", err)
+	}
+	if got := findDish(t, service, withoutPrice); got.Price != nil {
+		t.Fatalf("dish price after edit = %d, want nil", *got.Price)
+	}
+
+	if err := service.UpdateDish(withPrice, DishInput{
+		Name:        "С ценой",
+		Description: "Цену очистили",
+		Ingredients: []RecipeIngredientInput{
+			{Name: "Сахар", Quantity: 1, Unit: "g"},
+		},
+	}); err != nil {
+		t.Fatalf("clear dish price: %v", err)
+	}
+	if got := findDish(t, service, withPrice); got.Price != nil {
+		t.Fatalf("cleared dish price = %d, want nil", *got.Price)
 	}
 }

@@ -22,15 +22,19 @@ type OrderResponse struct {
 	CreatedAt   string            `json:"created_at"`
 	Items       []OrderItem       `json:"items"`
 	Ingredients []OrderIngredient `json:"ingredients"`
-	Total       int64             `json:"total"`
+	// Total is nil when at least one ordered dish had no known price. A nil
+	// total must never be rendered as zero.
+	Total *int64 `json:"total"`
 }
 
 type OrderItem struct {
 	DishName    string `json:"dish_name"`
 	WeightGrams *int   `json:"weight_grams"`
 	Quantity    int    `json:"quantity"`
-	UnitPrice   int64  `json:"unit_price"`
-	LineTotal   int64  `json:"line_total"`
+	// UnitPrice and LineTotal are nil when the dish had no known price when
+	// the order was placed.
+	UnitPrice *int64 `json:"unit_price"`
+	LineTotal *int64 `json:"line_total"`
 }
 
 type OrderIngredient struct {
@@ -46,7 +50,7 @@ type AdminOrder struct {
 	CustomerPhone string `json:"customer_phone"`
 	Token         string `json:"token"`
 	ItemCount     int    `json:"item_count"`
-	Total         int64  `json:"total"`
+	Total         *int64 `json:"total"`
 }
 
 type AdminOrderResponse struct {
@@ -58,5 +62,5 @@ type AdminOrderResponse struct {
 	Token         string            `json:"token"`
 	Items         []OrderItem       `json:"items"`
 	Ingredients   []OrderIngredient `json:"ingredients"`
-	Total         int64             `json:"total"`
+	Total         *int64            `json:"total"`
 }

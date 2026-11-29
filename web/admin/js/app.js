@@ -244,9 +244,17 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
-function formatMoney(value) {
+function hasPrice(value) {
+    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+}
+
+function formatAmount(value) {
     const number = Number(value) || 0;
-    return `${number.toLocaleString("ru-RU")} ₽`;
+    return number.toLocaleString("ru-RU");
+}
+
+function formatPrice(value) {
+    return hasPrice(value) ? formatAmount(value) : "Стоимость уточняется";
 }
 
 function formatQuantity(value) {
@@ -718,7 +726,7 @@ function renderDishesTable() {
                     <div class="cell-value">${dish.weight_grams ? `${dish.weight_grams} г` : "—"}</div>
                 </td>
                 <td data-label="Цена">
-                    <div class="cell-value">${formatMoney(dish.price)}</div>
+                    <div class="cell-value">${formatPrice(dish.price)}</div>
                 </td>
                 <td data-label="Рецепт">
                     <div class="cell-value">${recipe}</div>
@@ -1114,8 +1122,8 @@ function renderDishForm(dish, recipe, categories = state.categories) {
             </div>
 
             <div class="form-field">
-                <label for="dish-price">Цена, ₽ *</label>
-                <input id="dish-price" name="price" type="number" min="0" step="1" required value="${dish?.price ?? ""}">
+                <label for="dish-price">Цена</label>
+                <input id="dish-price" name="price" type="number" min="0" step="1" placeholder="Не указана" value="${dish?.price ?? ""}">
             </div>
 
             <div class="form-field form-field-wide">
@@ -1267,13 +1275,13 @@ function renderDishForm(dish, recipe, categories = state.categories) {
             if (!description) {
                 throw new Error("Укажите описание блюда.");
             }
-            if (priceRaw === "") {
-                throw new Error("Укажите цену блюда.");
-            }
 
-            const price = Number(priceRaw);
-            if (!Number.isFinite(price) || price < 0) {
-                throw new Error("Цена не может быть отрицательной.");
+            let price = null;
+            if (priceRaw !== "") {
+                price = Number(priceRaw);
+                if (!Number.isFinite(price) || price < 0) {
+                    throw new Error("Цена не может быть отрицательной.");
+                }
             }
 
             let weightGrams = null;
@@ -2120,7 +2128,7 @@ function renderOrdersTable(orders) {
                     <div class="cell-value">${order.item_count}</div>
                 </td>
                 <td data-label="Сумма">
-                    <div class="cell-value">${formatMoney(order.total)}</div>
+                    <div class="cell-value">${formatPrice(order.total)}</div>
                 </td>
                 <td class="order-link-cell" data-label="Ссылка">
                     <div class="cell-value">${linkCell}</div>
@@ -2199,10 +2207,10 @@ async function openOrderDetails(orderId) {
                     <div class="cell-value">${item.quantity}</div>
                 </td>
                 <td data-label="Цена">
-                    <div class="cell-value">${formatMoney(item.unit_price)}</div>
+                    <div class="cell-value">${formatPrice(item.unit_price)}</div>
                 </td>
                 <td data-label="Сумма">
-                    <div class="cell-value">${formatMoney(item.line_total)}</div>
+                    <div class="cell-value">${formatPrice(item.line_total)}</div>
                 </td>
             </tr>
         `).join("");
@@ -2270,7 +2278,7 @@ async function openOrderDetails(orderId) {
             </div>
 
             <div class="order-total">
-                Итого: <strong>${formatMoney(order.total)}</strong>
+                Итого: <strong>${formatPrice(order.total)}</strong>
             </div>
         `;
 

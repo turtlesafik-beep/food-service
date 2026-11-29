@@ -34,7 +34,7 @@ func createTestDishWithCategories(
 	id, err := service.CreateDish(DishInput{
 		Name:        name,
 		Description: "test dish",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    menuType,
 		CategoryIDs: categoryIDs,
 		Ingredients: []RecipeIngredientInput{
@@ -60,7 +60,7 @@ func updateTestDishMenu(
 	err := service.UpdateDish(id, DishInput{
 		Name:        "dish",
 		Description: "test dish",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(menuType),
 		CategoryIDs: categoryIDs,
 	})
@@ -256,7 +256,7 @@ func TestDishCategoryAssignmentRules(t *testing.T) {
 	if _, err := service.CreateDish(DishInput{
 		Name:        "wrong home",
 		Description: "test dish",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(MenuTypeHome),
 		CategoryIDs: categoryIDsPtr(banquetCategory),
 		Ingredients: []RecipeIngredientInput{
@@ -269,7 +269,7 @@ func TestDishCategoryAssignmentRules(t *testing.T) {
 	if _, err := service.CreateDish(DishInput{
 		Name:        "wrong banquet",
 		Description: "test dish",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(MenuTypeBanquet),
 		CategoryIDs: categoryIDsPtr(homeCategory),
 		Ingredients: []RecipeIngredientInput{
@@ -282,7 +282,7 @@ func TestDishCategoryAssignmentRules(t *testing.T) {
 	if _, err := service.CreateDish(DishInput{
 		Name:        "unknown category",
 		Description: "test dish",
-		Price:       100,
+		Price:       pricePtr(100),
 		MenuType:    stringPtr(MenuTypeHome),
 		CategoryIDs: categoryIDsPtr(999999),
 		Ingredients: []RecipeIngredientInput{

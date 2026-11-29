@@ -51,10 +51,18 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
+function hasPrice(value) {
+    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+}
+
 function formatMoney(value) {
     const number = Number(value) || 0;
     const format = CURRENCY_FORMATS[state.settings.currency] || CURRENCY_FORMATS.RUB;
     return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
+}
+
+function formatPrice(value) {
+    return hasPrice(value) ? formatMoney(value) : "Стоимость уточняется";
 }
 
 function showPrices() {
@@ -223,9 +231,9 @@ function renderOrder(order, token) {
                 <div class="order-item-name">${escapeHtml(item.dish_name)}</div>
                 ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} г</div>` : ""}
             </td>
-            ${pricesVisible ? `<td class="num">${formatMoney(item.unit_price)}</td>` : ""}
+            ${pricesVisible ? `<td class="num">${formatPrice(item.unit_price)}</td>` : ""}
             <td class="num">${item.quantity}</td>
-            ${pricesVisible ? `<td class="num">${formatMoney(item.line_total)}</td>` : ""}
+            ${pricesVisible ? `<td class="num">${formatPrice(item.line_total)}</td>` : ""}
         </tr>
     `).join("");
 
@@ -293,7 +301,7 @@ function renderOrder(order, token) {
                 ${pricesVisible ? `
                     <div class="order-total">
                         Итого
-                        <strong>${formatMoney(order.total)}</strong>
+                        <strong>${formatPrice(order.total)}</strong>
                     </div>
                 ` : ""}
             </section>

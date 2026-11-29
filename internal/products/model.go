@@ -14,7 +14,7 @@ type Dish struct {
 	Name             string             `json:"name"`
 	Description      string             `json:"description"`
 	WeightGrams      *int               `json:"weight_grams"`
-	Price            int64              `json:"price"`
+	Price            *int64             `json:"price"`
 	IsAvailable      bool               `json:"is_available"`
 	MenuType         string             `json:"menu_type"`
 	PreviousMenuType string             `json:"previous_menu_type"`
@@ -32,7 +32,7 @@ type DishInput struct {
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
 	WeightGrams *int    `json:"weight_grams"`
-	Price       int64   `json:"price"`
+	Price       *int64  `json:"price"`
 	IsAvailable *bool   `json:"is_available"`
 	MenuType    *string `json:"menu_type"`
 	Emoji       string  `json:"emoji"`

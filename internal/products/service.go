@@ -32,7 +32,7 @@ func normalizeDishInput(input DishInput) (DishInput, error) {
 		return input, validationError("dish description is required")
 	}
 
-	if input.Price < 0 {
+	if input.Price != nil && *input.Price < 0 {
 		return input, validationError("dish price cannot be negative")
 	}
 
@@ -189,6 +189,7 @@ func scanDishRows(rows *sql.Rows) ([]Dish, error) {
 	for rows.Next() {
 		var dish Dish
 		var weight sql.NullInt64
+		var price sql.NullInt64
 		var available int
 		var hasRecipe int
 
@@ -197,7 +198,7 @@ func scanDishRows(rows *sql.Rows) ([]Dish, error) {
 			&dish.Name,
 			&dish.Description,
 			&weight,
-			&dish.Price,
+			&price,
 			&available,
 			&dish.MenuType,
 			&dish.PreviousMenuType,
@@ -212,6 +213,10 @@ func scanDishRows(rows *sql.Rows) ([]Dish, error) {
 		if weight.Valid {
 			value := int(weight.Int64)
 			dish.WeightGrams = &value
+		}
+		if price.Valid {
+			value := price.Int64
+			dish.Price = &value
 		}
 
 		dish.IsAvailable = available == 1

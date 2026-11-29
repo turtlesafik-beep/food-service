@@ -9,6 +9,10 @@ import (
 	"food-service/internal/settings"
 )
 
+func moneyPtr(value int64) *int64 {
+	return &value
+}
+
 func TestBuildOrderMessagesFormatsAndEscapes(t *testing.T) {
 	weight := 250
 	order := orders.AdminOrderResponse{
@@ -23,8 +27,8 @@ func TestBuildOrderMessagesFormatsAndEscapes(t *testing.T) {
 				DishName:    "Борщ <острый> & вкусный",
 				WeightGrams: &weight,
 				Quantity:    2,
-				UnitPrice:   300,
-				LineTotal:   600,
+				UnitPrice:   moneyPtr(300),
+				LineTotal:   moneyPtr(600),
 			},
 		},
 		Ingredients: []orders.OrderIngredient{
@@ -32,7 +36,7 @@ func TestBuildOrderMessagesFormatsAndEscapes(t *testing.T) {
 			{Name: "Капуста", Unit: "g", Quantity: 300},
 			{Name: "Молоко", Unit: "ml", Quantity: 50},
 		},
-		Total: 600,
+		Total: moneyPtr(600),
 	}
 
 	parts := BuildOrderMessages(order, "https://sdahub.ru/", true, settings.CurrencyRUB)
@@ -177,21 +181,21 @@ func TestBuildOrderMessagesHidesPricesWhenDisabled(t *testing.T) {
 				DishName:    "Борщ",
 				WeightGrams: &weight,
 				Quantity:    2,
-				UnitPrice:   300,
-				LineTotal:   600,
+				UnitPrice:   moneyPtr(300),
+				LineTotal:   moneyPtr(600),
 			},
 			{
 				DishName:  "Салат",
 				Quantity:  1,
-				UnitPrice: 200,
-				LineTotal: 200,
+				UnitPrice: moneyPtr(200),
+				LineTotal: moneyPtr(200),
 			},
 		},
 		Ingredients: []orders.OrderIngredient{
 			{Name: "Свёкла", Unit: "g", Quantity: 400.5},
 			{Name: "Капуста", Unit: "g", Quantity: 300},
 		},
-		Total: 800,
+		Total: moneyPtr(800),
 	}
 
 	parts := BuildOrderMessages(order, "https://example.test", false, settings.CurrencyRUB)
@@ -241,9 +245,9 @@ func TestBuildOrderMessagesUsesSelectedCurrency(t *testing.T) {
 		CustomerPhone: "+7 900 000-00-00",
 		Token:         "token_abc",
 		Items: []orders.OrderItem{
-			{DishName: "Борщ", Quantity: 1, UnitPrice: 450, LineTotal: 450},
+			{DishName: "Борщ", Quantity: 1, UnitPrice: moneyPtr(450), LineTotal: moneyPtr(450)},
 		},
-		Total: 450,
+		Total: moneyPtr(450),
 	}
 
 	cases := []struct {
@@ -285,9 +289,9 @@ func TestBuildOrderMessagesHidesPricesForEveryCurrency(t *testing.T) {
 		CustomerPhone: "+7 900 000-00-00",
 		Token:         "token_abc",
 		Items: []orders.OrderItem{
-			{DishName: "Борщ", Quantity: 1, UnitPrice: 450, LineTotal: 450},
+			{DishName: "Борщ", Quantity: 1, UnitPrice: moneyPtr(450), LineTotal: moneyPtr(450)},
 		},
-		Total: 450,
+		Total: moneyPtr(450),
 	}
 
 	for _, currency := range []string{
@@ -325,12 +329,12 @@ func TestBuildOrderMessagesSplitsLongMessages(t *testing.T) {
 		Comment:       strings.Repeat("длинный ", 1000),
 		Token:         "token_abc",
 		Items: []orders.OrderItem{
-			{DishName: "Борщ", Quantity: 1, UnitPrice: 300, LineTotal: 300},
+			{DishName: "Борщ", Quantity: 1, UnitPrice: moneyPtr(300), LineTotal: moneyPtr(300)},
 		},
 		Ingredients: []orders.OrderIngredient{
 			{Name: "Свёкла", Unit: "g", Quantity: 100},
 		},
-		Total: 300,
+		Total: moneyPtr(300),
 	}
 
 	parts := BuildOrderMessages(order, "https://example.test", true, settings.CurrencyRUB)
@@ -359,5 +363,51 @@ func TestBuildOrderMessagesSplitsLongMessages(t *testing.T) {
 	}
 	if !strings.Contains(last, "https://example.test/order/token_abc") {
 		t.Fatalf("last part does not contain the order link:\n%s", last)
+	}
+}
+
+func TestBuildOrderMessagesShowsUndefinedTotalWithoutFalseAmount(t *testing.T) {
+	order := orders.AdminOrderResponse{
+		OrderID:       42,
+		CreatedAt:     "2026-11-28 09:31:34",
+		CustomerName:  "Илья",
+		CustomerPhone: "+7 900 000-00-00",
+		Token:         "token_abc",
+		Items: []orders.OrderItem{
+			{DishName: "Борщ", Quantity: 2, UnitPrice: moneyPtr(300), LineTotal: moneyPtr(600)},
+			{DishName: "Салат", Quantity: 3},
+		},
+		Total: nil,
+	}
+
+	parts := BuildOrderMessages(order, "https://example.test", true, settings.CurrencyRUB)
+	if len(parts) != 1 {
+		t.Fatalf("parts = %d, want 1", len(parts))
+	}
+	message := parts[0]
+
+	checks := []string{
+		"Борщ — 2 порц. × 300\u00a0₽ = 600\u00a0₽",
+		"Салат — 3 порц. · Стоимость уточняется",
+		"Итого: Стоимость уточняется",
+	}
+	for _, check := range checks {
+		if !strings.Contains(message, check) {
+			t.Errorf("message does not contain %q:\n%s", check, message)
+		}
+	}
+
+	for _, forbidden := range []string{"Итого: 600", "Итого: 0", "= 0\u00a0₽"} {
+		if strings.Contains(message, forbidden) {
+			t.Errorf("message contains false total %q:\n%s", forbidden, message)
+		}
+	}
+
+	disabled := BuildOrderMessages(order, "https://example.test", false, settings.CurrencyRUB)
+	if len(disabled) != 1 {
+		t.Fatalf("disabled parts = %d, want 1", len(disabled))
+	}
+	if strings.Contains(disabled[0], "Стоимость уточняется") {
+		t.Errorf("undefined price leaked when prices are disabled:\n%s", disabled[0])
 	}
 }

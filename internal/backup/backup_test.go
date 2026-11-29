@@ -1470,3 +1470,216 @@ func TestRestoreOldArchiveWithoutContactsKeepsCurrentContacts(t *testing.T) {
 		t.Fatalf("old archive changed contacts to %#v, want %#v", restored, current)
 	}
 }
+
+func TestBackupAndRestorePreservesDishesWithoutPrice(t *testing.T) {
+	env := newTestEnv(t, 0)
+	dishID := seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	if _, err := env.db.Exec(`UPDATE dishes SET price = NULL WHERE id = ?`, dishID); err != nil {
+		t.Fatalf("clear dish price: %v", err)
+	}
+	if _, err := env.db.Exec(`UPDATE order_items SET unit_price = NULL`); err != nil {
+		t.Fatalf("clear order item price: %v", err)
+	}
+
+	archive := buildArchive(t, env.service)
+
+	// Change the live values so a successful restore is observable.
+	if _, err := env.db.Exec(`UPDATE dishes SET price = 999 WHERE id = ?`, dishID); err != nil {
+		t.Fatalf("set live dish price: %v", err)
+	}
+	if _, err := env.db.Exec(`UPDATE order_items SET unit_price = 999`); err != nil {
+		t.Fatalf("set live order item price: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	var dishPrice, itemPrice sql.NullInt64
+	if err := env.db.QueryRow(`SELECT price FROM dishes WHERE id = ?`, dishID).Scan(&dishPrice); err != nil {
+		t.Fatalf("read restored dish price: %v", err)
+	}
+	if dishPrice.Valid {
+		t.Fatalf("restored dish price = %d, want NULL", dishPrice.Int64)
+	}
+	if err := env.db.QueryRow(`SELECT unit_price FROM order_items`).Scan(&itemPrice); err != nil {
+		t.Fatalf("read restored order item price: %v", err)
+	}
+	if itemPrice.Valid {
+		t.Fatalf("restored order item price = %d, want NULL", itemPrice.Int64)
+	}
+}
+
+func TestRestoreArchiveWithLegacyNotNullPriceColumns(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	archive := buildArchive(t, env.service)
+
+	// Rebuild the archived database with the pre-feature NOT NULL constraints.
+	// This is what an archive created by the previous app version contains.
+	oldDBPath := filepath.Join(t.TempDir(), "legacy-price.db")
+	if err := os.WriteFile(oldDBPath, readArchiveEntry(t, archive, "database/orders.db"), 0o600); err != nil {
+		t.Fatalf("write archived database: %v", err)
+	}
+	oldDB, err := openSQLite(oldDBPath, true)
+	if err != nil {
+		t.Fatalf("open archived database: %v", err)
+	}
+
+	ctx := context.Background()
+	conn, err := oldDB.Conn(ctx)
+	if err != nil {
+		oldDB.Close()
+		t.Fatalf("get archived database connection: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		conn.Close()
+		oldDB.Close()
+		t.Fatalf("disable archived foreign keys: %v", err)
+	}
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		conn.Close()
+		oldDB.Close()
+		t.Fatalf("begin archived schema rebuild: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		CREATE TABLE dishes_legacy_price (
+			id INTEGER PRIMARY KEY,
+			name TEXT NOT NULL,
+			description TEXT NOT NULL,
+			weight_grams INTEGER CHECK(weight_grams > 0),
+			price INTEGER NOT NULL CHECK(price >= 0),
+			is_available INTEGER NOT NULL DEFAULT 1,
+			menu_type TEXT NOT NULL DEFAULT 'home'
+				CHECK(menu_type IN ('home', 'banquet', 'both', 'hidden')),
+			previous_menu_type TEXT NOT NULL DEFAULT '',
+			emoji TEXT NOT NULL DEFAULT '🍽️',
+			photo_url TEXT NOT NULL DEFAULT ''
+		);
+		INSERT INTO dishes_legacy_price
+			SELECT id, name, description, weight_grams, price, is_available,
+			       menu_type, previous_menu_type, emoji, photo_url
+			FROM dishes;
+		DROP TABLE dishes;
+		ALTER TABLE dishes_legacy_price RENAME TO dishes;
+	`); err != nil {
+		tx.Rollback()
+		conn.Close()
+		oldDB.Close()
+		t.Fatalf("rebuild archived dishes: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		CREATE TABLE order_items_legacy_price (
+			id INTEGER PRIMARY KEY,
+			order_id INTEGER NOT NULL,
+			dish_id INTEGER,
+			dish_name TEXT NOT NULL,
+			weight_grams INTEGER,
+			quantity REAL NOT NULL CHECK(quantity > 0),
+			unit_price INTEGER NOT NULL CHECK(unit_price >= 0),
+			FOREIGN KEY (order_id) REFERENCES orders(id),
+			FOREIGN KEY (dish_id) REFERENCES dishes(id)
+		);
+		INSERT INTO order_items_legacy_price
+			SELECT id, order_id, dish_id, dish_name, weight_grams, quantity, unit_price
+			FROM order_items;
+		DROP TABLE order_items;
+		ALTER TABLE order_items_legacy_price RENAME TO order_items;
+		CREATE INDEX idx_order_items_order_id ON order_items(order_id);
+	`); err != nil {
+		tx.Rollback()
+		conn.Close()
+		oldDB.Close()
+		t.Fatalf("rebuild archived order items: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		conn.Close()
+		oldDB.Close()
+		t.Fatalf("commit archived schema rebuild: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
+		conn.Close()
+		oldDB.Close()
+		t.Fatalf("enable archived foreign keys: %v", err)
+	}
+	fingerprint, err := schemaFingerprint(ctx, oldDB)
+	conn.Close()
+	if err != nil {
+		oldDB.Close()
+		t.Fatalf("fingerprint legacy archive: %v", err)
+	}
+	if err := oldDB.Close(); err != nil {
+		t.Fatalf("close legacy archive: %v", err)
+	}
+
+	oldDBData, err := os.ReadFile(oldDBPath)
+	if err != nil {
+		t.Fatalf("read rebuilt archive database: %v", err)
+	}
+	oldDBInfo, err := fileInfo(oldDBPath)
+	if err != nil {
+		t.Fatalf("stat rebuilt archive database: %v", err)
+	}
+
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.SchemaFingerprint = fingerprint
+	manifestValue.Database.Size = oldDBInfo.Size()
+	manifestValue.Database.SHA256 = oldDBInfo.hash
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode legacy manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{
+		"manifest.json":      manifestData,
+		"database/orders.db": oldDBData,
+	}, nil)
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply legacy archive: %v", err)
+	}
+
+	var dishPrice int64
+	if err := env.db.QueryRow(`SELECT price FROM dishes`).Scan(&dishPrice); err != nil {
+		t.Fatalf("read restored dish price: %v", err)
+	}
+	if dishPrice != 300 {
+		t.Fatalf("restored dish price = %d, want 300", dishPrice)
+	}
+}

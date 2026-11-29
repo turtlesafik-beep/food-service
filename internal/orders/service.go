@@ -115,7 +115,7 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 		var (
 			dishName    string
 			weightGrams sql.NullInt64
-			price       int64
+			price       sql.NullInt64
 			isAvailable bool
 		)
 
@@ -277,16 +277,20 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 
 	order.Items = make([]OrderItem, 0)
 
+	var total int64
+	totalKnown := true
+
 	for rows.Next() {
 		var item OrderItem
 
 		var weightGrams sql.NullInt64
+		var unitPrice sql.NullInt64
 
 		if err := rows.Scan(
 			&item.DishName,
 			&weightGrams,
 			&item.Quantity,
-			&item.UnitPrice,
+			&unitPrice,
 		); err != nil {
 			rows.Close()
 			return OrderResponse{}, fmt.Errorf("read order item: %w", err)
@@ -297,8 +301,15 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 			item.WeightGrams = &weight
 		}
 
-		item.LineTotal = item.UnitPrice * int64(item.Quantity)
-		order.Total += item.LineTotal
+		if unitPrice.Valid {
+			price := unitPrice.Int64
+			lineTotal := price * int64(item.Quantity)
+			item.UnitPrice = &price
+			item.LineTotal = &lineTotal
+			total += lineTotal
+		} else {
+			totalKnown = false
+		}
 
 		order.Items = append(order.Items, item)
 	}
@@ -310,6 +321,10 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 
 	if err := rows.Close(); err != nil {
 		return OrderResponse{}, fmt.Errorf("close order item rows: %w", err)
+	}
+
+	if totalKnown {
+		order.Total = &total
 	}
 
 	// Получаем ингредиенты и объединяем одинаковые.
@@ -383,7 +398,10 @@ func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, erro
 			o.customer_name,
 			o.customer_phone,
 			o.token,
-			COALESCE(SUM(oi.unit_price * oi.quantity), 0) AS total,
+			CASE
+				WHEN COUNT(oi.id) > COUNT(oi.unit_price) THEN NULL
+				ELSE COALESCE(SUM(oi.unit_price * oi.quantity), 0)
+			END AS total,
 			COUNT(oi.id) AS item_count
 		FROM orders o
 		LEFT JOIN order_items oi ON oi.order_id = o.id
@@ -414,6 +432,7 @@ func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, erro
 
 	for rows.Next() {
 		var order AdminOrder
+		var total sql.NullInt64
 
 		err := rows.Scan(
 			&order.OrderID,
@@ -421,11 +440,16 @@ func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, erro
 			&order.CustomerName,
 			&order.CustomerPhone,
 			&order.Token,
-			&order.Total,
+			&total,
 			&order.ItemCount,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scan order: %w", err)
+		}
+
+		if total.Valid {
+			value := total.Int64
+			order.Total = &value
 		}
 
 		orders = append(orders, order)
@@ -523,15 +547,19 @@ func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 
 	order.Items = make([]OrderItem, 0)
 
+	var total int64
+	totalKnown := true
+
 	for rows.Next() {
 		var item OrderItem
 		var weightGrams sql.NullInt64
+		var unitPrice sql.NullInt64
 
 		if err := rows.Scan(
 			&item.DishName,
 			&weightGrams,
 			&item.Quantity,
-			&item.UnitPrice,
+			&unitPrice,
 		); err != nil {
 			rows.Close()
 			return AdminOrderResponse{}, fmt.Errorf("read order item: %w", err)
@@ -542,8 +570,15 @@ func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 			item.WeightGrams = &weight
 		}
 
-		item.LineTotal = item.UnitPrice * int64(item.Quantity)
-		order.Total += item.LineTotal
+		if unitPrice.Valid {
+			price := unitPrice.Int64
+			lineTotal := price * int64(item.Quantity)
+			item.UnitPrice = &price
+			item.LineTotal = &lineTotal
+			total += lineTotal
+		} else {
+			totalKnown = false
+		}
 
 		order.Items = append(order.Items, item)
 	}
@@ -555,6 +590,10 @@ func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 
 	if err := rows.Close(); err != nil {
 		return AdminOrderResponse{}, fmt.Errorf("close order item rows: %w", err)
+	}
+
+	if totalKnown {
+		order.Total = &total
 	}
 
 	// Получаем ингредиенты и объединяем одинаковые.

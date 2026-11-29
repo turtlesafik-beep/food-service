@@ -126,10 +126,18 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
+function hasPrice(value) {
+    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+}
+
 function formatMoney(value) {
     const number = Number(value) || 0;
     const format = CURRENCY_FORMATS[state.settings.currency] || CURRENCY_FORMATS.RUB;
     return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
+}
+
+function formatPrice(value) {
+    return hasPrice(value) ? formatMoney(value) : "Стоимость уточняется";
 }
 
 function showPrices() {
@@ -523,6 +531,7 @@ function cartQuantityFor(dishId) {
 
 function getCartDetails() {
     const items = [];
+    let totalKnown = true;
 
     for (const item of state.cart) {
         const dish = getDish(item.dishId);
@@ -530,17 +539,28 @@ function getCartDetails() {
             continue;
         }
 
+        const lineTotal = hasPrice(dish.price)
+            ? Number(dish.price) * item.quantity
+            : null;
+
+        if (lineTotal === null) {
+            totalKnown = false;
+        }
+
         items.push({
             dish,
             quantity: item.quantity,
-            lineTotal: Number(dish.price || 0) * item.quantity
+            lineTotal
         });
     }
 
     return {
         items,
         totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0),
-        total: items.reduce((sum, item) => sum + item.lineTotal, 0)
+        totalKnown,
+        total: totalKnown
+            ? items.reduce((sum, item) => sum + item.lineTotal, 0)
+            : null
     };
 }
 
@@ -579,7 +599,7 @@ function updateCartUI() {
         document.body.classList.add("has-floating-cart");
         const portions = `${totalQuantity} ${plural(totalQuantity, "порция", "порции", "порций")}`;
         const pricePart = showPrices()
-            ? ` · ${state.menuLoaded ? formatMoney(details.total) : "—"}`
+            ? ` · ${state.menuLoaded ? formatPrice(details.total) : "—"}`
             : "";
         floatingCartSummary.textContent = `${portions}${pricePart}`;
     }
@@ -779,7 +799,7 @@ function dishCardHtml(dish) {
     const name = String(dish.name || "").trim() || "Блюдо";
     const description = String(dish.description || "").trim() || "Описание уточняется.";
     const weight = Number(dish.weight_grams) > 0 ? `${dish.weight_grams} г` : "";
-    const price = Number(dish.price) || 0;
+    const price = dish.price;
 
     const previewChips = ingredients.slice(0, 4).map((ingredient) => `
         <span class="recipe-chip">${escapeHtml(ingredient.name)}</span>
@@ -840,7 +860,7 @@ function dishCardHtml(dish) {
 
                 <div class="dish-footer">
                     <div class="dish-price-block">
-                        ${showPrices() ? `<span class="dish-price">${formatMoney(price)}</span>` : ""}
+                        ${showPrices() ? `<span class="dish-price">${formatPrice(price)}</span>` : ""}
                         ${weight ? `<span class="dish-weight">${weight}</span>` : ""}
                     </div>
 
@@ -1406,18 +1426,18 @@ function cartItemHtml(item) {
     const dish = item.dish;
     const metaParts = [];
 
-    if (Number(dish.weight_grams) > 0) {
-        metaParts.push(`${dish.weight_grams} г`);
-    }
-    if (showPrices()) {
+    if (showPrices() && hasPrice(dish.price)) {
         metaParts.push(`${formatMoney(dish.price)} за порцию`);
+    }
+    if (Number(dish.weight_grams) > 0) {
+        metaParts.unshift(`${dish.weight_grams} г`);
     }
 
     const metaHtml = metaParts.length > 0
         ? `<p class="cart-item-meta">${metaParts.join(" · ")}</p>`
         : "";
     const lineTotalHtml = showPrices()
-        ? `<p class="cart-item-price">${formatMoney(item.lineTotal)}</p>`
+        ? `<p class="cart-item-price">${formatPrice(item.lineTotal)}</p>`
         : "";
 
     return `
@@ -1504,7 +1524,7 @@ function renderCartDrawer() {
     cartFoot.innerHTML = `
         <div class="cart-total">
             <span class="cart-total-label">Всего порций: ${details.totalQuantity}</span>
-            ${showPrices() ? `<span class="cart-total-value">${formatMoney(details.total)}</span>` : ""}
+            ${showPrices() ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
         </div>
         <button class="button button-primary" type="button" data-cart-action="checkout">
             Отправить заказ
@@ -1533,14 +1553,14 @@ function renderCheckoutSummary() {
             ${details.items.map((item) => `
                 <li class="checkout-summary-row">
                     <span>${escapeHtml(item.dish.name)} × ${item.quantity}</span>
-                    ${showPrices() ? `<strong>${formatMoney(item.lineTotal)}</strong>` : ""}
+                    ${showPrices() ? `<strong>${formatPrice(item.lineTotal)}</strong>` : ""}
                 </li>
             `).join("")}
         </ul>
         ${showPrices() ? `
             <div class="checkout-summary-total">
                 <span>Итого</span>
-                <span>${formatMoney(details.total)}</span>
+                <span>${formatPrice(details.total)}</span>
             </div>
         ` : ""}
     `;

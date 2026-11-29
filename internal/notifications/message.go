@@ -19,6 +19,10 @@ const (
 	// characters that Telegram counts differently from Go runes.
 	telegramMessageLimit  = 4096
 	telegramMessageBudget = 3500
+
+	// undefinedPriceText is used instead of a number whenever at least one
+	// ordered dish has no price. It deliberately contains no currency sign.
+	undefinedPriceText = "Стоимость уточняется"
 )
 
 // The service is operated in Moscow time. A fixed offset avoids a tzdata
@@ -53,12 +57,16 @@ func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string, s
 			line += fmt.Sprintf(" (%d г)", *item.WeightGrams)
 		}
 		if showPrices {
-			line += fmt.Sprintf(
-				" — %d порц. × %s = %s",
-				item.Quantity,
-				formatMoney(item.UnitPrice, currency),
-				formatMoney(item.LineTotal, currency),
-			)
+			if item.UnitPrice != nil && item.LineTotal != nil {
+				line += fmt.Sprintf(
+					" — %d порц. × %s = %s",
+					item.Quantity,
+					formatMoney(*item.UnitPrice, currency),
+					formatMoney(*item.LineTotal, currency),
+				)
+			} else {
+				line += fmt.Sprintf(" — %d порц. · %s", item.Quantity, undefinedPriceText)
+			}
 		} else {
 			line += fmt.Sprintf(" — %d порц.", item.Quantity)
 		}
@@ -91,7 +99,11 @@ func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string, s
 	}
 
 	if showPrices {
-		blocks = append(blocks, "", fmt.Sprintf("<b>Итого: %s</b>", formatMoney(order.Total, currency)))
+		total := undefinedPriceText
+		if order.Total != nil {
+			total = formatMoney(*order.Total, currency)
+		}
+		blocks = append(blocks, "", fmt.Sprintf("<b>Итого: %s</b>", total))
 	}
 
 	if token := strings.TrimSpace(order.Token); token != "" && strings.TrimSpace(publicBaseURL) != "" {
