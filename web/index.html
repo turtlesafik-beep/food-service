@@ -6,14 +6,14 @@
     <meta name="theme-color" content="#f6f1e8">
     <title>Food Service — домашняя кухня</title>
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
-    <link rel="stylesheet" href="/menu.css?v=20261129-contacts-qr">
+    <link rel="stylesheet" href="/menu.css?v=20261129-mobile-nav">
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
-    <script src="/menu.js?v=20261129-contacts-qr" defer></script>
+    <script src="/menu.js?v=20261129-mobile-nav" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#menu">Перейти к меню</a>
 
-    <header class="site-header">
+    <header class="site-header has-mobile-nav">
         <div class="container header-inner">
             <a class="brand" href="#top" aria-label="Tatiana al sabor — на главную" data-brand-link>
                 <span class="brand-mark" aria-hidden="true" data-brand-mark hidden>
@@ -32,6 +32,43 @@
                     <span class="nav-cart-count" data-cart-count>0</span>
                 </button>
             </nav>
+
+            <button
+                class="nav-burger"
+                type="button"
+                data-mobile-nav-toggle
+                aria-controls="mobile-nav"
+                aria-expanded="false"
+                aria-label="Открыть меню навигации"
+            >
+                <span class="nav-burger-box" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </span>
+            </button>
+
+            <div class="mobile-nav" id="mobile-nav" hidden>
+                <div class="mobile-nav-head">
+                    <p class="mobile-nav-title">Навигация</p>
+                    <button
+                        class="mobile-nav-close"
+                        type="button"
+                        data-mobile-nav-close
+                        aria-label="Закрыть меню навигации"
+                    >×</button>
+                </div>
+
+                <nav class="mobile-nav-list" aria-label="Мобильная навигация">
+                    <a class="mobile-nav-link" href="#menu" data-mobile-nav-link>Меню</a>
+                    <a class="mobile-nav-link" href="/gallery" data-mobile-nav-link>Галерея</a>
+                    <a class="mobile-nav-link" href="#contacts" data-mobile-nav-link>Контакты</a>
+                    <button class="mobile-nav-link" type="button" data-open-cart data-mobile-nav-link>
+                        <span>Корзина</span>
+                        <span class="nav-cart-count" data-cart-count>0</span>
+                    </button>
+                </nav>
+            </div>
         </div>
     </header>
 

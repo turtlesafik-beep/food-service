@@ -80,6 +80,11 @@ const phoneError = document.querySelector("#phone-error");
 const toastStack = document.querySelector("#toast-stack");
 const contactsList = document.querySelector("#contacts-list");
 const contactsNote = document.querySelector("#contacts-note");
+const mobileNav = document.querySelector("#mobile-nav");
+const mobileNavToggle = document.querySelector("[data-mobile-nav-toggle]");
+const mobileNavClose = document.querySelector("[data-mobile-nav-close]");
+const mobileNavLinks = document.querySelectorAll("[data-mobile-nav-link]");
+const mobileNavMedia = window.matchMedia("(max-width: 760px)");
 const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const state = {
@@ -979,6 +984,40 @@ function scrollToMenu() {
     document.querySelector("#menu")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function isMobileNavOpen() {
+    return Boolean(mobileNav && !mobileNav.hidden);
+}
+
+function setMobileNavState(open, { restoreFocus = true } = {}) {
+    if (!mobileNav || !mobileNavToggle) {
+        return;
+    }
+
+    mobileNav.hidden = !open;
+    mobileNavToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    mobileNavToggle.setAttribute(
+        "aria-label",
+        open ? "Закрыть меню навигации" : "Открыть меню навигации"
+    );
+
+    if (open) {
+        mobileNavClose?.focus();
+    } else if (restoreFocus && mobileNavMedia.matches) {
+        mobileNavToggle.focus();
+    }
+}
+
+function openMobileNav() {
+    setMobileNavState(true);
+}
+
+function closeMobileNav(options = {}) {
+    if (!isMobileNavOpen()) {
+        return;
+    }
+    setMobileNavState(false, options);
+}
+
 function indexDishes(dishes, { reset = false } = {}) {
     if (reset) {
         state.dishIndex = new Map();
@@ -1516,7 +1555,10 @@ function openCart() {
         return;
     }
 
-    lastCartTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    lastCartTrigger = active instanceof HTMLElement
+        ? (mobileNav && mobileNav.contains(active) ? mobileNavToggle : active)
+        : null;
 
     state.isCartOpen = true;
     cartDrawer.hidden = false;
@@ -1740,6 +1782,51 @@ function bindEvents() {
         button.addEventListener("click", openCart);
     });
 
+    if (mobileNavToggle) {
+        mobileNavToggle.addEventListener("click", () => {
+            if (isMobileNavOpen()) {
+                closeMobileNav();
+            } else {
+                openMobileNav();
+            }
+        });
+    }
+
+    if (mobileNavClose) {
+        mobileNavClose.addEventListener("click", () => closeMobileNav());
+    }
+
+    mobileNavLinks.forEach((link) => {
+        link.addEventListener("click", () => closeMobileNav({ restoreFocus: false }));
+    });
+
+    document.addEventListener("click", (event) => {
+        if (!isMobileNavOpen()) {
+            return;
+        }
+
+        const target = event.target;
+        if (!(target instanceof Node)) {
+            return;
+        }
+
+        if (mobileNav?.contains(target) || mobileNavToggle?.contains(target)) {
+            return;
+        }
+
+        closeMobileNav({ restoreFocus: false });
+    });
+
+    mobileNavMedia.addEventListener("change", (event) => {
+        if (!event.matches) {
+            closeMobileNav({ restoreFocus: false });
+        }
+    });
+
+    window.addEventListener("pageshow", () => {
+        closeMobileNav({ restoreFocus: false });
+    });
+
     menuList.addEventListener("click", handleMenuClick);
 
     if (menuFilters) {
@@ -1854,7 +1941,10 @@ function bindEvents() {
             return;
         }
 
-        if (state.isCheckoutOpen) {
+        if (isMobileNavOpen()) {
+            event.preventDefault();
+            closeMobileNav();
+        } else if (state.isCheckoutOpen) {
             event.preventDefault();
             closeCheckout();
         } else if (state.isCartOpen) {
