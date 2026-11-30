@@ -490,6 +490,7 @@ p {
 }
 
 .hero-copy {
+    min-width: 0;
     max-width: 620px;
 }
 
@@ -510,6 +511,7 @@ p {
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 0.98;
+    overflow-wrap: anywhere;
 }
 
 .hero h1 em {
@@ -524,6 +526,7 @@ p {
     color: var(--text-muted);
     font-size: clamp(15px, 1.4vw, 17px);
     line-height: 1.7;
+    overflow-wrap: anywhere;
 }
 
 .menu-choice {
@@ -598,6 +601,8 @@ p {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .hero-points li::before {
@@ -2131,7 +2136,7 @@ body.has-floating-cart {
 
 @media (max-width: 980px) {
     .hero-inner {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .hero-copy {
