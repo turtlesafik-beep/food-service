@@ -56,9 +56,90 @@ const DEFAULT_SETTINGS = {
 };
 
 const MENU_LABELS = {
-    home: "Домашнее меню",
-    banquet: "Банкетное меню"
+    home: { ru: "Домашнее меню", es: "Menú casero" },
+    banquet: { ru: "Банкетное меню", es: "Menú de banquete" }
 };
+
+// Static public home page copy that has no admin-editable equivalent. Only the
+// visible labels are translated; the selectors and markup stay untouched.
+const STATIC_TEXT = {
+    ru: {
+        navMenu: "Меню",
+        navGallery: "Галерея",
+        navContacts: "Контакты",
+        navHowItWorks: "Как это работает",
+        navCart: "Корзина",
+        menuEyebrow: "Меню",
+        menuHeading: "Выберите блюда",
+        menuPlaceholderTitle: "Выберите меню",
+        menuPlaceholderText: "Домашнее меню — на каждый день, банкетное — для праздничного стола.",
+        menuPlaceholderButton: "К выбору меню",
+        menuNotePrices: "Все блюда доступны для заказа. Цены и состав указаны за одну порцию.",
+        menuNoteNoPrices: "Все блюда доступны для заказа. Состав указан за одну порцию.",
+        menuSwitch: "← Выбрать другое меню",
+        filterAll: "Все",
+        loadingMenu: "Загружаем",
+        howEyebrow: "Как это работает",
+        howTitle: "Три спокойных шага",
+        stepChooseTitle: "Выберите блюда",
+        stepChooseText: "Откройте меню, посмотрите состав и добавьте подходящие позиции в корзину.",
+        stepOrderTitle: "Отправьте заказ",
+        stepOrderTextPrices: "Укажите имя и телефон. Мы проверим актуальные цены и состав на сервере.",
+        stepOrderTextNoPrices: "Укажите имя и телефон. Мы проверим состав и наличие на сервере.",
+        stepResultTitle: "Получите список",
+        stepResultTextPrices: "По ссылке откроется ваш заказ с точным списком продуктов и итоговой суммой.",
+        stepResultTextNoPrices: "По ссылке откроется ваш заказ с точным списком продуктов.",
+        contactsEyebrow: "Связь",
+        contactsTitle: "Контакты",
+        contactsNote: "Нажмите на контакт, чтобы скопировать его значение.",
+        footerTagline: "Домашняя кухня с понятным составом и аккуратной подачей.",
+        footerOrders: "Заказы принимаются на сайте.",
+        footerMenu: "К меню"
+    },
+    es: {
+        navMenu: "Menú",
+        navGallery: "Galería",
+        navContacts: "Contactos",
+        navHowItWorks: "Cómo funciona",
+        navCart: "Cesta",
+        menuEyebrow: "Menú",
+        menuHeading: "Elige los platos",
+        menuPlaceholderTitle: "Elige un menú",
+        menuPlaceholderText: "Menú casero para el día a día y menú de banquete para una mesa de celebración.",
+        menuPlaceholderButton: "Elegir menú",
+        menuNotePrices: "Todos los platos se pueden pedir. Los precios y los ingredientes se indican por ración.",
+        menuNoteNoPrices: "Todos los platos se pueden pedir. Los ingredientes se indican por ración.",
+        menuSwitch: "← Elegir otro menú",
+        filterAll: "Todos",
+        loadingMenu: "Cargando",
+        howEyebrow: "Cómo funciona",
+        howTitle: "Tres pasos sencillos",
+        stepChooseTitle: "Elige los platos",
+        stepChooseText: "Abre el menú, revisa los ingredientes y añade los platos que quieras a la cesta.",
+        stepOrderTitle: "Envía el pedido",
+        stepOrderTextPrices: "Indica tu nombre y teléfono. Comprobaremos los precios y los ingredientes actuales en el servidor.",
+        stepOrderTextNoPrices: "Indica tu nombre y teléfono. Comprobaremos los ingredientes y la disponibilidad en el servidor.",
+        stepResultTitle: "Recibe la lista",
+        stepResultTextPrices: "El enlace abrirá tu pedido con la lista exacta de productos y el importe total.",
+        stepResultTextNoPrices: "El enlace abrirá tu pedido con la lista exacta de productos.",
+        contactsEyebrow: "Contacto",
+        contactsTitle: "Contactos",
+        contactsNote: "Pulsa un contacto para copiar su valor.",
+        footerTagline: "Cocina casera con ingredientes claros y una presentación cuidada.",
+        footerOrders: "Los pedidos se realizan en el sitio web.",
+        footerMenu: "Ir al menú"
+    }
+};
+
+function staticText(key) {
+    const dictionary = STATIC_TEXT[currentLanguage] || STATIC_TEXT.ru;
+    return dictionary[key] ?? STATIC_TEXT.ru[key] ?? "";
+}
+
+function menuLabel(menu) {
+    const labels = MENU_LABELS[menu];
+    return labels ? (labels[currentLanguage] || labels.ru) : "";
+}
 
 const menuList = document.querySelector("#menu-list");
 const menuStatus = document.querySelector("#menu-status");
@@ -356,6 +437,107 @@ function updateHeroCopy() {
     }
 }
 
+function applyStaticCopy() {
+    const navLabels = [
+        ["#menu", staticText("navMenu")],
+        ["/gallery", staticText("navGallery")],
+        ["#contacts", staticText("navContacts")],
+        ["#how-it-works", staticText("navHowItWorks")]
+    ];
+
+    for (const [href, label] of navLabels) {
+        document.querySelectorAll(
+            `.site-nav a[href="${href}"], .mobile-nav-list a[href="${href}"]`
+        ).forEach((link) => {
+            link.textContent = label;
+        });
+    }
+
+    document.querySelectorAll(
+        ".site-nav [data-open-cart] > span:first-child, .mobile-nav [data-open-cart] > span:first-child"
+    ).forEach((label) => {
+        label.textContent = staticText("navCart");
+    });
+
+    menuChoiceButtons.forEach((button) => {
+        button.textContent = menuLabel(button.dataset.menuChoice);
+    });
+
+    renderMenuHeading();
+
+    // Before a menu is chosen the placeholder is the only content in this
+    // section, so a language switch has to refresh it in place.
+    if (!state.activeMenu) {
+        renderMenuPlaceholder();
+    }
+
+    const menuEyebrow = document.querySelector("#menu .section-head .eyebrow");
+    if (menuEyebrow) {
+        menuEyebrow.textContent = staticText("menuEyebrow");
+    }
+
+    if (menuSwitch) {
+        menuSwitch.textContent = staticText("menuSwitch");
+    }
+
+    const howEyebrow = document.querySelector("#how-it-works .section-head .eyebrow");
+    if (howEyebrow) {
+        howEyebrow.textContent = staticText("howEyebrow");
+    }
+
+    const howTitle = document.querySelector("#how-it-works .section-head h2");
+    if (howTitle) {
+        howTitle.textContent = staticText("howTitle");
+    }
+
+    const steps = document.querySelectorAll("#how-it-works .step");
+    const stepTitles = [
+        staticText("stepChooseTitle"),
+        staticText("stepOrderTitle"),
+        staticText("stepResultTitle")
+    ];
+    steps.forEach((step, index) => {
+        const title = step.querySelector("h3");
+        if (title && stepTitles[index]) {
+            title.textContent = stepTitles[index];
+        }
+    });
+
+    const chooseStepText = steps[0]?.querySelector("p");
+    if (chooseStepText) {
+        chooseStepText.textContent = staticText("stepChooseText");
+    }
+
+    const contactsEyebrow = document.querySelector("#contacts .section-head .eyebrow");
+    if (contactsEyebrow) {
+        contactsEyebrow.textContent = staticText("contactsEyebrow");
+    }
+
+    const contactsTitle = document.querySelector("#contacts .section-head h2");
+    if (contactsTitle) {
+        contactsTitle.textContent = staticText("contactsTitle");
+    }
+
+    if (contactsNote) {
+        contactsNote.textContent = staticText("contactsNote");
+    }
+
+    const footerTagline = document.querySelector(".footer-brand p");
+    if (footerTagline) {
+        footerTagline.textContent = staticText("footerTagline");
+    }
+
+    const footerOrders = document.querySelector(".footer-meta p");
+    if (footerOrders) {
+        footerOrders.textContent = staticText("footerOrders");
+    }
+
+    const footerMenu = document.querySelector(".footer-meta a[href=\"#menu\"]");
+    if (footerMenu) {
+        footerMenu.textContent = staticText("footerMenu");
+    }
+}
+
 function updatePublicCopy({ preserveScroll = false } = {}) {
     const brandName = state.settings.brandName;
     document.querySelectorAll("[data-brand-name]").forEach((element) => {
@@ -375,23 +557,23 @@ function updatePublicCopy({ preserveScroll = false } = {}) {
 
     const menuNote = document.querySelector("#menu-note");
     if (menuNote) {
-        menuNote.textContent = pricesVisible
-            ? "Все блюда доступны для заказа. Цены и состав указаны за одну порцию."
-            : "Все блюда доступны для заказа. Состав указан за одну порцию.";
+        menuNote.textContent = staticText(
+            pricesVisible ? "menuNotePrices" : "menuNoteNoPrices"
+        );
     }
 
     const orderStep = document.querySelector("#order-step");
     if (orderStep) {
-        orderStep.textContent = pricesVisible
-            ? "Укажите имя и телефон. Мы проверим актуальные цены и состав на сервере."
-            : "Укажите имя и телефон. Мы проверим состав и наличие на сервере.";
+        orderStep.textContent = staticText(
+            pricesVisible ? "stepOrderTextPrices" : "stepOrderTextNoPrices"
+        );
     }
 
     const resultStep = document.querySelector("#result-step");
     if (resultStep) {
-        resultStep.textContent = pricesVisible
-            ? "По ссылке откроется ваш заказ с точным списком продуктов и итоговой суммой."
-            : "По ссылке откроется ваш заказ с точным списком продуктов.";
+        resultStep.textContent = staticText(
+            pricesVisible ? "stepResultTextPrices" : "stepResultTextNoPrices"
+        );
     }
 
     const checkoutHint = document.querySelector("#checkout-hint");
@@ -584,6 +766,23 @@ function plural(count, one, few, many) {
         return few;
     }
     return many;
+}
+
+// Keeps the dish count dynamic while translating only the surrounding text.
+// Spanish uses the same form for every count except 1, so it needs no
+// three-form Russian plural helper.
+function menuDishCountLabel(count, category) {
+    if (currentLanguage === "es") {
+        const noun = count === 1 ? "plato" : "platos";
+        return category
+            ? `${count} ${noun} en la categoría «${category.name}»`
+            : `${count} ${noun} en el menú`;
+    }
+
+    const noun = plural(count, "блюдо", "блюда", "блюд");
+    return category
+        ? `${count} ${noun} в категории «${category.name}»`
+        : `${count} ${noun} в меню`;
 }
 
 function toast(message, type = "info") {
@@ -974,9 +1173,7 @@ function renderMenu() {
     }
 
     menuList.innerHTML = dishes.map(dishCardHtml).join("");
-    menuStatus.textContent = category
-        ? `${dishes.length} ${plural(dishes.length, "блюдо", "блюда", "блюд")} в категории «${category.name}»`
-        : `${dishes.length} ${plural(dishes.length, "блюдо", "блюда", "блюд")} в меню`;
+    menuStatus.textContent = menuDishCountLabel(dishes.length, category);
     menuList.setAttribute("aria-busy", "false");
 
     menuList.querySelectorAll(".dish-photo img").forEach((image) => {
@@ -1020,9 +1217,9 @@ function renderMenuPlaceholder() {
     menuList.innerHTML = `
         <div class="menu-empty">
             <div class="menu-empty-icon" aria-hidden="true">🍽️</div>
-            <h3>Выберите меню</h3>
-            <p>Домашнее меню — на каждый день, банкетное — для праздничного стола.</p>
-            <button class="button button-ghost" type="button" data-menu-choose>К выбору меню</button>
+            <h3>${staticText("menuPlaceholderTitle")}</h3>
+            <p>${staticText("menuPlaceholderText")}</p>
+            <button class="button button-ghost" type="button" data-menu-choose>${staticText("menuPlaceholderButton")}</button>
         </div>
     `;
     menuStatus.textContent = "";
@@ -1041,8 +1238,8 @@ function updateMenuChoiceUI() {
 function renderMenuHeading() {
     if (menuHeading) {
         menuHeading.textContent = state.activeMenu
-            ? MENU_LABELS[state.activeMenu]
-            : "Выберите блюда";
+            ? menuLabel(state.activeMenu)
+            : staticText("menuHeading");
     }
     if (menuSwitch) {
         menuSwitch.hidden = !state.activeMenu;
@@ -1230,7 +1427,7 @@ function renderCategoryFilters() {
             type="button"
             data-category-filter="all"
             aria-pressed="${state.activeCategoryId === null}"
-        >Все</button>`
+        >${escapeHtml(staticText("filterAll"))}</button>`
     ];
 
     for (const category of state.categories) {
@@ -1405,7 +1602,7 @@ async function loadMenu({ silent = false, language = currentLanguage } = {}) {
     if (!silent) {
         state.dishes = [];
         renderMenuSkeleton();
-        menuStatus.textContent = `Загружаем ${MENU_LABELS[menu].toLowerCase()}…`;
+        menuStatus.textContent = `${staticText("loadingMenu")} ${menuLabel(menu).toLowerCase()}…`;
     }
 
     menuList.setAttribute("aria-busy", "true");
@@ -2136,6 +2333,7 @@ function bindEvents() {
 
 async function init() {
     state.cart = loadCart();
+    applyStaticCopy();
 
     // Bind the language switch before loading settings so a manual choice can
     // still be saved if the settings request is slow or unavailable.
@@ -2149,6 +2347,7 @@ async function init() {
 
         currentLanguage = language;
         langCore.applyDocument(language);
+        applyStaticCopy();
 
         // Filter names are localized by the public API. Reload them in the
         // selected language without touching the cart, the active menu or the

@@ -3,6 +3,45 @@
 const DEFAULT_BRAND_NAME = "Tatiana al sabor";
 const cartCore = window.FoodServiceCart;
 const CART_STORAGE_KEY = cartCore.key;
+const langCore = window.FoodServiceLang;
+
+// Static gallery chrome only. The wording mirrors the home page labels in
+// menu.js so navigation and footer stay identical on both pages. The selected
+// language itself comes from the shared lang-core.js storage.
+const GALLERY_TEXT = {
+    ru: {
+        navMenu: "Меню",
+        navGallery: "Галерея",
+        navContacts: "Контакты",
+        navHowItWorks: "Как это работает",
+        navCart: "Корзина",
+        viewGrid: "Сетка",
+        viewList: "Список",
+        footerTagline: "Домашняя кухня с понятным составом и аккуратной подачей.",
+        footerOrders: "Заказы принимаются на сайте.",
+        footerMenu: "К меню"
+    },
+    es: {
+        navMenu: "Menú",
+        navGallery: "Galería",
+        navContacts: "Contactos",
+        navHowItWorks: "Cómo funciona",
+        navCart: "Cesta",
+        viewGrid: "Cuadrícula",
+        viewList: "Lista",
+        footerTagline: "Cocina casera con ingredientes claros y una presentación cuidada.",
+        footerOrders: "Los pedidos se realizan en el sitio web.",
+        footerMenu: "Ir al menú"
+    }
+};
+
+let currentLanguage = langCore.current();
+langCore.applyDocument(currentLanguage);
+
+function galleryText(key) {
+    const dictionary = GALLERY_TEXT[currentLanguage] || GALLERY_TEXT.ru;
+    return dictionary[key] ?? GALLERY_TEXT.ru[key] ?? "";
+}
 
 const galleryGrid = document.querySelector("#gallery-grid");
 const galleryStatus = document.querySelector("#gallery-status");
@@ -127,6 +166,81 @@ function applyGalleryCopy(value) {
             && titleAccentText === ""
             && leadText === "";
     }
+}
+
+// Localizes only fixed interface labels. Gallery photos, videos and their
+// descriptions are user content and are never touched here.
+function applyStaticCopy() {
+    const navLabels = [
+        ["/#menu", galleryText("navMenu")],
+        ["/gallery", galleryText("navGallery")],
+        ["/#contacts", galleryText("navContacts")],
+        ["/#how-it-works", galleryText("navHowItWorks")]
+    ];
+
+    for (const [href, label] of navLabels) {
+        document.querySelectorAll(
+            `.site-nav a[href="${href}"], .mobile-nav-list a[href="${href}"]`
+        ).forEach((link) => {
+            link.textContent = label;
+        });
+    }
+
+    document.querySelectorAll(
+        ".site-nav [data-open-cart] > span:first-child, .mobile-nav [data-open-cart] > span:first-child"
+    ).forEach((label) => {
+        label.textContent = galleryText("navCart");
+    });
+
+    const viewLabels = {
+        grid: galleryText("viewGrid"),
+        list: galleryText("viewList")
+    };
+    galleryViewButtons.forEach((button) => {
+        const label = button.querySelector("span");
+        if (label && viewLabels[button.dataset.galleryView]) {
+            label.textContent = viewLabels[button.dataset.galleryView];
+        }
+    });
+
+    const footerTagline = document.querySelector(".footer-brand p");
+    if (footerTagline) {
+        footerTagline.textContent = galleryText("footerTagline");
+    }
+
+    const footerOrders = document.querySelector(".footer-meta p");
+    if (footerOrders) {
+        footerOrders.textContent = galleryText("footerOrders");
+    }
+
+    const footerMenu = document.querySelector('.footer-meta a[href="/#menu"]');
+    if (footerMenu) {
+        footerMenu.textContent = galleryText("footerMenu");
+    }
+}
+
+function latestStoredLanguage() {
+    try {
+        const stored = langCore.normalize(localStorage.getItem(langCore.key));
+        if (stored) {
+            return stored;
+        }
+    } catch (error) {
+        // Storage may be unavailable; lang-core keeps the last active choice.
+    }
+
+    return langCore.current();
+}
+
+function syncLanguage() {
+    const language = latestStoredLanguage();
+    if (language === currentLanguage) {
+        return;
+    }
+
+    currentLanguage = language;
+    langCore.applyDocument(language);
+    applyStaticCopy();
 }
 
 function updateCartCounters() {
@@ -819,6 +933,7 @@ mobileNavMedia.addEventListener("change", (event) => {
 
 window.addEventListener("pageshow", () => {
     closeMobileNav({ restoreFocus: false });
+    syncLanguage();
     state.cart = cartCore.readCart();
     updateCartCounters();
 
@@ -829,6 +944,11 @@ window.addEventListener("pageshow", () => {
 });
 
 window.addEventListener("storage", (event) => {
+    if (event.key === langCore.key) {
+        syncLanguage();
+        return;
+    }
+
     if (event.key !== CART_STORAGE_KEY) {
         return;
     }
@@ -924,7 +1044,13 @@ lightbox.addEventListener("touchend", (event) => {
     stepLightbox(deltaX > 0 ? -1 : 1);
 }, { passive: true });
 
+langCore.bind("[data-lang-option]", (language) => {
+    currentLanguage = language;
+    applyStaticCopy();
+});
+
 state.cart = cartCore.readCart();
+applyStaticCopy();
 setGalleryView("grid");
 updateCartCounters();
 loadBranding();
