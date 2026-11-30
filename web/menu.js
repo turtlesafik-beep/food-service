@@ -80,6 +80,10 @@ const STATIC_TEXT = {
         filterAll: "Все",
         dishDetails: "Подробнее",
         dishCollapse: "Свернуть",
+        dishRecipe: "Состав",
+        unitG: "г",
+        unitMl: "мл",
+        unitPcs: "шт.",
         priceOnRequest: "Стоимость уточняется",
         loadingMenu: "Загружаем",
         howEyebrow: "Как это работает",
@@ -102,6 +106,15 @@ const STATIC_TEXT = {
         cartSubmit: "Отправить",
         cartEyebrow: "Ваш заказ",
         cartTitle: "Корзина",
+        cartPricePerPortion: "за порцию",
+        cartTotalPortions: "Всего порций",
+        cartRemove: "Удалить",
+        cartFootHintPrices: "Стоимость и наличие проверим при отправке.",
+        cartFootHint: "Наличие проверим при отправке.",
+        portionOne: "порция",
+        portionFew: "порции",
+        portionMany: "порций",
+        dishRecipeEmpty: "Состав уточняется",
         cartEmptyTitle: "В корзине пока пусто",
         cartEmptyText: "Выберите блюда из меню — они появятся здесь.",
         checkoutEyebrow: "Оформление",
@@ -148,6 +161,10 @@ const STATIC_TEXT = {
         filterAll: "Todos",
         dishDetails: "Más información",
         dishCollapse: "Ocultar",
+        dishRecipe: "Ingredientes",
+        unitG: "g",
+        unitMl: "ml",
+        unitPcs: "ud.",
         priceOnRequest: "Precio a consultar",
         loadingMenu: "Cargando",
         howEyebrow: "Cómo funciona",
@@ -170,6 +187,15 @@ const STATIC_TEXT = {
         cartSubmit: "Enviar",
         cartEyebrow: "Tu pedido",
         cartTitle: "Carrito",
+        cartPricePerPortion: "por porción",
+        cartTotalPortions: "Total de porciones",
+        cartRemove: "Eliminar",
+        cartFootHintPrices: "Comprobaremos el precio y la disponibilidad al enviar el pedido.",
+        cartFootHint: "Confirmaremos la disponibilidad al enviar el pedido.",
+        portionOne: "ración",
+        portionFew: "raciones",
+        portionMany: "raciones",
+        dishRecipeEmpty: "Ingredientes por confirmar",
         cartEmptyTitle: "El carrito está vacío",
         cartEmptyText: "Elige platos del menú y aparecerán aquí.",
         checkoutEyebrow: "Pedido",
@@ -637,6 +663,18 @@ function applyStaticCopy() {
         button.textContent = staticText(expanded ? "dishCollapse" : "dishDetails");
     });
 
+    // The recipe heading is static interface copy, not dish content. Update it
+    // in place so it follows the language switch immediately.
+    document.querySelectorAll("[data-dish-recipe-label]").forEach((element) => {
+        element.textContent = staticText("dishRecipe");
+    });
+
+    // Dish cards without ingredients use a static fallback inside the card.
+    // Refresh it in place too, so it switches immediately like the heading.
+    document.querySelectorAll("[data-dish-recipe-empty]").forEach((element) => {
+        element.textContent = staticText("dishRecipeEmpty");
+    });
+
     // Prices without a value use a longer static label instead of a number.
     // Refresh it in place so the rendered cards follow the language switch
     // immediately, without waiting for the localized menu data.
@@ -925,7 +963,11 @@ function formatQuantity(value) {
 }
 
 function unitLabel(unit) {
-    const labels = { g: "г", ml: "мл", pcs: "шт." };
+    const labels = {
+        g: staticText("unitG"),
+        ml: staticText("unitMl"),
+        pcs: staticText("unitPcs")
+    };
     return labels[unit] || unit;
 }
 
@@ -940,6 +982,17 @@ function plural(count, one, few, many) {
         return few;
     }
     return many;
+}
+
+// Keeps the portion count dynamic while translating only the noun. Spanish
+// uses the same form for every count except 1, so the Russian three-form
+// helper is only needed for RU.
+function portionCountLabel(count) {
+    const noun = currentLanguage === "es"
+        ? staticText(count === 1 ? "portionOne" : "portionMany")
+        : plural(count, staticText("portionOne"), staticText("portionFew"), staticText("portionMany"));
+
+    return `${count} ${noun}`;
 }
 
 // Keeps the dish count dynamic while translating only the surrounding text.
@@ -1027,7 +1080,7 @@ function updateCartUI() {
     } else {
         floatingCart.hidden = false;
         document.body.classList.add("has-floating-cart");
-        const portions = `${totalQuantity} ${plural(totalQuantity, "порция", "порции", "порций")}`;
+        const portions = portionCountLabel(totalQuantity);
         const pricePart = showPrices()
             ? ` · ${state.menuLoaded ? formatPrice(details.total) : "—"}`
             : "";
@@ -1228,7 +1281,9 @@ function dishCardHtml(dish) {
     const emoji = String(dish.emoji || "").trim() || "🍽️";
     const name = String(dish.name || "").trim() || "Блюдо";
     const description = String(dish.description || "").trim();
-    const weight = Number(dish.weight_grams) > 0 ? `${dish.weight_grams} г` : "";
+    const weight = Number(dish.weight_grams) > 0
+        ? `${dish.weight_grams} ${unitLabel("g")}`
+        : "";
     const price = dish.price;
 
     const previewChips = ingredients.slice(0, 4).map((ingredient) => `
@@ -1249,15 +1304,15 @@ function dishCardHtml(dish) {
     const recipeHtml = ingredients.length > 0
         ? `
             <div class="dish-recipe">
-                <span class="dish-recipe-label">Состав</span>
+                <span class="dish-recipe-label" data-dish-recipe-label>${staticText("dishRecipe")}</span>
                 <div class="recipe-chips recipe-chips-preview">${previewChips}${moreChip}</div>
                 <div class="recipe-chips recipe-chips-full">${fullChips}</div>
             </div>
         `
         : `
             <div class="dish-recipe">
-                <span class="dish-recipe-label">Состав</span>
-                <p class="dish-recipe-empty">Состав уточняется.</p>
+                <span class="dish-recipe-label" data-dish-recipe-label>${staticText("dishRecipe")}</span>
+                <p class="dish-recipe-empty" data-dish-recipe-empty>${staticText("dishRecipeEmpty")}</p>
             </div>
         `;
 
@@ -1931,10 +1986,10 @@ function cartItemHtml(item) {
     const metaParts = [];
 
     if (showPrices() && hasPrice(dish.price)) {
-        metaParts.push(`${formatMoney(dish.price)} за порцию`);
+        metaParts.push(`${formatMoney(dish.price)} ${staticText("cartPricePerPortion")}`);
     }
     if (Number(dish.weight_grams) > 0) {
-        metaParts.unshift(`${dish.weight_grams} г`);
+        metaParts.unshift(`${dish.weight_grams} ${unitLabel("g")}`);
     }
 
     const metaHtml = metaParts.length > 0
@@ -1976,7 +2031,7 @@ function cartItemHtml(item) {
                     type="button"
                     data-cart-action="remove"
                     data-dish-id="${dish.id}"
-                >Удалить</button>
+                >${staticText("cartRemove")}</button>
             </div>
         </div>
     `;
@@ -2027,7 +2082,7 @@ function renderCartDrawer() {
 
     cartFoot.innerHTML = `
         <div class="cart-total">
-            <span class="cart-total-label">Всего порций: ${details.totalQuantity}</span>
+            <span class="cart-total-label">${staticText("cartTotalPortions")}: ${details.totalQuantity}</span>
             ${showPrices() ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
         </div>
         <button class="button button-primary" type="button" data-cart-action="checkout">
@@ -2035,8 +2090,8 @@ function renderCartDrawer() {
         </button>
         <p class="cart-foot-hint">${
             showPrices()
-                ? "Стоимость и наличие проверим при отправке."
-                : "Наличие проверим при отправке."
+                ? staticText("cartFootHintPrices")
+                : staticText("cartFootHint")
         }</p>
     `;
 }
@@ -2049,9 +2104,7 @@ function renderCheckoutSummary() {
         return;
     }
 
-    const portionLabel = currentLanguage === "es"
-        ? `${details.totalQuantity} ${details.totalQuantity === 1 ? "ración" : "raciones"}`
-        : `${details.totalQuantity} ${plural(details.totalQuantity, "порция", "порции", "порций")}`;
+    const portionLabel = portionCountLabel(details.totalQuantity);
 
     checkoutSummary.innerHTML = `
         <p class="checkout-summary-title">

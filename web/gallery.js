@@ -17,6 +17,7 @@ const GALLERY_TEXT = {
         navCart: "Корзина",
         viewGrid: "Сетка",
         viewList: "Список",
+        unitG: "г",
         priceOnRequest: "Стоимость уточняется",
         footerTagline: "Домашняя кухня с понятным составом и аккуратной подачей.",
         footerOrders: "Заказы принимаются на сайте.",
@@ -25,6 +26,11 @@ const GALLERY_TEXT = {
         cartSubmit: "Отправить",
         cartEyebrow: "Ваш заказ",
         cartTitle: "Корзина",
+        cartPricePerPortion: "за порцию",
+        cartTotalPortions: "Всего порций",
+        cartRemove: "Удалить",
+        cartFootHintPrices: "Стоимость и наличие проверим при отправке на главной странице.",
+        cartFootHint: "Наличие проверим при отправке на главной странице.",
         cartEmptyTitle: "В корзине пока пусто",
         cartEmptyText: "Выберите блюда из меню — они появятся здесь."
     },
@@ -36,6 +42,7 @@ const GALLERY_TEXT = {
         navCart: "Cesta",
         viewGrid: "Cuadrícula",
         viewList: "Lista",
+        unitG: "g",
         priceOnRequest: "Precio a consultar",
         footerTagline: "Cocina casera con ingredientes claros y una presentación cuidada.",
         footerOrders: "Los pedidos se realizan en el sitio web.",
@@ -44,6 +51,11 @@ const GALLERY_TEXT = {
         cartSubmit: "Enviar",
         cartEyebrow: "Tu pedido",
         cartTitle: "Carrito",
+        cartPricePerPortion: "por porción",
+        cartTotalPortions: "Total de porciones",
+        cartRemove: "Eliminar",
+        cartFootHintPrices: "Comprobaremos el precio y la disponibilidad al enviar el pedido en la página principal.",
+        cartFootHint: "Confirmaremos la disponibilidad al enviar el pedido en la página principal.",
         cartEmptyTitle: "El carrito está vacío",
         cartEmptyText: "Elige platos del menú y aparecerán aquí."
     }
@@ -381,10 +393,10 @@ function cartItemHtml(item) {
     const metaParts = [];
 
     if (showPrices() && hasPrice(dish.price)) {
-        metaParts.push(`${formatMoney(dish.price)} за порцию`);
+        metaParts.push(`${formatMoney(dish.price)} ${galleryText("cartPricePerPortion")}`);
     }
     if (Number(dish.weight_grams) > 0) {
-        metaParts.unshift(`${dish.weight_grams} г`);
+        metaParts.unshift(`${dish.weight_grams} ${galleryText("unitG")}`);
     }
 
     const metaHtml = metaParts.length > 0
@@ -426,7 +438,7 @@ function cartItemHtml(item) {
                     type="button"
                     data-cart-action="remove"
                     data-dish-id="${dish.id}"
-                >Удалить</button>
+                >${galleryText("cartRemove")}</button>
             </div>
         </div>
     `;
@@ -477,14 +489,14 @@ function renderCartDrawer() {
 
     cartFoot.innerHTML = `
         <div class="cart-total">
-            <span class="cart-total-label">Всего порций: ${details.totalQuantity}</span>
+            <span class="cart-total-label">${galleryText("cartTotalPortions")}: ${details.totalQuantity}</span>
             ${showPrices() ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
         </div>
         <a class="button button-primary" href="/#menu">${galleryText("cartSubmit")}</a>
         <p class="cart-foot-hint">${
             showPrices()
-                ? "Стоимость и наличие проверим при отправке на главной странице."
-                : "Наличие проверим при отправке на главной странице."
+                ? galleryText("cartFootHintPrices")
+                : galleryText("cartFootHint")
         }</p>
     `;
 }
