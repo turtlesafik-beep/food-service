@@ -77,7 +77,7 @@ var businessTables = []tableSpec{
 	},
 	{
 		name:     "gallery_photos",
-		columns:  []string{"id", "filename", "description", "created_at", "sort_order"},
+		columns:  []string{"id", "filename", "description", "created_at", "sort_order", "kind", "video_filename"},
 		optional: true,
 	},
 }
@@ -105,7 +105,7 @@ func quoteIdent(name string) string {
 func schemaFingerprint(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) (string, error) {
-	return schemaFingerprintExcluding(ctx, q, nil)
+	return schemaFingerprintCustom(ctx, q, nil, nil)
 }
 
 // legacySchemaFingerprint ignores the gallery table. It is used only to accept
@@ -114,12 +114,29 @@ func schemaFingerprint(ctx context.Context, q interface {
 func legacySchemaFingerprint(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) (string, error) {
-	return schemaFingerprintExcluding(ctx, q, map[string]bool{"gallery_photos": true})
+	return schemaFingerprintCustom(ctx, q, map[string]bool{"gallery_photos": true}, nil)
 }
 
-func schemaFingerprintExcluding(ctx context.Context, q interface {
+// legacyGallerySchemaFingerprint treats gallery_photos as the pre-video table.
+// Archives created before videos existed carry that fingerprint and must stay
+// restorable after kind/video_filename were added.
+func legacyGallerySchemaFingerprint(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, excluded map[string]bool) (string, error) {
+}) (string, error) {
+	return schemaFingerprintCustom(ctx, q, nil, map[string][]columnInfo{
+		"gallery_photos": {
+			{name: "id", typ: "INTEGER"},
+			{name: "filename", typ: "TEXT"},
+			{name: "description", typ: "TEXT"},
+			{name: "created_at", typ: "TEXT"},
+			{name: "sort_order", typ: "INTEGER"},
+		},
+	})
+}
+
+func schemaFingerprintCustom(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, excluded map[string]bool, overrides map[string][]columnInfo) (string, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT name
 		FROM sqlite_master
@@ -156,9 +173,13 @@ func schemaFingerprintExcluding(ctx context.Context, q interface {
 		if excluded[table] {
 			continue
 		}
-		columns, err := tableColumns(ctx, q, table)
-		if err != nil {
-			return "", err
+		columns, overridden := overrides[table]
+		if !overridden {
+			var err error
+			columns, err = tableColumns(ctx, q, table)
+			if err != nil {
+				return "", err
+			}
 		}
 
 		builder.WriteString(table)
@@ -218,6 +239,11 @@ type rowQuerier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+type queryer interface {
+	rowQuerier
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 func countRows(ctx context.Context, q rowQuerier, table string) (int64, error) {
 	var count int64
 	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+quoteIdent(table)).Scan(&count); err != nil {
@@ -261,6 +287,63 @@ func tableExists(ctx context.Context, q rowQuerier, table string) (bool, error) 
 	return count > 0, nil
 }
 
+func columnExists(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, table, column string) (bool, error) {
+	rows, err := q.QueryContext(ctx, "PRAGMA table_info("+quoteIdent(table)+")")
+	if err != nil {
+		return false, fmt.Errorf("read columns of %s: %w", table, err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			cid        int
+			name       string
+			typ        string
+			notNull    int
+			defaultVal sql.NullString
+			primaryKey int
+		)
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultVal, &primaryKey); err != nil {
+			return false, fmt.Errorf("scan column of %s: %w", table, err)
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate columns of %s: %w", table, err)
+	}
+	return false, nil
+}
+
+// galleryVideoCount is stored in the manifest as an informational count. It is
+// not a table, so older archives simply do not have it.
+func galleryVideoCount(ctx context.Context, q queryer) (int64, error) {
+	exists, err := tableExists(ctx, q, "gallery_photos")
+	if err != nil {
+		return 0, err
+	}
+	if !exists {
+		return 0, nil
+	}
+	hasVideo, err := columnExists(ctx, q, "gallery_photos", "video_filename")
+	if err != nil {
+		return 0, err
+	}
+	if !hasVideo {
+		return 0, nil
+	}
+	var count int64
+	if err := q.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM gallery_photos WHERE video_filename <> ''`,
+	).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count gallery videos: %w", err)
+	}
+	return count, nil
+}
+
 func photoName(photoURL string) (string, bool) {
 	if !strings.HasPrefix(photoURL, photoURLPrefix) {
 		return "", false
@@ -273,14 +356,42 @@ func photoName(photoURL string) (string, bool) {
 	return name, true
 }
 
-// validGalleryPhotoName is stricter than validPhotoName: gallery files are
-// generated raster images, so SVG and other upload types are never valid there.
+// validGalleryPhotoName accepts generated gallery images and original gallery
+// videos. SVG and arbitrary upload types are never valid there.
 func validGalleryPhotoName(name string) bool {
-	if !validPhotoName(name) {
+	return validGalleryImageName(name) || validGalleryVideoName(name)
+}
+
+func validGalleryImageName(name string) bool {
+	if name == "" || name != filepath.Base(name) {
+		return false
+	}
+	if strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0) {
+		return false
+	}
+	if name == "." || name == ".." {
 		return false
 	}
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".jpg", ".jpeg", ".png", ".webp":
+		return true
+	default:
+		return false
+	}
+}
+
+func validGalleryVideoName(name string) bool {
+	if name == "" || name != filepath.Base(name) {
+		return false
+	}
+	if strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0) {
+		return false
+	}
+	if name == "." || name == ".." {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".mp4", ".mov":
 		return true
 	default:
 		return false

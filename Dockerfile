@@ -15,7 +15,7 @@ FROM alpine:3.22
 
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates curl wget
+RUN apk add --no-cache ca-certificates curl wget ffmpeg
 
 COPY --from=builder /app/food-service ./food-service
 

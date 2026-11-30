@@ -170,6 +170,47 @@ func TestInitSchemaMigratesLegacyPriceColumns(t *testing.T) {
 	}
 }
 
+// TestInitSchemaAddsVideoColumnsToExistingGallery keeps old gallery rows
+// readable as photographs after video support is added.
+func TestInitSchemaAddsVideoColumnsToExistingGallery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy-gallery.db")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatalf("open legacy database: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+
+	if _, err := db.Exec(`
+		CREATE TABLE gallery_photos (
+			id INTEGER PRIMARY KEY,
+			filename TEXT NOT NULL UNIQUE,
+			description TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			sort_order INTEGER NOT NULL DEFAULT 0
+		);
+		INSERT INTO gallery_photos (filename, description, sort_order)
+		VALUES ('event.jpg', 'Старое фото', -1);
+	`); err != nil {
+		t.Fatalf("create legacy gallery: %v", err)
+	}
+
+	if err := InitSchema(db); err != nil {
+		t.Fatalf("migrate legacy gallery: %v", err)
+	}
+
+	var kind, videoFilename, description string
+	if err := db.QueryRow(`
+		SELECT kind, video_filename, description
+		FROM gallery_photos
+		WHERE filename = 'event.jpg'
+	`).Scan(&kind, &videoFilename, &description); err != nil {
+		t.Fatalf("read migrated gallery: %v", err)
+	}
+	if kind != "photo" || videoFilename != "" || description != "Старое фото" {
+		t.Fatalf("migrated row = kind %q, video %q, description %q", kind, videoFilename, description)
+	}
+}
+
 // TestInitSchemaAddsGalleryCopyColumnToExistingSettings keeps installations
 // created before the gallery title block was editable working: the new column
 // is added with an empty default, while every existing setting is preserved.

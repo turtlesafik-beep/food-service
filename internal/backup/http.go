@@ -174,7 +174,10 @@ func writeBackupError(w http.ResponseWriter, err error) {
 		message = err.Error()
 	case errors.Is(err, ErrArchiveTooBig):
 		status = http.StatusRequestEntityTooLarge
-		message = "Архив слишком большой. Уменьшите размер резервной копии."
+		message = "Архив слишком большой. Максимум 1 ГБ. Уменьшите размер резервной копии."
+	case errors.Is(err, ErrNoDiskSpace):
+		status = http.StatusInsufficientStorage
+		message = "Недостаточно свободного места на диске для безопасного создания или восстановления архива."
 	case errors.Is(err, ErrBadPhrase):
 		status = http.StatusBadRequest
 		message = "Введите точную фразу: ЗАМЕНИТЬ ДАННЫЕ"

@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	defaultMaxArchiveBytes = int64(512 << 20)
+	defaultMaxArchiveBytes = int64(1 << 30)
 	defaultSessionTTL      = 2 * time.Hour
 	defaultRestoreTTL      = 30 * time.Minute
 )
@@ -40,6 +40,7 @@ var (
 	ErrBadPhrase     = errors.New("неверная подтверждающая фраза")
 	ErrIncompatible  = errors.New("архив несовместим с текущей версией приложения")
 	ErrInvalidData   = errors.New("архив содержит некорректные данные")
+	ErrNoDiskSpace   = errors.New("недостаточно свободного места на диске")
 )
 
 type Config struct {
@@ -292,6 +293,7 @@ func (s *Service) BackupInfo(id string) (backupSummary, error) {
 }
 
 func (session *backupSession) summary() backupSummary {
+	galleryCount, videoCount := galleryCounts(session.Counts)
 	return backupSummary{
 		ID:            session.ID,
 		CreatedAt:     session.CreatedAt,
@@ -303,8 +305,16 @@ func (session *backupSession) summary() backupSummary {
 		SchemaVersion: database.SchemaVersion,
 		Counts:        cloneCounts(session.Counts),
 		PhotoCount:    session.PhotoCount,
-		GalleryCount:  session.GalleryCount,
+		GalleryCount:  galleryCount,
+		VideoCount:    videoCount,
 	}
+}
+
+func galleryCounts(counts map[string]int64) (int, int) {
+	if counts == nil {
+		return 0, 0
+	}
+	return int(counts["gallery_photos"]), int(counts["gallery_videos"])
 }
 
 func cloneCounts(source map[string]int64) map[string]int64 {
@@ -321,9 +331,12 @@ func cloneCounts(source map[string]int64) map[string]int64 {
 // Download is a prepared, consistent archive. It is built before HTTP headers
 // are written so errors can still be reported normally.
 type Download struct {
-	service   *Service
-	session   *backupSession
-	artifacts *exportArtifacts
+	service     *Service
+	session     *backupSession
+	artifacts   *exportArtifacts
+	archivePath string
+	archiveSize int64
+	archiveHash string
 }
 
 func (s *Service) BuildDownload(ctx context.Context, id string) (*Download, error) {
@@ -339,23 +352,71 @@ func (s *Service) BuildDownload(ctx context.Context, id string) (*Download, erro
 		return nil, err
 	}
 
-	return &Download{service: s, session: session, artifacts: artifacts}, nil
+	download := &Download{service: s, session: session, artifacts: artifacts}
+	if err := download.createArchive(); err != nil {
+		artifacts.cleanup()
+		return nil, err
+	}
+	return download, nil
+}
+
+// createArchive writes the complete ZIP to a temporary file before any HTTP
+// headers are sent. This is the only reliable way to reject an archive that
+// exceeds MaxArchiveBytes without giving the administrator a truncated file.
+func (d *Download) createArchive() error {
+	if d.artifacts == nil {
+		return errors.New("backup artifacts are missing")
+	}
+	if err := ensureFreeSpace(d.artifacts.TempRoot, estimateArchiveBytes(d.artifacts)+64<<20); err != nil {
+		return err
+	}
+
+	file, err := os.CreateTemp(d.artifacts.TempRoot, "backup-*.zip")
+	if err != nil {
+		return fmt.Errorf("create backup archive: %w", err)
+	}
+	archivePath := file.Name()
+	hash := sha256.New()
+	counter := &countingWriter{writer: io.MultiWriter(file, hash)}
+	writeErr := d.service.writeZip(counter, d.artifacts)
+	closeErr := file.Close()
+	if writeErr != nil {
+		_ = os.Remove(archivePath)
+		return writeErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(archivePath)
+		return fmt.Errorf("close backup archive: %w", closeErr)
+	}
+	if counter.written > d.service.cfg.MaxArchiveBytes {
+		_ = os.Remove(archivePath)
+		return fmt.Errorf("%w: резервная копия больше %d байт", ErrArchiveTooBig, d.service.cfg.MaxArchiveBytes)
+	}
+
+	d.archivePath = archivePath
+	d.archiveSize = counter.written
+	d.archiveHash = hex.EncodeToString(hash.Sum(nil))
+	return nil
 }
 
 func (d *Download) Write(w io.Writer) error {
-	hash := sha256.New()
-	counter := &countingWriter{writer: io.MultiWriter(w, hash)}
-	if err := d.service.writeZip(counter, d.artifacts); err != nil {
+	file, err := os.Open(d.archivePath)
+	if err != nil {
+		return fmt.Errorf("open prepared backup archive: %w", err)
+	}
+	defer file.Close()
+
+	if _, err := io.Copy(w, file); err != nil {
 		return err
 	}
 
 	d.service.mu.Lock()
 	d.session.DownloadedAt = time.Now().UTC()
-	d.session.Size = counter.written
-	d.session.SHA256 = hex.EncodeToString(hash.Sum(nil))
+	d.session.Size = d.archiveSize
+	d.session.SHA256 = d.archiveHash
 	d.session.Counts = cloneCounts(d.artifacts.Manifest.Counts)
 	d.session.PhotoCount = len(d.artifacts.Manifest.Photos)
-	d.session.GalleryCount = len(d.artifacts.Manifest.Gallery)
+	d.session.GalleryCount = int(d.artifacts.Manifest.Counts["gallery_photos"])
 	d.service.mu.Unlock()
 
 	return nil
@@ -365,6 +426,23 @@ func (d *Download) Close() {
 	if d != nil && d.artifacts != nil {
 		d.artifacts.cleanup()
 	}
+}
+
+// estimateArchiveBytes is used only for the free-space preflight. The actual
+// archive size is measured after writing the complete temporary file.
+func estimateArchiveBytes(artifacts *exportArtifacts) int64 {
+	if artifacts == nil {
+		return 0
+	}
+	total := artifacts.Manifest.Database.Size + (4 << 20)
+	for _, photo := range artifacts.Manifest.Photos {
+		total += photo.Size
+	}
+	for _, photo := range artifacts.Manifest.Gallery {
+		total += photo.Size
+	}
+	total += int64(len(artifacts.Manifest.Photos)+len(artifacts.Manifest.Gallery)) * 512
+	return total
 }
 
 // WriteArchive is a convenience wrapper used by tests and non-HTTP callers.
@@ -419,8 +497,8 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		if err := stagePhotos(s.cfg.UploadDir, photosDir); err != nil {
 			return fmt.Errorf("stage photos: %w", err)
 		}
-		if err := stagePhotos(s.cfg.GalleryDir, galleryDir); err != nil {
-			return fmt.Errorf("stage gallery photos: %w", err)
+		if err := stageGalleryFiles(s.cfg.GalleryDir, galleryDir); err != nil {
+			return fmt.Errorf("stage gallery files: %w", err)
 		}
 		return nil
 	}()
@@ -471,6 +549,19 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 	if err != nil {
 		return nil, err
 	}
+	snapshotDB, err := openSQLite(dbPath, false)
+	if err != nil {
+		return nil, err
+	}
+	videoCount, err := galleryVideoCount(ctx, snapshotDB)
+	closeErr := snapshotDB.Close()
+	if err != nil {
+		return nil, err
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	counts["gallery_videos"] = videoCount
 	if err := verifySnapshotPhotos(ctx, dbPath, photos, galleryPhotos); err != nil {
 		return nil, err
 	}
@@ -812,6 +903,14 @@ func checkForeignKeys(ctx context.Context, db *sql.DB) error {
 }
 
 func stagePhotos(sourceDir, destinationDir string) error {
+	return stageFiles(sourceDir, destinationDir, validPhotoName, "photo")
+}
+
+func stageGalleryFiles(sourceDir, destinationDir string) error {
+	return stageFiles(sourceDir, destinationDir, validGalleryPhotoName, "gallery")
+}
+
+func stageFiles(sourceDir, destinationDir string, valid func(string) bool, label string) error {
 	if err := os.MkdirAll(destinationDir, 0o755); err != nil {
 		return err
 	}
@@ -829,14 +928,16 @@ func stagePhotos(sourceDir, destinationDir string) error {
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
-			return fmt.Errorf("unsupported symlink in photo directory: %s", entry.Name())
+			return fmt.Errorf("unsupported symlink in %s directory: %s", label, entry.Name())
 		}
 
-		if strings.HasPrefix(entry.Name(), ".restore-complete-") {
+		if strings.HasPrefix(entry.Name(), ".restore-complete-") ||
+			strings.HasPrefix(entry.Name(), ".upload-") ||
+			strings.HasPrefix(entry.Name(), ".rollback-") {
 			continue
 		}
-		if !validPhotoName(entry.Name()) {
-			log.Printf("backup: skip unsupported file in photo directory: %s", entry.Name())
+		if !valid(entry.Name()) {
+			log.Printf("backup: skip unsupported file in %s directory: %s", label, entry.Name())
 			continue
 		}
 

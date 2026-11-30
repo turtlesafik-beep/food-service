@@ -458,7 +458,14 @@ func (s *Service) replaceDatabase(
 			return fmt.Errorf("restore %s: table is missing from archive", table.name)
 		}
 
-		columns := strings.Join(quoteAll(table.columns), ", ")
+		insertColumns := table.columns
+		if table.name == "gallery_photos" {
+			insertColumns, err = restoreGalleryColumns(ctx, conn, table.columns)
+			if err != nil {
+				return err
+			}
+		}
+		columns := strings.Join(quoteAll(insertColumns), ", ")
 		query := fmt.Sprintf(
 			"INSERT INTO main.%s (%s) SELECT %s FROM src.%s",
 			quoteIdent(table.name), columns, columns, quoteIdent(table.name),
@@ -683,6 +690,57 @@ func quoteAll(columns []string) []string {
 		result[i] = quoteIdent(column)
 	}
 	return result
+}
+
+// restoreGalleryColumns accepts archives created before videos existed. Their
+// gallery_photos table has no kind/video_filename columns; omitted columns get
+// the current defaults, so old rows become ordinary photos.
+func restoreGalleryColumns(ctx context.Context, conn *sql.Conn, columns []string) ([]string, error) {
+	insert := make([]string, 0, len(columns))
+	for _, column := range columns {
+		exists, err := sourceColumnExists(ctx, conn, "gallery_photos", column)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			insert = append(insert, column)
+			continue
+		}
+		if column == "kind" || column == "video_filename" {
+			continue
+		}
+		return nil, fmt.Errorf("restore gallery_photos: column %s is missing from archive", column)
+	}
+	return insert, nil
+}
+
+func sourceColumnExists(ctx context.Context, conn *sql.Conn, table, column string) (bool, error) {
+	rows, err := conn.QueryContext(ctx, "PRAGMA src.table_info("+quoteIdent(table)+")")
+	if err != nil {
+		return false, fmt.Errorf("read archive columns of %s: %w", table, err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			cid        int
+			name       string
+			typ        string
+			notNull    int
+			defaultVal sql.NullString
+			primaryKey int
+		)
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultVal, &primaryKey); err != nil {
+			return false, fmt.Errorf("scan archive column of %s: %w", table, err)
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate archive columns of %s: %w", table, err)
+	}
+	return false, nil
 }
 
 func sourceTableExists(ctx context.Context, conn *sql.Conn, table string) (bool, error) {

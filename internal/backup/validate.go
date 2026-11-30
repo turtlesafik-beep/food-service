@@ -91,6 +91,14 @@ func receiveArchive(body io.Reader, destination string, limit, declaredSize int6
 		return 0, ErrArchiveTooBig
 	}
 
+	required := declaredSize
+	if required <= 0 || required > limit {
+		required = limit
+	}
+	if err := ensureFreeSpace(filepath.Dir(destination), required+(64<<20)); err != nil {
+		return 0, err
+	}
+
 	file, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return 0, fmt.Errorf("create uploaded archive: %w", err)
@@ -139,6 +147,30 @@ func (s *Service) extractAndValidate(
 	maxUncompressed := s.cfg.MaxArchiveBytes * 4
 	if maxUncompressed < 64<<20 {
 		maxUncompressed = 64 << 20
+	}
+
+	var declaredUncompressed, declaredDatabase int64
+	for _, file := range reader.File {
+		if file.FileInfo().IsDir() {
+			continue
+		}
+		if file.UncompressedSize64 > uint64(maxUncompressed) {
+			return nil, fmt.Errorf("%w: слишком большой распакованный файл", ErrBadArchive)
+		}
+		if int64(file.UncompressedSize64) > maxUncompressed-declaredUncompressed {
+			return nil, fmt.Errorf("%w: слишком большой распакованный объём", ErrBadArchive)
+		}
+		size := int64(file.UncompressedSize64)
+		declaredUncompressed += size
+		if file.Name == "database/orders.db" {
+			declaredDatabase += size
+		}
+	}
+	if err := ensureFreeSpace(tempRoot, declaredDatabase+(64<<20)); err != nil {
+		return nil, err
+	}
+	if err := ensureFreeSpace(filepath.Dir(photosRoot), declaredUncompressed+(64<<20)); err != nil {
+		return nil, err
 	}
 
 	seen := make(map[string]struct{})
@@ -252,10 +284,10 @@ func (s *Service) extractAndValidate(
 	if archiveManifest.Database.Size != dbSize || !strings.EqualFold(archiveManifest.Database.SHA256, dbInfo.hash) {
 		return nil, fmt.Errorf("%w: контрольная сумма базы не совпадает", ErrBadArchive)
 	}
-	if err := comparePhotos(archiveManifest.Photos, photos); err != nil {
+	if err := comparePhotos(archiveManifest.Photos, photos, validPhotoName); err != nil {
 		return nil, err
 	}
-	if err := comparePhotos(archiveManifest.Gallery, galleryPhotos); err != nil {
+	if err := comparePhotos(archiveManifest.Gallery, galleryPhotos, validGalleryPhotoName); err != nil {
 		return nil, err
 	}
 	if err := validateBranding(archiveManifest.Branding, photos); err != nil {
@@ -396,8 +428,8 @@ func validateManifest(value manifest) error {
 			return fmt.Errorf("%w: неверное количество строк", ErrBadArchive)
 		}
 	}
-	if count, ok := value.Counts["gallery_photos"]; ok && count != int64(len(value.Gallery)) {
-		return fmt.Errorf("%w: количество фотографий галереи не совпадает", ErrBadArchive)
+	if count, ok := value.Counts["gallery_photos"]; ok && int64(len(value.Gallery)) < count {
+		return fmt.Errorf("%w: в архиве меньше файлов галереи, чем записей", ErrBadArchive)
 	}
 	return nil
 }
@@ -467,15 +499,15 @@ func validateGalleryCopy(galleryCopy *settings.GalleryCopyOverrides) error {
 	return nil
 }
 
-func comparePhotos(expected []photoInfo, actual map[string]photoInfo) error {
+func comparePhotos(expected []photoInfo, actual map[string]photoInfo, valid func(string) bool) error {
 	if len(expected) != len(actual) {
-		return fmt.Errorf("%w: количество фотографий не совпадает", ErrBadArchive)
+		return fmt.Errorf("%w: количество файлов не совпадает", ErrBadArchive)
 	}
 
 	seen := make(map[string]struct{}, len(expected))
 	for _, photo := range expected {
-		if !validPhotoName(photo.Name) {
-			return fmt.Errorf("%w: недопустимое имя фотографии", ErrBadArchive)
+		if !valid(photo.Name) {
+			return fmt.Errorf("%w: недопустимое имя файла", ErrBadArchive)
 		}
 		if _, exists := seen[photo.Name]; exists {
 			return fmt.Errorf("%w: дублирующаяся фотография", ErrBadArchive)
@@ -537,12 +569,28 @@ func (s *Service) validateDatabaseFile(
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)
 	}
 	if archiveHasGallery {
-		currentFingerprint, err := schemaFingerprint(ctx, s.cfg.DB)
+		archiveHasVideoColumns, err := columnExists(ctx, db, "gallery_photos", "video_filename")
 		if err != nil {
-			return fmt.Errorf("read current schema: %w", err)
+			return fmt.Errorf("%w: %v", ErrBadArchive, err)
 		}
-		if !strings.EqualFold(fingerprint, currentFingerprint) {
-			return fmt.Errorf("%w: схема архива не совпадает с текущей схемой приложения", ErrIncompatible)
+		if archiveHasVideoColumns {
+			currentFingerprint, err := schemaFingerprint(ctx, s.cfg.DB)
+			if err != nil {
+				return fmt.Errorf("read current schema: %w", err)
+			}
+			if !strings.EqualFold(fingerprint, currentFingerprint) {
+				return fmt.Errorf("%w: схема архива не совпадает с текущей схемой приложения", ErrIncompatible)
+			}
+		} else {
+			// Archives created before videos have the old gallery columns.
+			// Compare them with the current schema projected to those columns.
+			currentLegacyGallery, err := legacyGallerySchemaFingerprint(ctx, s.cfg.DB)
+			if err != nil {
+				return fmt.Errorf("read current schema: %w", err)
+			}
+			if !strings.EqualFold(fingerprint, currentLegacyGallery) {
+				return fmt.Errorf("%w: схема архива без видео не совпадает с текущей схемой приложения", ErrIncompatible)
+			}
 		}
 	} else {
 		archiveLegacy, err := legacySchemaFingerprint(ctx, db)
@@ -650,22 +698,59 @@ func validatePhotoReferences(
 	if err != nil {
 		return fmt.Errorf("%w: не удалось проверить галерею: %v", ErrBadArchive, err)
 	}
-	defer galleryRows.Close()
-
 	for galleryRows.Next() {
 		var name string
 		if err := galleryRows.Scan(&name); err != nil {
+			galleryRows.Close()
 			return fmt.Errorf("%w: не удалось прочитать файл галереи", ErrBadArchive)
 		}
-		if !validGalleryPhotoName(name) {
-			return fmt.Errorf("%w: некорректное имя фотографии галереи в базе", ErrInvalidData)
+		if !validGalleryImageName(name) {
+			galleryRows.Close()
+			return fmt.Errorf("%w: некорректное имя файла галереи в базе", ErrInvalidData)
 		}
 		if _, exists := galleryPhotos[name]; !exists {
-			return fmt.Errorf("%w: в архиве отсутствует фотография галереи %s", ErrInvalidData, name)
+			galleryRows.Close()
+			return fmt.Errorf("%w: в архиве отсутствует файл галереи %s", ErrInvalidData, name)
 		}
 	}
 	if err := galleryRows.Err(); err != nil {
+		galleryRows.Close()
 		return fmt.Errorf("%w: не удалось проверить галерею: %v", ErrBadArchive, err)
+	}
+	if err := galleryRows.Close(); err != nil {
+		return fmt.Errorf("%w: не удалось проверить галерею: %v", ErrBadArchive, err)
+	}
+
+	hasVideoFilename, err := columnExists(ctx, db, "gallery_photos", "video_filename")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	if !hasVideoFilename {
+		return nil
+	}
+
+	videoRows, err := db.QueryContext(ctx, `
+		SELECT video_filename FROM gallery_photos WHERE video_filename <> ''
+	`)
+	if err != nil {
+		return fmt.Errorf("%w: не удалось проверить видео галереи: %v", ErrBadArchive, err)
+	}
+	defer videoRows.Close()
+
+	for videoRows.Next() {
+		var name string
+		if err := videoRows.Scan(&name); err != nil {
+			return fmt.Errorf("%w: не удалось прочитать видео галереи", ErrBadArchive)
+		}
+		if !validGalleryVideoName(name) {
+			return fmt.Errorf("%w: некорректное имя видео галереи в базе", ErrInvalidData)
+		}
+		if _, exists := galleryPhotos[name]; !exists {
+			return fmt.Errorf("%w: в архиве отсутствует видео галереи %s", ErrInvalidData, name)
+		}
+	}
+	if err := videoRows.Err(); err != nil {
+		return fmt.Errorf("%w: не удалось проверить видео галереи: %v", ErrBadArchive, err)
 	}
 	return nil
 }
@@ -676,7 +761,10 @@ func (session *restoreSession) summary() restoreSummary {
 		counts = make(map[string]int64)
 	}
 	counts["photos"] = int64(len(session.Manifest.Photos))
-	counts["gallery_photos"] = int64(len(session.Manifest.Gallery))
+	if _, ok := counts["gallery_photos"]; !ok {
+		counts["gallery_photos"] = 0
+	}
+	galleryCount, videoCount := galleryCounts(counts)
 
 	return restoreSummary{
 		ID:            session.ID,
@@ -687,6 +775,7 @@ func (session *restoreSession) summary() restoreSummary {
 		SchemaVersion: session.Manifest.SchemaVersion,
 		Counts:        counts,
 		PhotoCount:    len(session.Manifest.Photos),
-		GalleryCount:  len(session.Manifest.Gallery),
+		GalleryCount:  galleryCount,
+		VideoCount:    videoCount,
 	}
 }

@@ -175,6 +175,7 @@ func main() {
 	mux.HandleFunc("GET /api/gallery", galleryHandler.ListPublic)
 	mux.HandleFunc("GET /media/gallery/{filename}", galleryHandler.ServePhoto)
 	mux.HandleFunc("GET /api/admin/gallery", adminAuth(galleryHandler.ListAdmin))
+	mux.HandleFunc("GET /api/admin/gallery/integrity", adminAuth(galleryHandler.Integrity))
 	mux.HandleFunc("POST /api/admin/gallery", adminAuth(galleryHandler.Upload))
 	mux.HandleFunc("PATCH /api/admin/gallery/{id}", adminAuth(galleryHandler.UpdateDescription))
 	mux.HandleFunc("DELETE /api/admin/gallery/{id}", adminAuth(galleryHandler.Delete))

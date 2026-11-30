@@ -7,9 +7,9 @@
     <title>Галерея мероприятий — Tatiana al sabor</title>
     <meta name="description" content="Фотографии банкетов, свадеб и праздников, которые мы оформили. Галерея мероприятий Tatiana al sabor.">
     <link rel="stylesheet" href="/menu.css?v=20261129-mobile-nav">
-    <link rel="stylesheet" href="/gallery.css?v=20261129-gallery-cart">
+    <link rel="stylesheet" href="/gallery.css?v=20261130-gallery-video">
     <script src="/cart-core.js?v=20261129-gallery-cart" defer></script>
-    <script src="/gallery.js?v=20261129-gallery-cart" defer></script>
+    <script src="/gallery.js?v=20261130-gallery-video" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#gallery">Перейти к галерее</a>
@@ -152,14 +152,36 @@
         <div class="cart-foot" id="cart-foot"></div>
     </aside>
 
-    <div class="gallery-lightbox" id="gallery-lightbox" role="dialog" aria-modal="true" aria-label="Просмотр фотографии" hidden>
+    <div class="gallery-lightbox" id="gallery-lightbox" role="dialog" aria-modal="true" aria-label="Просмотр галереи" hidden>
         <button class="gallery-lightbox-close" type="button" data-lightbox-close aria-label="Закрыть просмотр">×</button>
-        <button class="gallery-lightbox-nav gallery-lightbox-prev" type="button" data-lightbox-prev aria-label="Предыдущая фотография">←</button>
+        <button class="gallery-lightbox-nav gallery-lightbox-prev" type="button" data-lightbox-prev aria-label="Предыдущий элемент">←</button>
         <figure class="gallery-lightbox-figure">
-            <img class="gallery-lightbox-image" data-lightbox-image alt="">
+            <div class="gallery-lightbox-media">
+                <img class="gallery-lightbox-image" data-lightbox-image alt="">
+                <video
+                    class="gallery-lightbox-video"
+                    data-lightbox-video
+                    controls
+                    playsinline
+                    preload="none"
+                    hidden
+                ></video>
+                <button
+                    class="gallery-lightbox-play"
+                    type="button"
+                    data-lightbox-play
+                    aria-label="Воспроизвести видео"
+                    hidden
+                >
+                    <span aria-hidden="true">▶</span>
+                </button>
+                <p class="gallery-lightbox-video-error" data-lightbox-video-error hidden>
+                    Этот браузер не поддерживает формат видео. Попробуйте Safari на iPhone или Mac.
+                </p>
+            </div>
             <figcaption class="gallery-lightbox-caption" data-lightbox-caption hidden></figcaption>
         </figure>
-        <button class="gallery-lightbox-nav gallery-lightbox-next" type="button" data-lightbox-next aria-label="Следующая фотография">→</button>
+        <button class="gallery-lightbox-nav gallery-lightbox-next" type="button" data-lightbox-next aria-label="Следующий элемент">→</button>
         <p class="gallery-lightbox-counter" data-lightbox-counter aria-live="polite"></p>
     </div>
 

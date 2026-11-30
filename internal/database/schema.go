@@ -129,7 +129,12 @@ func InitSchema(db *sql.DB) error {
 		filename TEXT NOT NULL UNIQUE,
 		description TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		sort_order INTEGER NOT NULL DEFAULT 0
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		-- Photos keep filename as the image. Videos use filename for the
+		-- poster so older clients keep displaying an image, and store the
+		-- original video in video_filename.
+		kind TEXT NOT NULL DEFAULT 'photo',
+		video_filename TEXT NOT NULL DEFAULT ''
 	);
 
 	CREATE TABLE IF NOT EXISTS notification_outbox (
@@ -263,6 +268,25 @@ func InitSchema(db *sql.DB) error {
 		"TEXT NOT NULL DEFAULT ''",
 	); err != nil {
 		return fmt.Errorf("add site_settings.gallery_copy_json column: %w", err)
+	}
+
+	// Gallery videos reuse the photo table. The two columns are additive:
+	// existing photographs read as kind=photo with no video file.
+	if err := ensureColumn(
+		db,
+		"gallery_photos",
+		"kind",
+		"TEXT NOT NULL DEFAULT 'photo'",
+	); err != nil {
+		return fmt.Errorf("add gallery_photos.kind column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"gallery_photos",
+		"video_filename",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add gallery_photos.video_filename column: %w", err)
 	}
 
 	// CREATE TABLE IF NOT EXISTS не добавляет новые колонки в уже существующую БД.

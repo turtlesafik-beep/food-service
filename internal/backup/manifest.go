@@ -77,6 +77,7 @@ type backupSummary struct {
 	Counts        map[string]int64 `json:"counts,omitempty"`
 	PhotoCount    int              `json:"photo_count,omitempty"`
 	GalleryCount  int              `json:"gallery_count,omitempty"`
+	VideoCount    int              `json:"video_count,omitempty"`
 }
 
 type restoreSummary struct {
@@ -89,6 +90,7 @@ type restoreSummary struct {
 	Counts        map[string]int64 `json:"counts"`
 	PhotoCount    int              `json:"photo_count"`
 	GalleryCount  int              `json:"gallery_count"`
+	VideoCount    int              `json:"video_count"`
 }
 
 type applyRequest struct {

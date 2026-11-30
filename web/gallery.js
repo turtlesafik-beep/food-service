@@ -9,6 +9,9 @@ const galleryStatus = document.querySelector("#gallery-status");
 const galleryViewButtons = document.querySelectorAll("[data-gallery-view]");
 const lightbox = document.querySelector("#gallery-lightbox");
 const lightboxImage = document.querySelector("[data-lightbox-image]");
+const lightboxVideo = document.querySelector("[data-lightbox-video]");
+const lightboxPlay = document.querySelector("[data-lightbox-play]");
+const lightboxVideoError = document.querySelector("[data-lightbox-video-error]");
 const lightboxCaption = document.querySelector("[data-lightbox-caption]");
 const lightboxCounter = document.querySelector("[data-lightbox-counter]");
 const lightboxClose = document.querySelector("[data-lightbox-close]");
@@ -43,6 +46,10 @@ const state = {
 };
 
 let lastCartTrigger = null;
+
+function isVideoItem(item) {
+    return Boolean(item && item.kind === "video" && item.video_url);
+}
 
 function escapeHtml(value) {
     return String(value ?? "")
@@ -510,7 +517,7 @@ function renderPhotos() {
         galleryStatus.textContent = "";
         const empty = document.createElement("div");
         empty.className = "gallery-empty";
-        empty.textContent = "Фотографии мероприятий скоро появятся здесь.";
+        empty.textContent = "Фотографии и видео мероприятий скоро появятся здесь.";
         galleryGrid.after(empty);
         return;
     }
@@ -518,23 +525,44 @@ function renderPhotos() {
     galleryGrid.hidden = false;
 
     state.photos.forEach((photo, index) => {
+        const video = isVideoItem(photo);
         const description = String(photo.description || "").trim();
-        const label = description || `Фотография мероприятия ${index + 1}`;
+        const fallbackLabel = video
+            ? `Видео мероприятия ${index + 1}`
+            : `Фотография мероприятия ${index + 1}`;
+        const label = description || fallbackLabel;
 
         const card = document.createElement("button");
         card.type = "button";
         card.className = "gallery-card";
-        card.dataset.galleryIndex = String(index);
-        card.setAttribute("aria-label", `Открыть: ${label}`);
+        card.classList.toggle("is-video", video);
         card.classList.toggle("has-caption", Boolean(description));
+        card.dataset.galleryIndex = String(index);
+        card.setAttribute("aria-label", video ? `Открыть видео: ${label}` : `Открыть: ${label}`);
 
         const image = document.createElement("img");
         image.className = "gallery-card-image";
-        image.src = photo.url;
+        // Videos expose their poster in url as well; the original video is
+        // never referenced by a gallery card.
+        image.src = video ? (photo.poster_url || photo.url) : photo.url;
         image.alt = label;
         image.loading = index < 4 ? "eager" : "lazy";
         image.decoding = "async";
         card.appendChild(image);
+
+        if (video) {
+            const badge = document.createElement("span");
+            badge.className = "gallery-video-badge";
+            badge.textContent = "Видео";
+            card.appendChild(badge);
+
+            const play = document.createElement("span");
+            play.className = "gallery-card-play";
+            play.dataset.galleryPlay = "true";
+            play.setAttribute("aria-hidden", "true");
+            play.textContent = "▶";
+            card.appendChild(play);
+        }
 
         if (description) {
             const caption = document.createElement("span");
@@ -550,7 +578,7 @@ function renderPhotos() {
 async function loadGallery() {
     galleryGrid.setAttribute("aria-busy", "true");
     galleryStatus.classList.remove("is-error");
-    galleryStatus.textContent = "Загружаем фотографии…";
+    galleryStatus.textContent = "Загружаем галерею…";
 
     try {
         const response = await fetch("/api/gallery", { cache: "no-store" });
@@ -571,25 +599,75 @@ async function loadGallery() {
     }
 }
 
+function stopLightboxVideo() {
+    if (!lightboxVideo) {
+        return;
+    }
+
+    lightboxVideo.pause();
+    lightboxVideo.removeAttribute("src");
+    lightboxVideo.removeAttribute("poster");
+    lightboxVideo.load();
+    lightboxVideo.hidden = true;
+    if (lightboxVideoError) {
+        lightboxVideoError.hidden = true;
+    }
+}
+
+function startLightboxVideo() {
+    const photo = state.photos[state.index];
+    if (!lightboxVideo || !isVideoItem(photo) || lightboxVideo.getAttribute("src")) {
+        return;
+    }
+
+    if (lightboxVideoError) {
+        lightboxVideoError.hidden = true;
+    }
+    lightboxVideo.poster = photo.poster_url || photo.url;
+    lightboxVideo.src = photo.video_url;
+    lightboxVideo.hidden = false;
+    lightboxImage.hidden = true;
+    if (lightboxPlay) {
+        lightboxPlay.hidden = true;
+    }
+
+    const playback = lightboxVideo.play();
+    if (playback && typeof playback.catch === "function") {
+        playback.catch(() => {
+            if (lightboxPlay) {
+                lightboxPlay.hidden = false;
+            }
+        });
+    }
+}
+
 function updateLightbox() {
     const photo = state.photos[state.index];
     if (!photo) {
         return;
     }
 
+    stopLightboxVideo();
+    const video = isVideoItem(photo);
     const description = String(photo.description || "").trim();
-    lightboxImage.src = photo.url;
-    lightboxImage.alt = description || "Фотография мероприятия";
+
+    lightboxImage.hidden = false;
+    lightboxImage.src = video ? (photo.poster_url || photo.url) : photo.url;
+    lightboxImage.alt = description || (video ? "Видео мероприятия" : "Фотография мероприятия");
     lightboxCaption.textContent = description;
     lightboxCaption.hidden = description === "";
     lightboxCounter.textContent = `${state.index + 1} из ${state.photos.length}`;
+
+    if (lightboxPlay) {
+        lightboxPlay.hidden = !video;
+    }
 
     const multiple = state.photos.length > 1;
     lightboxPrev.hidden = !multiple;
     lightboxNext.hidden = !multiple;
 }
 
-function openLightbox(index) {
+function openLightbox(index, { playVideo = false } = {}) {
     if (!state.photos[index]) {
         return;
     }
@@ -599,6 +677,9 @@ function openLightbox(index) {
     updateLightbox();
     lightbox.hidden = false;
     document.body.classList.add("no-scroll");
+    if (playVideo && isVideoItem(state.photos[index])) {
+        startLightboxVideo();
+    }
     lightboxClose.focus();
 }
 
@@ -607,6 +688,7 @@ function closeLightbox() {
         return;
     }
 
+    stopLightboxVideo();
     lightbox.hidden = true;
     lightboxImage.removeAttribute("src");
     document.body.classList.toggle("no-scroll", state.isCartOpen);
@@ -637,9 +719,11 @@ galleryGrid.addEventListener("click", (event) => {
         return;
     }
     const index = Number(card.dataset.galleryIndex);
-    if (Number.isInteger(index)) {
-        openLightbox(index);
+    if (!Number.isInteger(index)) {
+        return;
     }
+    const playRequested = Boolean(event.target.closest("[data-gallery-play]"));
+    openLightbox(index, { playVideo: playRequested });
 });
 
 cartOpenButtons.forEach((button) => {
@@ -757,6 +841,34 @@ window.addEventListener("storage", (event) => {
         renderCartDrawer();
     }
 });
+
+if (lightboxPlay) {
+    lightboxPlay.addEventListener("click", startLightboxVideo);
+}
+
+if (lightboxVideo) {
+    lightboxVideo.addEventListener("error", () => {
+        if (!lightboxVideo.getAttribute("src")) {
+            return;
+        }
+        lightboxVideo.pause();
+        lightboxVideo.removeAttribute("src");
+        lightboxVideo.load();
+        lightboxVideo.hidden = true;
+        lightboxImage.hidden = false;
+        if (lightboxPlay) {
+            lightboxPlay.hidden = false;
+        }
+        if (lightboxVideoError) {
+            lightboxVideoError.hidden = false;
+        }
+    });
+    lightboxVideo.addEventListener("play", () => {
+        if (lightboxVideoError) {
+            lightboxVideoError.hidden = true;
+        }
+    });
+}
 
 lightboxClose.addEventListener("click", closeLightbox);
 lightboxPrev.addEventListener("click", () => stepLightbox(-1));
