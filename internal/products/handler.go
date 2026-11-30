@@ -153,6 +153,21 @@ func (h *Handler) GetPublicDishes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Only the public catalog localizes dish text. The admin API keeps using
+	// the full stored "Russian | Spanish" strings, and the database is never
+	// modified here. IDs, prices and every other field stay as they are.
+	language := settings.RequestLanguage(r)
+	for i := range dishes {
+		dishes[i].Name = settings.LocalizeText(dishes[i].Name, language)
+		dishes[i].Description = settings.LocalizeText(dishes[i].Description, language)
+		for j := range dishes[i].Ingredients {
+			dishes[i].Ingredients[j].Name = settings.LocalizeText(
+				dishes[i].Ingredients[j].Name,
+				language,
+			)
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 
 	if err := json.NewEncoder(w).Encode(dishes); err != nil {

@@ -127,6 +127,8 @@ let lastCheckoutTrigger = null;
 let menuRequestId = 0;
 let categoryRequestId = 0;
 let settingsRequestId = 0;
+let catalogRequestId = 0;
+let languageSwitchId = 0;
 let cartBumpAnimation = null;
 let hashScrollFrame = 0;
 
@@ -1099,6 +1101,22 @@ function scheduleHashScroll() {
     });
 }
 
+// A language switch replaces localized text and may change the height of the
+// hero and menu sections. Keep the visitor at the same scroll offset instead of
+// letting the browser jump when the rendered content changes.
+function currentScrollPosition() {
+    return { x: window.scrollX, y: window.scrollY };
+}
+
+function restoreScrollPosition(position) {
+    const root = document.documentElement;
+    const previousBehavior = root.style.scrollBehavior;
+
+    root.style.scrollBehavior = "auto";
+    window.scrollTo(position.x, position.y);
+    root.style.scrollBehavior = previousBehavior;
+}
+
 function isMobileNavOpen() {
     return Boolean(mobileNav && !mobileNav.hidden);
 }
@@ -1146,8 +1164,16 @@ function indexDishes(dishes, { reset = false } = {}) {
     }
 }
 
-async function fetchDishes(menu) {
-    const query = menu ? `?menu=${encodeURIComponent(menu)}` : "";
+async function fetchDishes(menu, language = currentLanguage) {
+    const params = new URLSearchParams();
+    if (menu) {
+        params.set("menu", menu);
+    }
+    if (language) {
+        params.set("lang", language);
+    }
+
+    const query = params.toString() ? `?${params.toString()}` : "";
     const response = await fetch(`/api/dishes${query}`, { cache: "no-store" });
 
     if (!response.ok) {
@@ -1328,11 +1354,20 @@ function handleCategoryFilterClick(event) {
 }
 
 // Полный публичный каталог нужен корзине: в ней могут быть блюда из другого меню.
-async function loadCatalog() {
+// Язык передаётся в публичный API, поэтому названия и составы обновляются без
+// изменения самого localStorage-корзины (там хранятся только ID и количество).
+async function loadCatalog(language = currentLanguage) {
+    const requestId = ++catalogRequestId;
     state.catalogLoading = true;
 
     try {
-        const dishes = await fetchDishes();
+        const dishes = await fetchDishes("", language);
+
+        // A slower response for a previous language must not overwrite the
+        // language selected last.
+        if (requestId !== catalogRequestId) {
+            return;
+        }
 
         indexDishes(dishes, { reset: true });
         state.menuLoaded = true;
@@ -1346,15 +1381,17 @@ async function loadCatalog() {
     } catch (error) {
         // Метаданные корзины обновятся при выборе меню или при повторной загрузке.
     } finally {
-        state.catalogLoading = false;
+        if (requestId === catalogRequestId) {
+            state.catalogLoading = false;
 
-        if (state.isCartOpen) {
-            renderCartDrawer();
+            if (state.isCartOpen) {
+                renderCartDrawer();
+            }
         }
     }
 }
 
-async function loadMenu({ silent = false } = {}) {
+async function loadMenu({ silent = false, language = currentLanguage } = {}) {
     const menu = state.activeMenu;
     if (!menu) {
         return;
@@ -1378,7 +1415,7 @@ async function loadMenu({ silent = false } = {}) {
     }
 
     try {
-        const dishes = await fetchDishes(menu);
+        const dishes = await fetchDishes(menu, language);
 
         if (requestId !== menuRequestId) {
             return;
@@ -1466,11 +1503,11 @@ function reloadDishes() {
     loadCatalog();
 }
 
-async function refreshCatalogAndMenu() {
-    await loadCatalog();
+async function refreshCatalogAndMenu(language = currentLanguage) {
+    await loadCatalog(language);
 
     if (state.activeMenu) {
-        await loadMenu({ silent: true });
+        await loadMenu({ silent: true, language });
     }
 }
 
@@ -2102,19 +2139,36 @@ async function init() {
 
     // Bind the language switch before loading settings so a manual choice can
     // still be saved if the settings request is slow or unavailable.
-    langCore.bind("[data-lang-option]", (language) => {
+    langCore.bind("[data-lang-option]", async (language) => {
         if (language === currentLanguage) {
             return;
         }
 
+        const switchId = ++languageSwitchId;
+        const scrollPosition = currentScrollPosition();
+
         currentLanguage = language;
         langCore.applyDocument(language);
-        loadSettings(language, { preserveScroll: true });
 
         // Filter names are localized by the public API. Reload them in the
-        // selected language without touching the cart or the active filter.
+        // selected language without touching the cart, the active menu or the
+        // active filter. Dish names, descriptions and ingredient names come
+        // from the public catalog and are refreshed the same way; the cart
+        // keeps only dish IDs and quantities, so it is never rewritten here.
+        const updates = [
+            loadSettings(language, { preserveScroll: true }),
+            refreshCatalogAndMenu(language)
+        ];
         if (state.activeMenu) {
-            loadCategories(state.activeMenu, language);
+            updates.push(loadCategories(state.activeMenu, language));
+        }
+
+        await Promise.all(updates);
+
+        // Only the latest switch restores the position, so quick RU/ES clicks
+        // cannot move the page back to an older offset.
+        if (switchId === languageSwitchId) {
+            restoreScrollPosition(scrollPosition);
         }
     });
 
