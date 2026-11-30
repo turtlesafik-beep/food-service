@@ -227,7 +227,16 @@ func (h *Handler) GetPublic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeSettingsJSON(w, h.sanitizeAssets(value))
+	// Only the public home page welcome block is localized. The stored values
+	// stay untouched, and the admin endpoints keep returning the full
+	// "Russian | Spanish" strings.
+	value = h.sanitizeAssets(value)
+	value.HeroCopy = LocalizeHeroCopy(value.HeroCopy, RequestLanguage(r))
+
+	// The language can come from Accept-Language when no explicit "lang"
+	// parameter is present, so shared caches must split the response by it.
+	w.Header().Set("Vary", "Accept-Language")
+	writeSettingsJSON(w, value)
 }
 
 func (h *Handler) GetAdmin(w http.ResponseWriter, r *http.Request) {

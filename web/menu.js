@@ -1,6 +1,7 @@
 "use strict";
 
 const cartCore = window.FoodServiceCart;
+const langCore = window.FoodServiceLang;
 const CART_STORAGE_KEY = cartCore.key;
 
 function normalizeCurrency(value) {
@@ -125,8 +126,16 @@ let lastCartTrigger = null;
 let lastCheckoutTrigger = null;
 let menuRequestId = 0;
 let categoryRequestId = 0;
+let settingsRequestId = 0;
 let cartBumpAnimation = null;
 let hashScrollFrame = 0;
+
+// The public language is resolved once from localStorage with the browser
+// language as a first-visit fallback. It localizes the home page welcome block
+// and the menu filter names; the cart and every other section keep their
+// existing content.
+let currentLanguage = langCore.current();
+langCore.applyDocument(currentLanguage);
 
 function escapeHtml(value) {
     return String(value ?? "")
@@ -153,9 +162,14 @@ function showPrices() {
     return state.settings.showPrices !== false;
 }
 
-async function loadSettings() {
+async function loadSettings(language = currentLanguage, { preserveScroll = false } = {}) {
+    const requestId = ++settingsRequestId;
+
     try {
-        const response = await fetch("/api/settings", { cache: "no-store" });
+        const response = await fetch(
+            `/api/settings?lang=${encodeURIComponent(language)}`,
+            { cache: "no-store" }
+        );
 
         if (!response.ok) {
             return;
@@ -163,6 +177,12 @@ async function loadSettings() {
 
         const data = await response.json();
         if (!data || typeof data !== "object") {
+            return;
+        }
+
+        // A slower response for a previous language must not overwrite the
+        // language the visitor selected last.
+        if (requestId !== settingsRequestId) {
             return;
         }
 
@@ -181,7 +201,9 @@ async function loadSettings() {
     } catch (error) {
         // Настройки недоступны: сохраняем безопасные значения по умолчанию.
     } finally {
-        updatePublicCopy();
+        if (requestId === settingsRequestId) {
+            updatePublicCopy({ preserveScroll });
+        }
     }
 }
 
@@ -332,7 +354,7 @@ function updateHeroCopy() {
     }
 }
 
-function updatePublicCopy() {
+function updatePublicCopy({ preserveScroll = false } = {}) {
     const brandName = state.settings.brandName;
     document.querySelectorAll("[data-brand-name]").forEach((element) => {
         element.textContent = brandName;
@@ -378,7 +400,12 @@ function updatePublicCopy() {
     }
 
     renderContacts();
-    scheduleHashScroll();
+
+    // A language switch only refreshes the copy. Re-applying the current hash
+    // here would scroll the visitor away from the position they were reading.
+    if (!preserveScroll) {
+        scheduleHashScroll();
+    }
 }
 
 function renderContacts() {
@@ -1136,10 +1163,11 @@ async function fetchDishes(menu) {
     return dishes;
 }
 
-async function fetchCategories(menu) {
-    const response = await fetch(`/api/categories?menu=${encodeURIComponent(menu)}`, {
-        cache: "no-store"
-    });
+async function fetchCategories(menu, language = currentLanguage) {
+    const response = await fetch(
+        `/api/categories?menu=${encodeURIComponent(menu)}&lang=${encodeURIComponent(language)}`,
+        { cache: "no-store" }
+    );
 
     if (!response.ok) {
         throw new Error(`Ошибка ${response.status}`);
@@ -1207,7 +1235,7 @@ function renderCategoryFilters() {
     menuFilters.setAttribute("aria-busy", String(state.categoriesLoading));
 }
 
-async function loadCategories(menu) {
+async function loadCategories(menu, language = currentLanguage) {
     const requestId = ++categoryRequestId;
 
     state.categoriesLoading = true;
@@ -1215,7 +1243,7 @@ async function loadCategories(menu) {
     renderCategoryFilters();
 
     try {
-        const categories = await fetchCategories(menu);
+        const categories = await fetchCategories(menu, language);
 
         if (requestId !== categoryRequestId || state.activeMenu !== menu) {
             return;
@@ -2071,6 +2099,25 @@ function bindEvents() {
 
 async function init() {
     state.cart = loadCart();
+
+    // Bind the language switch before loading settings so a manual choice can
+    // still be saved if the settings request is slow or unavailable.
+    langCore.bind("[data-lang-option]", (language) => {
+        if (language === currentLanguage) {
+            return;
+        }
+
+        currentLanguage = language;
+        langCore.applyDocument(language);
+        loadSettings(language, { preserveScroll: true });
+
+        // Filter names are localized by the public API. Reload them in the
+        // selected language without touching the cart or the active filter.
+        if (state.activeMenu) {
+            loadCategories(state.activeMenu, language);
+        }
+    });
+
     await loadSettings();
     updateCartUI();
     bindEvents();

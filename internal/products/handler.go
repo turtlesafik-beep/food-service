@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"food-service/internal/settings"
 )
 
 const (
@@ -306,6 +308,17 @@ func (h *Handler) GetCategories(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeProductError(w, err)
 		return
+	}
+
+	// The public storefront requests a language explicitly and receives the
+	// localized category names. The admin panel reuses this endpoint without a
+	// "lang" parameter and must keep the full stored "Russian | Spanish"
+	// string in its category fields.
+	if language := strings.TrimSpace(r.URL.Query().Get("lang")); language != "" {
+		language = settings.NormalizeLanguage(language)
+		for i := range categories {
+			categories[i].Name = settings.LocalizeText(categories[i].Name, language)
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

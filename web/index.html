@@ -6,10 +6,11 @@
     <meta name="theme-color" content="#f6f1e8">
     <title>Food Service — домашняя кухня</title>
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
-    <link rel="stylesheet" href="/menu.css?v=20261129-mobile-nav">
+    <link rel="stylesheet" href="/menu.css?v=20261130-i18n">
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
     <script src="/cart-core.js?v=20261129-gallery-cart" defer></script>
-    <script src="/menu.js?v=20261129-anchor-scroll" defer></script>
+    <script src="/lang-core.js?v=20261130-i18n" defer></script>
+    <script src="/menu.js?v=20261130-i18n-filters" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#menu">Перейти к меню</a>
@@ -28,6 +29,22 @@
                 <a class="nav-link nav-gallery" href="/gallery">Галерея</a>
                 <a class="nav-link" href="#contacts">Контакты</a>
                 <a class="nav-link" href="#how-it-works">Как это работает</a>
+                <div class="lang-switch" role="group" aria-label="Язык сайта">
+                    <button
+                        class="lang-option"
+                        type="button"
+                        data-lang-option="ru"
+                        aria-label="Русский язык"
+                        aria-pressed="true"
+                    >RU</button>
+                    <button
+                        class="lang-option"
+                        type="button"
+                        data-lang-option="es"
+                        aria-label="Español"
+                        aria-pressed="false"
+                    >ES</button>
+                </div>
                 <button class="nav-cart" type="button" data-open-cart>
                     <span>Корзина</span>
                     <span class="nav-cart-count" data-cart-count>0</span>
@@ -64,6 +81,22 @@
                     <a class="mobile-nav-link" href="#menu" data-mobile-nav-link>Меню</a>
                     <a class="mobile-nav-link" href="/gallery" data-mobile-nav-link>Галерея</a>
                     <a class="mobile-nav-link" href="#contacts" data-mobile-nav-link>Контакты</a>
+                    <div class="lang-switch mobile-nav-lang" role="group" aria-label="Язык сайта">
+                        <button
+                            class="lang-option"
+                            type="button"
+                            data-lang-option="ru"
+                            aria-label="Русский язык"
+                            aria-pressed="true"
+                        >RU</button>
+                        <button
+                            class="lang-option"
+                            type="button"
+                            data-lang-option="es"
+                            aria-label="Español"
+                            aria-pressed="false"
+                        >ES</button>
+                    </div>
                     <button class="mobile-nav-link" type="button" data-open-cart data-mobile-nav-link>
                         <span>Корзина</span>
                         <span class="nav-cart-count" data-cart-count>0</span>

@@ -323,6 +323,61 @@ p {
     line-height: 1;
 }
 
+/* ---------- Language switch ---------- */
+
+/* Compact segmented control placed immediately before the cart. It reuses the
+   header pill styling so the existing layout, colours and spacing stay intact. */
+.lang-switch {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+}
+
+.lang-option {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.lang-option:hover {
+    color: var(--accent);
+}
+
+.lang-option.is-active,
+.lang-option[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* Inside the mobile navigation panel the switch takes the full row and sits
+   immediately before the cart, which is also part of that panel. */
+.mobile-nav-lang {
+    justify-content: center;
+    width: 100%;
+    margin: 4px 0;
+    padding: 4px;
+}
+
+.mobile-nav-lang .lang-option {
+    flex: 1 1 0;
+    min-height: 38px;
+    font-size: 12px;
+}
+
 /* ---------- Mobile navigation ---------- */
 
 /* The burger and the compact panel only exist in the mobile header. The
