@@ -17,9 +17,16 @@ const GALLERY_TEXT = {
         navCart: "Корзина",
         viewGrid: "Сетка",
         viewList: "Список",
+        priceOnRequest: "Стоимость уточняется",
         footerTagline: "Домашняя кухня с понятным составом и аккуратной подачей.",
         footerOrders: "Заказы принимаются на сайте.",
-        footerMenu: "К меню"
+        footerMenu: "К меню",
+        cartGoMenu: "Перейти к меню",
+        cartSubmit: "Отправить",
+        cartEyebrow: "Ваш заказ",
+        cartTitle: "Корзина",
+        cartEmptyTitle: "В корзине пока пусто",
+        cartEmptyText: "Выберите блюда из меню — они появятся здесь."
     },
     es: {
         navMenu: "Menú",
@@ -29,9 +36,16 @@ const GALLERY_TEXT = {
         navCart: "Cesta",
         viewGrid: "Cuadrícula",
         viewList: "Lista",
+        priceOnRequest: "Precio a consultar",
         footerTagline: "Cocina casera con ingredientes claros y una presentación cuidada.",
         footerOrders: "Los pedidos se realizan en el sitio web.",
-        footerMenu: "Ir al menú"
+        footerMenu: "Ir al menú",
+        cartGoMenu: "Ir al menú",
+        cartSubmit: "Enviar",
+        cartEyebrow: "Tu pedido",
+        cartTitle: "Carrito",
+        cartEmptyTitle: "El carrito está vacío",
+        cartEmptyText: "Elige platos del menú y aparecerán aquí."
     }
 };
 
@@ -85,6 +99,7 @@ const state = {
 };
 
 let lastCartTrigger = null;
+let brandingRequestId = 0;
 
 function isVideoItem(item) {
     return Boolean(item && item.kind === "video" && item.video_url);
@@ -192,6 +207,16 @@ function applyStaticCopy() {
         label.textContent = galleryText("navCart");
     });
 
+    const cartEyebrow = document.querySelector("#cart-drawer .cart-head .eyebrow");
+    if (cartEyebrow) {
+        cartEyebrow.textContent = galleryText("cartEyebrow");
+    }
+
+    const cartTitle = document.querySelector("#cart-title");
+    if (cartTitle) {
+        cartTitle.textContent = galleryText("cartTitle");
+    }
+
     const viewLabels = {
         grid: galleryText("viewGrid"),
         list: galleryText("viewList")
@@ -217,6 +242,12 @@ function applyStaticCopy() {
     if (footerMenu) {
         footerMenu.textContent = galleryText("footerMenu");
     }
+
+    // Keep an already open cart localized when the visitor switches language.
+    // Only the labels are redrawn; the stored cart contents stay untouched.
+    if (state.isCartOpen) {
+        renderCartDrawer();
+    }
 }
 
 function latestStoredLanguage() {
@@ -241,6 +272,7 @@ function syncLanguage() {
     currentLanguage = language;
     langCore.applyDocument(language);
     applyStaticCopy();
+    loadBranding(language);
 }
 
 function updateCartCounters() {
@@ -275,7 +307,7 @@ function formatMoney(value) {
 }
 
 function formatPrice(value) {
-    return cartCore.formatPrice(value, state.currency);
+    return cartCore.formatPrice(value, state.currency, galleryText("priceOnRequest"));
 }
 
 function persistCart() {
@@ -432,9 +464,9 @@ function renderCartDrawer() {
         cartBody.innerHTML = `
             <div class="cart-empty">
                 <div class="cart-empty-icon" aria-hidden="true">🌿</div>
-                <h3>В корзине пока пусто</h3>
-                <p>Выберите блюда из меню — они появятся здесь.</p>
-                <a class="button button-ghost" href="/#menu">Перейти к меню</a>
+                <h3>${galleryText("cartEmptyTitle")}</h3>
+                <p>${galleryText("cartEmptyText")}</p>
+                <a class="button button-ghost" href="/#menu">${galleryText("cartGoMenu")}</a>
             </div>
         `;
         cartFoot.innerHTML = "";
@@ -448,7 +480,7 @@ function renderCartDrawer() {
             <span class="cart-total-label">Всего порций: ${details.totalQuantity}</span>
             ${showPrices() ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
         </div>
-        <a class="button button-primary" href="/#menu">Перейти к оформлению</a>
+        <a class="button button-primary" href="/#menu">${galleryText("cartSubmit")}</a>
         <p class="cart-foot-hint">${
             showPrices()
                 ? "Стоимость и наличие проверим при отправке на главной странице."
@@ -559,21 +591,32 @@ function setGalleryView(view) {
     });
 }
 
-async function loadBranding() {
+async function loadBranding(language = currentLanguage) {
+    const requestId = ++brandingRequestId;
     let brandName = DEFAULT_BRAND_NAME;
     let logoUrl = "";
     let showLogo = false;
 
     try {
-        const response = await fetch("/api/settings", { cache: "no-store" });
+        const response = await fetch(
+            `/api/settings?lang=${encodeURIComponent(language)}`,
+            { cache: "no-store" }
+        );
         if (response.ok) {
             const data = await response.json();
+            // A slower response for a previous language must not overwrite the
+            // gallery title block of the language selected last.
+            if (requestId !== brandingRequestId) {
+                return;
+            }
             brandName = normalizeBrandName(data.brand_name);
             logoUrl = typeof data.logo_url === "string" ? data.logo_url : "";
             showLogo = data.show_logo === true && logoUrl !== "";
             state.showPrices = data.show_prices !== false;
             state.currency = cartCore.normalizeCurrency(data.currency);
             applyGalleryCopy(data.gallery_copy);
+        } else if (requestId !== brandingRequestId) {
+            return;
         }
     } catch (error) {
         // The gallery still works with the default brand if settings fail.
@@ -1047,6 +1090,7 @@ lightbox.addEventListener("touchend", (event) => {
 langCore.bind("[data-lang-option]", (language) => {
     currentLanguage = language;
     applyStaticCopy();
+    loadBranding(language);
 });
 
 state.cart = cartCore.readCart();

@@ -10,20 +10,23 @@ import (
 )
 
 // These strings are the exact texts that were displayed by the original
-// markup. Keeping them in a test makes an accidental change to the protected
-// defaults immediately visible.
+// markup, extended with the Spanish translation in the shared "Russian |
+// Spanish" format. Keeping them in a test makes an accidental change to the
+// protected defaults immediately visible.
 func TestDefaultHeroCopyMatchesOriginalMarkup(t *testing.T) {
 	want := HeroCopy{
-		Eyebrow:     "Домашняя кухня · готовим с душой",
-		Title:       "Вкусная еда,",
-		TitleAccent: "как дома",
+		Eyebrow:     "Домашняя кухня · готовим с душой | Cocina casera · hecha con cariño",
+		Title:       "Вкусная еда, | Comida deliciosa,",
+		TitleAccent: "как дома | como en casa",
 		Lead: "Спокойный домашний вкус, понятный состав и аккуратная подача. " +
-			"Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов.",
-		Point1:     "Свежие продукты",
-		Point2:     "Понятный состав",
-		Point3:     "Готовим под заказ",
-		BadgeLabel: "Сегодня",
-		BadgeText:  "Готовим под заказ",
+			"Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов. | " +
+			"Un sabor casero y sereno, ingredientes claros y una presentación cuidada. " +
+			"Elige los platos, envía tu pedido y nosotros prepararemos una lista exacta de productos para ti.",
+		Point1:     "Свежие продукты | Productos frescos",
+		Point2:     "Понятный состав | Ingredientes claros",
+		Point3:     "Готовим под заказ | Cocinamos por encargo",
+		BadgeLabel: "Сегодня | Hoy",
+		BadgeText:  "Готовим под заказ | Cocinamos por encargo",
 	}
 
 	if DefaultHeroCopy != want {
@@ -410,6 +413,7 @@ func TestHeroCopyRejectsOversizedText(t *testing.T) {
 func TestPublicHandlerReturnsEffectiveHeroCopy(t *testing.T) {
 	service := newTestService(t)
 	handler := &Handler{Service: service}
+	russianDefaults := LocalizeHeroCopy(DefaultHeroCopy, LanguageRU)
 
 	recorder := httptest.NewRecorder()
 	handler.GetPublic(recorder, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
@@ -421,8 +425,8 @@ func TestPublicHandlerReturnsEffectiveHeroCopy(t *testing.T) {
 	if err := json.NewDecoder(recorder.Body).Decode(&initial); err != nil {
 		t.Fatalf("decode public settings: %v", err)
 	}
-	if initial.HeroCopy != DefaultHeroCopy {
-		t.Fatalf("public hero copy = %#v, want %#v", initial.HeroCopy, DefaultHeroCopy)
+	if initial.HeroCopy != russianDefaults {
+		t.Fatalf("public hero copy = %#v, want Russian defaults %#v", initial.HeroCopy, russianDefaults)
 	}
 
 	if _, err := service.Update(UpdateInput{
@@ -447,7 +451,7 @@ func TestPublicHandlerReturnsEffectiveHeroCopy(t *testing.T) {
 	if updated.HeroCopy.Title != "Новый заголовок" || updated.HeroCopy.BadgeText != "Новая подпись" {
 		t.Fatalf("public hero copy after update = %#v", updated.HeroCopy)
 	}
-	if updated.HeroCopy.Point1 != DefaultHeroPoint1 || updated.HeroCopy.Lead != DefaultHeroLead {
+	if updated.HeroCopy.Point1 != russianDefaults.Point1 || updated.HeroCopy.Lead != russianDefaults.Lead {
 		t.Fatalf("omitted fields did not fall back to defaults: %#v", updated.HeroCopy)
 	}
 

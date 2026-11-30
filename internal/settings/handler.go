@@ -227,11 +227,13 @@ func (h *Handler) GetPublic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Only the public home page welcome block is localized. The stored values
-	// stay untouched, and the admin endpoints keep returning the full
-	// "Russian | Spanish" strings.
+	// Only the public home page welcome block and the gallery title block are
+	// localized. The stored values stay untouched, and the admin endpoints keep
+	// returning the full "Russian | Spanish" strings.
 	value = h.sanitizeAssets(value)
-	value.HeroCopy = LocalizeHeroCopy(value.HeroCopy, RequestLanguage(r))
+	language := RequestLanguage(r)
+	value.HeroCopy = LocalizeHeroCopy(value.HeroCopy, language)
+	value.GalleryCopy = LocalizeGalleryCopy(value.GalleryCopy, language)
 
 	// The language can come from Accept-Language when no explicit "lang"
 	// parameter is present, so shared caches must split the response by it.

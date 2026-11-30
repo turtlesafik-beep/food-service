@@ -1164,6 +1164,12 @@ p {
     line-height: 1;
 }
 
+/* "Price on request" is a longer static label than a numeric price. Keep it a
+   little more compact on desktop; the mobile size already matches at 26px. */
+.dish-price.dish-price-unknown {
+    font-size: 26px;
+}
+
 .dish-weight {
     display: block;
     margin-top: 6px;

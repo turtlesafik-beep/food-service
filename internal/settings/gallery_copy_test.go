@@ -9,16 +9,19 @@ import (
 	"testing"
 )
 
-// These strings are the exact texts displayed by the original gallery markup.
-// Keeping them in a test makes an accidental change to the protected defaults
-// immediately visible.
+// These strings are the exact texts displayed by the original gallery markup,
+// extended with the Spanish translation in the shared "Russian | Spanish"
+// format. Keeping them in a test makes an accidental change to the protected
+// defaults immediately visible.
 func TestDefaultGalleryCopyMatchesOriginalMarkup(t *testing.T) {
 	want := GalleryCopy{
-		Eyebrow:     "Наши мероприятия",
-		Title:       "Вкусные",
-		TitleAccent: "воспоминания",
+		Eyebrow:     "Наши мероприятия | Nuestros eventos",
+		Title:       "Вкусные | Deliciosos",
+		TitleAccent: "воспоминания | recuerdos",
 		Lead: "Свадьбы, дни рождения и юбилеи, для которых мы готовили и накрывали столы. " +
-			"Нажмите на фотографию, чтобы рассмотреть её крупнее.",
+			"Нажмите на фотографию, чтобы рассмотреть её крупнее. | " +
+			"Bodas, cumpleaños y aniversarios para los que preparamos la comida y montamos las mesas. " +
+			"Elige una fotografía para verla más de cerca.",
 	}
 
 	if DefaultGalleryCopy != want {
@@ -396,8 +399,9 @@ func TestPublicHandlerReturnsEffectiveGalleryCopy(t *testing.T) {
 	if err := json.NewDecoder(recorder.Body).Decode(&initial); err != nil {
 		t.Fatalf("decode public settings: %v", err)
 	}
-	if initial.GalleryCopy != DefaultGalleryCopy {
-		t.Fatalf("public gallery copy = %#v, want %#v", initial.GalleryCopy, DefaultGalleryCopy)
+	russianDefaults := LocalizeGalleryCopy(DefaultGalleryCopy, LanguageRU)
+	if initial.GalleryCopy != russianDefaults {
+		t.Fatalf("public gallery copy = %#v, want Russian defaults %#v", initial.GalleryCopy, russianDefaults)
 	}
 
 	if _, err := service.Update(UpdateInput{
@@ -422,7 +426,8 @@ func TestPublicHandlerReturnsEffectiveGalleryCopy(t *testing.T) {
 	if updated.GalleryCopy.Title != "Новый заголовок" || updated.GalleryCopy.Lead != "Новое описание" {
 		t.Fatalf("public gallery copy after update = %#v", updated.GalleryCopy)
 	}
-	if updated.GalleryCopy.Eyebrow != DefaultGalleryEyebrow || updated.GalleryCopy.TitleAccent != DefaultGalleryTitleAccent {
+	if updated.GalleryCopy.Eyebrow != LocalizeText(DefaultGalleryEyebrow, LanguageRU) ||
+		updated.GalleryCopy.TitleAccent != LocalizeText(DefaultGalleryTitleAccent, LanguageRU) {
 		t.Fatalf("omitted fields did not fall back to defaults: %#v", updated.GalleryCopy)
 	}
 
@@ -449,6 +454,104 @@ func TestPublicHandlerReturnsEffectiveGalleryCopy(t *testing.T) {
 	}
 	if hidden.GalleryCopy.Title != "Новый заголовок" {
 		t.Fatalf("public main title = %q, want the saved value", hidden.GalleryCopy.Title)
+	}
+}
+
+func TestPublicHandlerLocalizesGalleryCopy(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service}
+
+	if _, err := service.Update(UpdateInput{
+		GalleryCopy: &GalleryCopyInput{
+			Eyebrow:     galleryString("Только русский"),
+			Title:       galleryString("Моя галерея | Mi galería"),
+			TitleAccent: galleryString("Акцент | "),
+			Lead:        galleryString("Описание | Descripción"),
+		},
+	}); err != nil {
+		t.Fatalf("save gallery copy: %v", err)
+	}
+
+	spanish := decodePublicSettings(t, handler, "/api/settings?lang=es")
+	if spanish.GalleryCopy.Title != "Mi galería" ||
+		spanish.GalleryCopy.Lead != "Descripción" {
+		t.Fatalf("Spanish gallery copy = %#v", spanish.GalleryCopy)
+	}
+	if spanish.GalleryCopy.Eyebrow != "Только русский" {
+		t.Fatalf("text without separator = %q, want the original", spanish.GalleryCopy.Eyebrow)
+	}
+	if spanish.GalleryCopy.TitleAccent != "Акцент" {
+		t.Fatalf("empty Spanish part = %q, want the Russian original", spanish.GalleryCopy.TitleAccent)
+	}
+
+	russian := decodePublicSettings(t, handler, "/api/settings?lang=ru")
+	if russian.GalleryCopy.Title != "Моя галерея" ||
+		russian.GalleryCopy.Lead != "Описание" ||
+		russian.GalleryCopy.Eyebrow != "Только русский" ||
+		russian.GalleryCopy.TitleAccent != "Акцент" {
+		t.Fatalf("Russian gallery copy = %#v", russian.GalleryCopy)
+	}
+}
+
+func TestResetGalleryCopyPublicDefaultsAreLocalized(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service}
+
+	reset := true
+	if _, err := service.Update(UpdateInput{ResetGalleryCopy: &reset}); err != nil {
+		t.Fatalf("reset gallery copy: %v", err)
+	}
+
+	spanish := decodePublicSettings(t, handler, "/api/settings?lang=es")
+	wantSpanish := GalleryCopy{
+		Eyebrow:     "Nuestros eventos",
+		Title:       "Deliciosos",
+		TitleAccent: "recuerdos",
+		Lead: "Bodas, cumpleaños y aniversarios para los que preparamos la comida y montamos las mesas. " +
+			"Elige una fotografía para verla más de cerca.",
+	}
+	if spanish.GalleryCopy != wantSpanish {
+		t.Fatalf("Spanish default gallery copy = %#v, want %#v", spanish.GalleryCopy, wantSpanish)
+	}
+
+	russian := decodePublicSettings(t, handler, "/api/settings?lang=ru")
+	wantRussian := GalleryCopy{
+		Eyebrow:     "Наши мероприятия",
+		Title:       "Вкусные",
+		TitleAccent: "воспоминания",
+		Lead: "Свадьбы, дни рождения и юбилеи, для которых мы готовили и накрывали столы. " +
+			"Нажмите на фотографию, чтобы рассмотреть её крупнее.",
+	}
+	if russian.GalleryCopy != wantRussian {
+		t.Fatalf("Russian default gallery copy = %#v, want %#v", russian.GalleryCopy, wantRussian)
+	}
+}
+
+func TestAdminGalleryCopyKeepsFullBilingualString(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service}
+
+	full := "Моя галерея | Mi galería"
+	if _, err := service.Update(UpdateInput{
+		GalleryCopy: &GalleryCopyInput{Title: galleryString(full)},
+	}); err != nil {
+		t.Fatalf("save gallery copy: %v", err)
+	}
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/settings", nil)
+	request.Header.Set("Accept-Language", "es-ES,es;q=0.9")
+	handler.GetAdmin(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("admin settings status = %d", recorder.Code)
+	}
+
+	var value SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&value); err != nil {
+		t.Fatalf("decode admin settings: %v", err)
+	}
+	if value.GalleryCopy.Title != full {
+		t.Fatalf("admin title = %q, want the full stored string %q", value.GalleryCopy.Title, full)
 	}
 }
 

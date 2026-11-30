@@ -114,8 +114,76 @@ func TestLocalizeHeroCopyTranslatesBuiltInDefaults(t *testing.T) {
 	}
 
 	// The Russian output keeps every original text unchanged.
-	if got := LocalizeHeroCopy(DefaultHeroCopy, LanguageRU); got != DefaultHeroCopy {
-		t.Fatalf("Russian defaults = %#v, want %#v", got, DefaultHeroCopy)
+	wantRussian := HeroCopy{
+		Eyebrow:     "Домашняя кухня · готовим с душой",
+		Title:       "Вкусная еда,",
+		TitleAccent: "как дома",
+		Lead: "Спокойный домашний вкус, понятный состав и аккуратная подача. " +
+			"Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов.",
+		Point1:     "Свежие продукты",
+		Point2:     "Понятный состав",
+		Point3:     "Готовим под заказ",
+		BadgeLabel: "Сегодня",
+		BadgeText:  "Готовим под заказ",
+	}
+	if got := LocalizeHeroCopy(DefaultHeroCopy, LanguageRU); got != wantRussian {
+		t.Fatalf("Russian defaults = %#v, want %#v", got, wantRussian)
+	}
+}
+
+func TestResetHeroCopyRestoresBilingualDefaultsAndLocalizesBothLanguages(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service}
+
+	reset := true
+	value, err := service.Update(UpdateInput{ResetHeroCopy: &reset})
+	if err != nil {
+		t.Fatalf("reset hero copy: %v", err)
+	}
+	if value.HeroCopy != DefaultHeroCopy {
+		t.Fatalf("hero copy after reset = %#v, want %#v", value.HeroCopy, DefaultHeroCopy)
+	}
+
+	// Every restored built-in text keeps the full "Russian | Spanish" form.
+	for name, field := range map[string]string{
+		"eyebrow":      value.HeroCopy.Eyebrow,
+		"title":        value.HeroCopy.Title,
+		"title accent": value.HeroCopy.TitleAccent,
+		"lead":         value.HeroCopy.Lead,
+		"point 1":      value.HeroCopy.Point1,
+		"point 2":      value.HeroCopy.Point2,
+		"point 3":      value.HeroCopy.Point3,
+		"badge label":  value.HeroCopy.BadgeLabel,
+		"badge text":   value.HeroCopy.BadgeText,
+	} {
+		if !strings.Contains(field, " | ") {
+			t.Errorf("%s after reset = %q, want a bilingual value", name, field)
+		}
+	}
+
+	spanish := decodePublicSettings(t, handler, "/api/settings?lang=es")
+	if spanish.HeroCopy != heroCopySpanish {
+		t.Fatalf("Spanish defaults after reset = %#v, want %#v", spanish.HeroCopy, heroCopySpanish)
+	}
+
+	russian := decodePublicSettings(t, handler, "/api/settings?lang=ru")
+	if want := LocalizeHeroCopy(DefaultHeroCopy, LanguageRU); russian.HeroCopy != want {
+		t.Fatalf("Russian defaults after reset = %#v, want %#v", russian.HeroCopy, want)
+	}
+
+	// A later custom value does not consume the originals: resetting again
+	// restores the exact same bilingual texts.
+	if _, err := service.Update(UpdateInput{
+		HeroCopy: &HeroCopyInput{Title: heroString("Временный заголовок")},
+	}); err != nil {
+		t.Fatalf("save temporary hero copy: %v", err)
+	}
+	value, err = service.Update(UpdateInput{ResetHeroCopy: &reset})
+	if err != nil {
+		t.Fatalf("reset hero copy again: %v", err)
+	}
+	if value.HeroCopy != DefaultHeroCopy {
+		t.Fatalf("hero copy after second reset = %#v, want %#v", value.HeroCopy, DefaultHeroCopy)
 	}
 }
 
@@ -145,8 +213,8 @@ func TestPublicHandlerLocalizesOnlyWelcomeCopy(t *testing.T) {
 	if russian.HeroCopy.Title != "Заголовок" || russian.HeroCopy.Lead != "Описание" {
 		t.Fatalf("Russian hero copy = %#v", russian.HeroCopy)
 	}
-	if russian.HeroCopy.Point1 != DefaultHeroPoint1 {
-		t.Fatalf("Russian default point = %q, want %q", russian.HeroCopy.Point1, DefaultHeroPoint1)
+	if russian.HeroCopy.Point1 != LocalizeText(DefaultHeroPoint1, LanguageRU) {
+		t.Fatalf("Russian default point = %q, want %q", russian.HeroCopy.Point1, LocalizeText(DefaultHeroPoint1, LanguageRU))
 	}
 }
 

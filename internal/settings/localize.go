@@ -121,6 +121,19 @@ func localizeHeroField(value, language, russianDefault, spanishDefault string) s
 	return LocalizeText(value, language)
 }
 
+// LocalizeGalleryCopy produces the public gallery title block for the requested
+// language. The built-in defaults and the administrator overrides both use the
+// same "Russian | Spanish" format, so the shared LocalizeText primitive handles
+// every field. The stored settings are never modified.
+func LocalizeGalleryCopy(value GalleryCopy, language string) GalleryCopy {
+	return GalleryCopy{
+		Eyebrow:     LocalizeText(value.Eyebrow, language),
+		Title:       LocalizeText(value.Title, language),
+		TitleAccent: LocalizeText(value.TitleAccent, language),
+		Lead:        LocalizeText(value.Lead, language),
+	}
+}
+
 // LocalizeHeroCopy produces the public welcome block for the requested
 // language. The stored settings are never modified: this only builds the
 // response body of the public settings endpoint.

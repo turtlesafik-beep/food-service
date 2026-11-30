@@ -29,8 +29,10 @@
         return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
     }
 
-    function formatPrice(value, currency) {
-        return hasPrice(value) ? formatMoney(value, currency) : "Стоимость уточняется";
+    function formatPrice(value, currency, unknownText) {
+        return hasPrice(value)
+            ? formatMoney(value, currency)
+            : (typeof unknownText === "string" ? unknownText : "Стоимость уточняется");
     }
 
     // Accepts either the raw localStorage string or an already parsed value.

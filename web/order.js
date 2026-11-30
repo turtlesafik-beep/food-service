@@ -1,6 +1,117 @@
 "use strict";
 
 const root = document.querySelector("#order-root");
+const langCore = window.FoodServiceLang;
+
+// Static order page copy only. Dish names, ingredients and every other value
+// stored with the order are never translated or rewritten here. The language
+// itself comes from the shared lang-core.js choice used by the rest of the site.
+const ORDER_TEXT = {
+    ru: {
+        pageTitle: "Ваш заказ",
+        backToMenu: "В меню",
+        loading: "Загружаем заказ…",
+        footer: "Домашняя кухня · Food Service",
+        backHome: "на главную",
+        orderBrand: "Заказ",
+        orderTitle: "Ваш заказ",
+        orderNumber: "Номер заказа",
+        dishes: "Блюда",
+        dishColumn: "Блюдо",
+        priceColumn: "Цена",
+        quantityColumn: "Кол-во",
+        totalColumn: "Сумма",
+        total: "Итого",
+        productsTitle: "Продукты, которые нужно купить",
+        productsNote: "Отмечайте купленные продукты — галочки сохранятся в этом браузере.",
+        noProducts: "Для этого заказа продукты не требуются.",
+        linkTitle: "Ссылка на заказ",
+        copy: "Копировать",
+        linkNote: "Сохраните эту ссылку — по ней заказ можно открыть снова.",
+        printPdf: "Печать / Сохранить PDF",
+        copyLink: "Скопировать ссылку",
+        copied: "Скопировано",
+        linkCopied: "Ссылка скопирована",
+        copyPrompt: "Скопируйте ссылку вручную:",
+        retry: "Обновить",
+        priceOnRequest: "Стоимость уточняется",
+        weightGrams: "г",
+        unitG: "г",
+        unitMl: "мл",
+        unitPcs: "шт",
+        errorIncompleteTitle: "Ссылка неполная",
+        errorIncompleteText: "Откройте ссылку на заказ из сообщения или скопируйте её полностью.",
+        errorNotFoundTitle: "Заказ не найден",
+        errorNotFoundText: "Проверьте ссылку. Возможно, она скопирована не полностью.",
+        errorLoadTitle: "Не удалось загрузить заказ",
+        errorLoadStatus: "Сервер вернул ошибку {status}. Попробуйте обновить страницу.",
+        errorLoadNetwork: "Проверьте подключение к интернету и обновите страницу."
+    },
+    es: {
+        pageTitle: "Tu pedido",
+        backToMenu: "Ir al menú",
+        loading: "Cargando el pedido…",
+        footer: "Cocina casera · Food Service",
+        backHome: "al inicio",
+        orderBrand: "Pedido",
+        orderTitle: "Tu pedido",
+        orderNumber: "Número de pedido",
+        dishes: "Platos",
+        dishColumn: "Plato",
+        priceColumn: "Precio",
+        quantityColumn: "Cant.",
+        totalColumn: "Importe",
+        total: "Total",
+        productsTitle: "Productos que debes comprar",
+        productsNote: "Marca los productos que hayas comprado; las casillas se guardarán en este navegador.",
+        noProducts: "Este pedido no requiere productos.",
+        linkTitle: "Enlace del pedido",
+        copy: "Copiar",
+        linkNote: "Guarda este enlace para volver a abrir el pedido.",
+        printPdf: "Imprimir / Guardar PDF",
+        copyLink: "Copiar enlace",
+        copied: "Copiado",
+        linkCopied: "Enlace copiado",
+        copyPrompt: "Copia el enlace manualmente:",
+        retry: "Actualizar",
+        priceOnRequest: "Precio a consultar",
+        weightGrams: "g",
+        unitG: "g",
+        unitMl: "ml",
+        unitPcs: "ud",
+        errorIncompleteTitle: "Enlace incompleto",
+        errorIncompleteText: "Abre el enlace del pedido desde el mensaje o cópialo por completo.",
+        errorNotFoundTitle: "Pedido no encontrado",
+        errorNotFoundText: "Comprueba el enlace. Es posible que no se haya copiado por completo.",
+        errorLoadTitle: "No se pudo cargar el pedido",
+        errorLoadStatus: "El servidor devolvió el error {status}. Intenta actualizar la página.",
+        errorLoadNetwork: "Comprueba tu conexión a internet y actualiza la página."
+    }
+};
+
+let currentLanguage = langCore.current();
+langCore.applyDocument(currentLanguage);
+
+function orderText(key, replacements = {}) {
+    const dictionary = ORDER_TEXT[currentLanguage] || ORDER_TEXT.ru;
+    const value = dictionary[key] ?? ORDER_TEXT.ru[key] ?? "";
+
+    return Object.entries(replacements).reduce(
+        (text, [name, replacement]) => text.replaceAll(`{${name}}`, replacement),
+        value
+    );
+}
+
+function applyStaticCopy() {
+    document.documentElement.lang = currentLanguage;
+    document.title = `${orderText("pageTitle")} — Food Service`;
+
+    document.querySelectorAll("[data-order-text]").forEach((element) => {
+        element.textContent = orderText(element.dataset.orderText);
+    });
+
+    updateBrand();
+}
 
 const CURRENCY_FORMATS = {
     RUB: { prefix: "", suffix: " ₽" },
@@ -33,13 +144,14 @@ const state = {
 };
 
 const UNIT_LABELS = {
-    g: "г",
-    ml: "мл",
-    pcs: "шт"
+    g: "unitG",
+    ml: "unitMl",
+    pcs: "unitPcs"
 };
 
 function unitLabel(unit) {
-    return UNIT_LABELS[unit] || unit;
+    const key = UNIT_LABELS[unit];
+    return key ? orderText(key) : unit;
 }
 
 function escapeHtml(value) {
@@ -62,7 +174,7 @@ function formatMoney(value) {
 }
 
 function formatPrice(value) {
-    return hasPrice(value) ? formatMoney(value) : "Стоимость уточняется";
+    return hasPrice(value) ? formatMoney(value) : orderText("priceOnRequest");
 }
 
 function showPrices() {
@@ -106,7 +218,7 @@ function updateBrand() {
 
     const brandLink = document.querySelector("[data-brand-link]");
     if (brandLink) {
-        brandLink.setAttribute("aria-label", `${brandName} — на главную`);
+        brandLink.setAttribute("aria-label", `${brandName} — ${orderText("backHome")}`);
     }
 
     const mark = document.querySelector("[data-brand-mark]");
@@ -164,7 +276,7 @@ function formatDate(value) {
         return value;
     }
 
-    return date.toLocaleString("ru-RU", {
+    return date.toLocaleString(currentLanguage === "es" ? "es-ES" : "ru-RU", {
         day: "2-digit",
         month: "long",
         year: "numeric",
@@ -212,7 +324,7 @@ function showError(title, message) {
         <div class="order-error">
             <h1>${escapeHtml(title)}</h1>
             <p>${escapeHtml(message)}</p>
-            <button class="order-button" type="button" id="retry-button">Обновить</button>
+            <button class="order-button" type="button" id="retry-button">${escapeHtml(orderText("retry"))}</button>
         </div>
     `;
 
@@ -229,7 +341,7 @@ function renderOrder(order, token) {
         <tr>
             <td>
                 <div class="order-item-name">${escapeHtml(item.dish_name)}</div>
-                ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} г</div>` : ""}
+                ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} ${escapeHtml(orderText("weightGrams"))}</div>` : ""}
             </td>
             ${pricesVisible ? `<td class="num">${formatPrice(item.unit_price)}</td>` : ""}
             <td class="num">${item.quantity}</td>
@@ -271,26 +383,26 @@ function renderOrder(order, token) {
         <article class="order-card">
             <header class="order-header">
                 <div>
-                    <div class="order-brand">Заказ</div>
-                    <h1 class="order-title">Ваш заказ</h1>
+                    <div class="order-brand">${escapeHtml(orderText("orderBrand"))}</div>
+                    <h1 class="order-title">${escapeHtml(orderText("orderTitle"))}</h1>
                     <p class="order-subtitle">${formatDate(order.created_at)}</p>
                 </div>
                 <div class="order-number">
-                    Номер заказа
+                    ${escapeHtml(orderText("orderNumber"))}
                     <strong>#${order.order_id}</strong>
                 </div>
             </header>
 
             <section class="order-section">
-                <h2>Блюда</h2>
+                <h2>${escapeHtml(orderText("dishes"))}</h2>
                 <div class="order-table-wrap">
                     <table class="order-table">
                         <thead>
                             <tr>
-                                <th>Блюдо</th>
-                                ${pricesVisible ? `<th class="num">Цена</th>` : ""}
-                                <th class="num">Кол-во</th>
-                                ${pricesVisible ? `<th class="num">Сумма</th>` : ""}
+                                <th>${escapeHtml(orderText("dishColumn"))}</th>
+                                ${pricesVisible ? `<th class="num">${escapeHtml(orderText("priceColumn"))}</th>` : ""}
+                                <th class="num">${escapeHtml(orderText("quantityColumn"))}</th>
+                                ${pricesVisible ? `<th class="num">${escapeHtml(orderText("totalColumn"))}</th>` : ""}
                             </tr>
                         </thead>
                         <tbody>
@@ -300,35 +412,35 @@ function renderOrder(order, token) {
                 </div>
                 ${pricesVisible ? `
                     <div class="order-total">
-                        Итого
+                        ${escapeHtml(orderText("total"))}
                         <strong>${formatPrice(order.total)}</strong>
                     </div>
                 ` : ""}
             </section>
 
             <section class="order-section">
-                <h2>Продукты, которые нужно купить</h2>
+                <h2>${escapeHtml(orderText("productsTitle"))}</h2>
                 ${ingredients
                     ? `<ul class="shopping-list">${ingredients}</ul>
-                       <p class="order-note">Отмечайте купленные продукты — галочки сохранятся в этом браузере.</p>`
-                    : `<p class="order-note">Для этого заказа продукты не требуются.</p>`}
+                       <p class="order-note">${escapeHtml(orderText("productsNote"))}</p>`
+                    : `<p class="order-note">${escapeHtml(orderText("noProducts"))}</p>`}
             </section>
 
             <section class="order-section order-link-section">
-                <h2>Ссылка на заказ</h2>
+                <h2>${escapeHtml(orderText("linkTitle"))}</h2>
                 <div class="order-link-box">
                     <a href="${escapeHtml(currentLink)}">${escapeHtml(currentLink)}</a>
-                    <button class="order-button" type="button" id="copy-link">Копировать</button>
+                    <button class="order-button" type="button" id="copy-link">${escapeHtml(orderText("copy"))}</button>
                 </div>
-                <p class="order-note">Сохраните эту ссылку — по ней заказ можно открыть снова.</p>
+                <p class="order-note">${escapeHtml(orderText("linkNote"))}</p>
             </section>
 
             <div class="order-actions">
                 <button class="order-button order-button-primary" type="button" id="print-order">
-                    Печать / Сохранить PDF
+                    ${escapeHtml(orderText("printPdf"))}
                 </button>
                 <button class="order-button" type="button" id="copy-link-bottom">
-                    Скопировать ссылку
+                    ${escapeHtml(orderText("copyLink"))}
                 </button>
             </div>
         </article>
@@ -340,14 +452,14 @@ function renderOrder(order, token) {
         const bottomButton = root.querySelector("#copy-link-bottom");
 
         if (copied) {
-            if (button) button.textContent = "Скопировано";
-            if (bottomButton) bottomButton.textContent = "Ссылка скопирована";
+            if (button) button.textContent = orderText("copied");
+            if (bottomButton) bottomButton.textContent = orderText("linkCopied");
             window.setTimeout(() => {
-                if (button) button.textContent = "Копировать";
-                if (bottomButton) bottomButton.textContent = "Скопировать ссылку";
+                if (button) button.textContent = orderText("copy");
+                if (bottomButton) bottomButton.textContent = orderText("copyLink");
             }, 2500);
         } else {
-            window.prompt("Скопируйте ссылку вручную:", currentLink);
+            window.prompt(orderText("copyPrompt"), currentLink);
         }
     };
 
@@ -380,12 +492,13 @@ function renderOrder(order, token) {
 }
 
 async function main() {
+    applyStaticCopy();
     await loadSettings();
 
     const token = getToken();
 
     if (!token) {
-        showError("Ссылка неполная", "Откройте ссылку на заказ из сообщения или скопируйте её полностью.");
+        showError(orderText("errorIncompleteTitle"), orderText("errorIncompleteText"));
         return;
     }
 
@@ -393,19 +506,22 @@ async function main() {
         const response = await fetch(`/api/orders/${encodeURIComponent(token)}`, { cache: "no-store" });
 
         if (response.status === 404) {
-            showError("Заказ не найден", "Проверьте ссылку. Возможно, она скопирована не полностью.");
+            showError(orderText("errorNotFoundTitle"), orderText("errorNotFoundText"));
             return;
         }
 
         if (!response.ok) {
-            showError("Не удалось загрузить заказ", `Сервер вернул ошибку ${response.status}. Попробуйте обновить страницу.`);
+            showError(
+                orderText("errorLoadTitle"),
+                orderText("errorLoadStatus", { status: response.status })
+            );
             return;
         }
 
         const order = await response.json();
         renderOrder(order, token);
     } catch (error) {
-        showError("Не удалось загрузить заказ", "Проверьте подключение к интернету и обновите страницу.");
+        showError(orderText("errorLoadTitle"), orderText("errorLoadNetwork"));
     }
 }
 

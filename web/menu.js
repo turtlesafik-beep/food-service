@@ -78,6 +78,9 @@ const STATIC_TEXT = {
         menuNoteNoPrices: "Все блюда доступны для заказа. Состав указан за одну порцию.",
         menuSwitch: "← Выбрать другое меню",
         filterAll: "Все",
+        dishDetails: "Подробнее",
+        dishCollapse: "Свернуть",
+        priceOnRequest: "Стоимость уточняется",
         loadingMenu: "Загружаем",
         howEyebrow: "Как это работает",
         howTitle: "Три спокойных шага",
@@ -94,7 +97,39 @@ const STATIC_TEXT = {
         contactsNote: "Нажмите на контакт, чтобы скопировать его значение.",
         footerTagline: "Домашняя кухня с понятным составом и аккуратной подачей.",
         footerOrders: "Заказы принимаются на сайте.",
-        footerMenu: "К меню"
+        footerMenu: "К меню",
+        cartGoMenu: "Перейти к меню",
+        cartSubmit: "Отправить",
+        cartEyebrow: "Ваш заказ",
+        cartTitle: "Корзина",
+        cartEmptyTitle: "В корзине пока пусто",
+        cartEmptyText: "Выберите блюда из меню — они появятся здесь.",
+        checkoutEyebrow: "Оформление",
+        checkoutTitle: "Отправить заказ",
+        checkoutClose: "Закрыть оформление",
+        checkoutNameLabel: "Имя *",
+        checkoutNamePlaceholder: "Как к вам обращаться",
+        checkoutPhoneLabel: "Телефон / WhatsApp *",
+        checkoutPhonePlaceholder: "+7 999 000-00-00",
+        checkoutCommentLabel: "Комментарий",
+        checkoutCommentPlaceholder: "Пожелания к заказу — необязательно",
+        checkoutBack: "Вернуться в корзину",
+        checkoutSubmit: "Отправить заказ",
+        checkoutSubmitting: "Отправляем…",
+        checkoutHintPrices: "Сумма и состав заказа проверяются на сервере. После отправки откроется страница с секретной ссылкой на заказ.",
+        checkoutHintNoPrices: "Состав заказа проверяется на сервере. После отправки откроется страница с секретной ссылкой на заказ.",
+        checkoutEmpty: "Корзина пуста",
+        checkoutSummaryTitle: "Ваш заказ",
+        checkoutTotal: "Итого",
+        checkoutToastEmpty: "Корзина пуста.",
+        checkoutErrorName: "Укажите имя.",
+        checkoutErrorPhone: "Укажите телефон или WhatsApp.",
+        checkoutErrorCartEmpty: "Корзина пуста. Вернитесь в меню и выберите блюда.",
+        checkoutErrorDishUnavailable: "Одно из блюд стало недоступно. Мы обновили меню — проверьте корзину.",
+        checkoutErrorQuantity: "Проверьте количество блюд в корзине.",
+        checkoutErrorSubmit: "Не удалось отправить заказ. Попробуйте ещё раз.",
+        checkoutErrorNetwork: "Не удалось связаться с сервером. Проверьте соединение и попробуйте снова.",
+        checkoutErrorMissingLink: "Сервер не вернул ссылку на заказ."
     },
     es: {
         navMenu: "Menú",
@@ -111,6 +146,9 @@ const STATIC_TEXT = {
         menuNoteNoPrices: "Todos los platos se pueden pedir. Los ingredientes se indican por ración.",
         menuSwitch: "← Elegir otro menú",
         filterAll: "Todos",
+        dishDetails: "Más información",
+        dishCollapse: "Ocultar",
+        priceOnRequest: "Precio a consultar",
         loadingMenu: "Cargando",
         howEyebrow: "Cómo funciona",
         howTitle: "Tres pasos sencillos",
@@ -127,7 +165,39 @@ const STATIC_TEXT = {
         contactsNote: "Pulsa un contacto para copiar su valor.",
         footerTagline: "Cocina casera con ingredientes claros y una presentación cuidada.",
         footerOrders: "Los pedidos se realizan en el sitio web.",
-        footerMenu: "Ir al menú"
+        footerMenu: "Ir al menú",
+        cartGoMenu: "Ir al menú",
+        cartSubmit: "Enviar",
+        cartEyebrow: "Tu pedido",
+        cartTitle: "Carrito",
+        cartEmptyTitle: "El carrito está vacío",
+        cartEmptyText: "Elige platos del menú y aparecerán aquí.",
+        checkoutEyebrow: "Pedido",
+        checkoutTitle: "Enviar pedido",
+        checkoutClose: "Cerrar el pedido",
+        checkoutNameLabel: "Nombre *",
+        checkoutNamePlaceholder: "¿Cómo te llamas?",
+        checkoutPhoneLabel: "Teléfono / WhatsApp *",
+        checkoutPhonePlaceholder: "+7 999 000-00-00",
+        checkoutCommentLabel: "Comentario",
+        checkoutCommentPlaceholder: "Indicaciones para el pedido (opcional)",
+        checkoutBack: "Volver al carrito",
+        checkoutSubmit: "Enviar pedido",
+        checkoutSubmitting: "Enviando…",
+        checkoutHintPrices: "El importe y los ingredientes del pedido se comprueban en el servidor. Tras enviarlo, se abrirá una página con un enlace secreto al pedido.",
+        checkoutHintNoPrices: "Los ingredientes del pedido se comprueban en el servidor. Tras enviarlo, se abrirá una página con un enlace secreto al pedido.",
+        checkoutEmpty: "El carrito está vacío",
+        checkoutSummaryTitle: "Tu pedido",
+        checkoutTotal: "Total",
+        checkoutToastEmpty: "El carrito está vacío.",
+        checkoutErrorName: "Indica tu nombre.",
+        checkoutErrorPhone: "Indica tu teléfono o WhatsApp.",
+        checkoutErrorCartEmpty: "El carrito está vacío. Vuelve al menú y elige platos.",
+        checkoutErrorDishUnavailable: "Uno de los platos ya no está disponible. Hemos actualizado el menú; revisa el carrito.",
+        checkoutErrorQuantity: "Comprueba la cantidad de platos del carrito.",
+        checkoutErrorSubmit: "No se pudo enviar el pedido. Inténtalo de nuevo.",
+        checkoutErrorNetwork: "No se pudo conectar con el servidor. Comprueba la conexión e inténtalo de nuevo.",
+        checkoutErrorMissingLink: "El servidor no devolvió el enlace del pedido."
     }
 };
 
@@ -139,6 +209,64 @@ function staticText(key) {
 function menuLabel(menu) {
     const labels = MENU_LABELS[menu];
     return labels ? (labels[currentLanguage] || labels.ru) : "";
+}
+
+// The checkout modal lives in index.html, so its labels, placeholders and the
+// hint are updated here instead of being re-rendered. Form values are never
+// touched, which keeps the visitor's draft while the language changes.
+function applyCheckoutCopy() {
+    if (checkoutEyebrow) {
+        checkoutEyebrow.textContent = staticText("checkoutEyebrow");
+    }
+    if (checkoutTitle) {
+        checkoutTitle.textContent = staticText("checkoutTitle");
+    }
+    if (checkoutClose) {
+        checkoutClose.setAttribute("aria-label", staticText("checkoutClose"));
+    }
+    if (customerNameLabel) {
+        customerNameLabel.textContent = staticText("checkoutNameLabel");
+    }
+    if (customerName) {
+        customerName.placeholder = staticText("checkoutNamePlaceholder");
+    }
+    if (customerPhoneLabel) {
+        customerPhoneLabel.textContent = staticText("checkoutPhoneLabel");
+    }
+    if (customerPhone) {
+        customerPhone.placeholder = staticText("checkoutPhonePlaceholder");
+    }
+    if (customerCommentLabel) {
+        customerCommentLabel.textContent = staticText("checkoutCommentLabel");
+    }
+    if (customerComment) {
+        customerComment.placeholder = staticText("checkoutCommentPlaceholder");
+    }
+    if (checkoutBack) {
+        checkoutBack.textContent = staticText("checkoutBack");
+    }
+    if (checkoutSubmit) {
+        checkoutSubmit.textContent = staticText(
+            state.isSubmitting ? "checkoutSubmitting" : "checkoutSubmit"
+        );
+    }
+    if (checkoutHint) {
+        checkoutHint.textContent = staticText(
+            showPrices() ? "checkoutHintPrices" : "checkoutHintNoPrices"
+        );
+    }
+
+    // Re-translate visible checkout errors in place; the entered form values
+    // stay untouched.
+    [nameError, phoneError, checkoutError].forEach((element) => {
+        if (element && !element.hidden && element.dataset.textKey) {
+            element.textContent = staticText(element.dataset.textKey);
+        }
+    });
+
+    if (state.isCheckoutOpen) {
+        renderCheckoutSummary();
+    }
 }
 
 const menuList = document.querySelector("#menu-list");
@@ -164,9 +292,15 @@ const checkoutError = document.querySelector("#checkout-error");
 const checkoutSubmit = document.querySelector("#checkout-submit");
 const checkoutBack = document.querySelector("#checkout-back");
 const checkoutClose = document.querySelector("#checkout-close");
+const checkoutEyebrow = document.querySelector("#checkout-modal .checkout-head .eyebrow");
+const checkoutTitle = document.querySelector("#checkout-title");
+const checkoutHint = document.querySelector("#checkout-hint");
 const customerName = document.querySelector("#customer-name");
 const customerPhone = document.querySelector("#customer-phone");
 const customerComment = document.querySelector("#customer-comment");
+const customerNameLabel = document.querySelector('label[for="customer-name"]');
+const customerPhoneLabel = document.querySelector('label[for="customer-phone"]');
+const customerCommentLabel = document.querySelector('label[for="customer-comment"]');
 const nameError = document.querySelector("#name-error");
 const phoneError = document.querySelector("#phone-error");
 const toastStack = document.querySelector("#toast-stack");
@@ -238,7 +372,7 @@ function formatMoney(value) {
 }
 
 function formatPrice(value) {
-    return cartCore.formatPrice(value, state.settings.currency);
+    return cartCore.formatPrice(value, state.settings.currency, staticText("priceOnRequest"));
 }
 
 function showPrices() {
@@ -459,6 +593,21 @@ function applyStaticCopy() {
         label.textContent = staticText("navCart");
     });
 
+    const cartEyebrow = document.querySelector("#cart-drawer .cart-head .eyebrow");
+    if (cartEyebrow) {
+        cartEyebrow.textContent = staticText("cartEyebrow");
+    }
+
+    const cartTitle = document.querySelector("#cart-title");
+    if (cartTitle) {
+        cartTitle.textContent = staticText("cartTitle");
+    }
+
+    const floatingCartTitle = document.querySelector(".floating-cart-title");
+    if (floatingCartTitle) {
+        floatingCartTitle.textContent = staticText("cartTitle");
+    }
+
     menuChoiceButtons.forEach((button) => {
         button.textContent = menuLabel(button.dataset.menuChoice);
     });
@@ -479,6 +628,21 @@ function applyStaticCopy() {
     if (menuSwitch) {
         menuSwitch.textContent = staticText("menuSwitch");
     }
+
+    // Relabel the already rendered details buttons in place, so a language
+    // switch updates both the collapsed and the expanded card immediately,
+    // even before the localized menu data finishes reloading.
+    document.querySelectorAll('.dish-details-button[data-action="details"]').forEach((button) => {
+        const expanded = button.getAttribute("aria-expanded") === "true";
+        button.textContent = staticText(expanded ? "dishCollapse" : "dishDetails");
+    });
+
+    // Prices without a value use a longer static label instead of a number.
+    // Refresh it in place so the rendered cards follow the language switch
+    // immediately, without waiting for the localized menu data.
+    document.querySelectorAll(".dish-price-unknown").forEach((element) => {
+        element.textContent = staticText("priceOnRequest");
+    });
 
     const howEyebrow = document.querySelector("#how-it-works .section-head .eyebrow");
     if (howEyebrow) {
@@ -536,6 +700,16 @@ function applyStaticCopy() {
     if (footerMenu) {
         footerMenu.textContent = staticText("footerMenu");
     }
+
+    // An open cart keeps its labels in sync when the language changes, without
+    // touching the stored cart contents.
+    if (state.isCartOpen) {
+        renderCartDrawer();
+    }
+
+    // Same for an open checkout modal. Only static copy changes; the draft
+    // values in the fields are left as the visitor typed them.
+    applyCheckoutCopy();
 }
 
 function updatePublicCopy({ preserveScroll = false } = {}) {
@@ -578,9 +752,9 @@ function updatePublicCopy({ preserveScroll = false } = {}) {
 
     const checkoutHint = document.querySelector("#checkout-hint");
     if (checkoutHint) {
-        checkoutHint.textContent = pricesVisible
-            ? "Сумма и состав заказа проверяются на сервере. После отправки откроется страница с секретной ссылкой на заказ."
-            : "Состав заказа проверяется на сервере. После отправки откроется страница с секретной ссылкой на заказ.";
+        checkoutHint.textContent = staticText(
+            pricesVisible ? "checkoutHintPrices" : "checkoutHintNoPrices"
+        );
     }
 
     renderContacts();
@@ -1116,7 +1290,7 @@ function dishCardHtml(dish) {
 
                 <div class="dish-footer">
                     <div class="dish-price-block">
-                        ${showPrices() ? `<span class="dish-price">${formatPrice(price)}</span>` : ""}
+                        ${showPrices() ? `<span class="dish-price${hasPrice(price) ? "" : " dish-price-unknown"}">${formatPrice(price)}</span>` : ""}
                         ${weight ? `<span class="dish-weight">${weight}</span>` : ""}
                     </div>
 
@@ -1126,7 +1300,7 @@ function dishCardHtml(dish) {
                             type="button"
                             data-action="details"
                             aria-expanded="false"
-                        >Подробнее</button>
+                        >${staticText("dishDetails")}</button>
                         <div
                             class="dish-cart-control"
                             data-dish-control="${dish.id}"
@@ -1738,7 +1912,7 @@ function handleMenuClick(event) {
     if (actionButton.dataset.action === "details") {
         const expanded = card.classList.toggle("is-expanded");
         actionButton.setAttribute("aria-expanded", String(expanded));
-        actionButton.textContent = expanded ? "Свернуть" : "Подробнее";
+        actionButton.textContent = staticText(expanded ? "dishCollapse" : "dishDetails");
         return;
     }
 
@@ -1840,9 +2014,9 @@ function renderCartDrawer() {
         cartBody.innerHTML = `
             <div class="cart-empty">
                 <div class="cart-empty-icon" aria-hidden="true">🌿</div>
-                <h3>В корзине пока пусто</h3>
-                <p>Выберите блюда из меню — они появятся здесь.</p>
-                <button class="button button-ghost" type="button" data-cart-action="go-menu">Перейти к меню</button>
+                <h3>${staticText("cartEmptyTitle")}</h3>
+                <p>${staticText("cartEmptyText")}</p>
+                <button class="button button-ghost" type="button" data-cart-action="go-menu">${staticText("cartGoMenu")}</button>
             </div>
         `;
         cartFoot.innerHTML = "";
@@ -1857,7 +2031,7 @@ function renderCartDrawer() {
             ${showPrices() ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
         </div>
         <button class="button button-primary" type="button" data-cart-action="checkout">
-            Отправить заказ
+            ${staticText("cartSubmit")}
         </button>
         <p class="cart-foot-hint">${
             showPrices()
@@ -1871,13 +2045,17 @@ function renderCheckoutSummary() {
     const details = getCartDetails();
 
     if (details.items.length === 0) {
-        checkoutSummary.innerHTML = `<p class="checkout-summary-title">Корзина пуста</p>`;
+        checkoutSummary.innerHTML = `<p class="checkout-summary-title">${escapeHtml(staticText("checkoutEmpty"))}</p>`;
         return;
     }
 
+    const portionLabel = currentLanguage === "es"
+        ? `${details.totalQuantity} ${details.totalQuantity === 1 ? "ración" : "raciones"}`
+        : `${details.totalQuantity} ${plural(details.totalQuantity, "порция", "порции", "порций")}`;
+
     checkoutSummary.innerHTML = `
         <p class="checkout-summary-title">
-            Ваш заказ · ${details.totalQuantity} ${plural(details.totalQuantity, "порция", "порции", "порций")}
+            ${escapeHtml(staticText("checkoutSummaryTitle"))} · ${portionLabel}
         </p>
         <ul class="checkout-summary-list">
             ${details.items.map((item) => `
@@ -1889,7 +2067,7 @@ function renderCheckoutSummary() {
         </ul>
         ${showPrices() ? `
             <div class="checkout-summary-total">
-                <span>Итого</span>
+                <span>${escapeHtml(staticText("checkoutTotal"))}</span>
                 <span>${formatPrice(details.total)}</span>
             </div>
         ` : ""}
@@ -1933,25 +2111,34 @@ function clearFieldError(input, errorElement) {
     if (errorElement) {
         errorElement.hidden = true;
         errorElement.textContent = "";
+        delete errorElement.dataset.textKey;
     }
     if (input) {
         input.removeAttribute("aria-invalid");
     }
 }
 
-function setFieldError(input, errorElement, message) {
+function setFieldError(input, errorElement, textKey) {
     if (errorElement) {
         errorElement.hidden = false;
-        errorElement.textContent = message;
+        errorElement.dataset.textKey = textKey;
+        errorElement.textContent = staticText(textKey);
     }
     if (input) {
         input.setAttribute("aria-invalid", "true");
     }
 }
 
+function setCheckoutError(textKey) {
+    checkoutError.hidden = false;
+    checkoutError.dataset.textKey = textKey;
+    checkoutError.textContent = staticText(textKey);
+}
+
 function clearCheckoutErrors() {
     checkoutError.hidden = true;
     checkoutError.textContent = "";
+    delete checkoutError.dataset.textKey;
     clearFieldError(customerName, nameError);
     clearFieldError(customerPhone, phoneError);
 }
@@ -1965,12 +2152,14 @@ function fillCheckoutDraft() {
 function setSubmitting(submitting) {
     state.isSubmitting = submitting;
     checkoutSubmit.disabled = submitting;
-    checkoutSubmit.textContent = submitting ? "Отправляем…" : "Отправить заказ";
+    checkoutSubmit.textContent = staticText(
+        submitting ? "checkoutSubmitting" : "checkoutSubmit"
+    );
 }
 
 function openCheckout() {
     if (state.cart.length === 0) {
-        toast("Корзина пуста.", "error");
+        toast(staticText("checkoutToastEmpty"), "error");
         renderCartDrawer();
         return;
     }
@@ -2008,21 +2197,21 @@ function closeCheckout({ restoreFocus = true } = {}) {
 
 function orderErrorMessage(message) {
     if (message === "customer name is required") {
-        return "Укажите имя.";
+        return "checkoutErrorName";
     }
     if (message === "customer phone is required") {
-        return "Укажите телефон или WhatsApp.";
+        return "checkoutErrorPhone";
     }
     if (message === "order must contain at least one item") {
-        return "Корзина пуста. Вернитесь в меню и выберите блюда.";
+        return "checkoutErrorCartEmpty";
     }
     if (/^dish (is unavailable|not found|has no ingredients):/.test(message)) {
-        return "Одно из блюд стало недоступно. Мы обновили меню — проверьте корзину.";
+        return "checkoutErrorDishUnavailable";
     }
     if (/^duplicate dish ID:/.test(message) || message === "quantity must be positive") {
-        return "Проверьте количество блюд в корзине.";
+        return "checkoutErrorQuantity";
     }
-    return "Не удалось отправить заказ. Попробуйте ещё раз.";
+    return "checkoutErrorSubmit";
 }
 
 async function handleCheckoutSubmit(event) {
@@ -2041,12 +2230,12 @@ async function handleCheckoutSubmit(event) {
     let firstInvalid = null;
 
     if (!name) {
-        setFieldError(customerName, nameError, "Укажите имя.");
+        setFieldError(customerName, nameError, "checkoutErrorName");
         firstInvalid = firstInvalid || customerName;
     }
 
     if (!phone) {
-        setFieldError(customerPhone, phoneError, "Укажите телефон или WhatsApp.");
+        setFieldError(customerPhone, phoneError, "checkoutErrorPhone");
         firstInvalid = firstInvalid || customerPhone;
     }
 
@@ -2056,8 +2245,7 @@ async function handleCheckoutSubmit(event) {
     }
 
     if (state.cart.length === 0) {
-        checkoutError.hidden = false;
-        checkoutError.textContent = "Корзина пуста. Вернитесь в меню и выберите блюда.";
+        setCheckoutError("checkoutErrorCartEmpty");
         return;
     }
 
@@ -2085,10 +2273,9 @@ async function handleCheckoutSubmit(event) {
 
         if (!response.ok) {
             const rawMessage = (await response.text()).trim();
-            const message = orderErrorMessage(rawMessage);
+            const errorKey = orderErrorMessage(rawMessage);
 
-            checkoutError.hidden = false;
-            checkoutError.textContent = message;
+            setCheckoutError(errorKey);
 
             if (/^dish (is unavailable|not found|has no ingredients):/.test(rawMessage)) {
                 await refreshCatalogAndMenu();
@@ -2107,7 +2294,9 @@ async function handleCheckoutSubmit(event) {
         const result = await response.json();
 
         if (!result || !result.token) {
-            throw new Error("Сервер не вернул ссылку на заказ.");
+            const error = new Error("missing order link");
+            error.translationKey = "checkoutErrorMissingLink";
+            throw error;
         }
 
         state.cart = [];
@@ -2119,10 +2308,9 @@ async function handleCheckoutSubmit(event) {
 
         window.location.assign(`/order/${encodeURIComponent(result.token)}`);
     } catch (error) {
-        checkoutError.hidden = false;
-        checkoutError.textContent = error.message && error.message.startsWith("Сервер")
-            ? error.message
-            : "Не удалось связаться с сервером. Проверьте соединение и попробуйте снова.";
+        setCheckoutError(
+            error && error.translationKey ? error.translationKey : "checkoutErrorNetwork"
+        );
         setSubmitting(false);
     }
 }

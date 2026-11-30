@@ -18,12 +18,19 @@ import (
 // ResolveGalleryCopy merges the two layers field by field. A missing override
 // uses the original text, while an explicitly empty override hides that element
 // on the public gallery page. The original constants are never modified.
+//
+// Like the administrator-entered values, every built-in default stores the
+// Russian text and its Spanish translation in one "Russian | Spanish" string.
+// LocalizeGalleryCopy splits it for the public endpoint, so a fresh installation
+// is already translated without an administrator edit.
 const (
-	DefaultGalleryEyebrow     = "Наши мероприятия"
-	DefaultGalleryTitle       = "Вкусные"
-	DefaultGalleryTitleAccent = "воспоминания"
+	DefaultGalleryEyebrow     = "Наши мероприятия | Nuestros eventos"
+	DefaultGalleryTitle       = "Вкусные | Deliciosos"
+	DefaultGalleryTitleAccent = "воспоминания | recuerdos"
 	DefaultGalleryLead        = "Свадьбы, дни рождения и юбилеи, для которых мы готовили и накрывали столы. " +
-		"Нажмите на фотографию, чтобы рассмотреть её крупнее."
+		"Нажмите на фотографию, чтобы рассмотреть её крупнее. | " +
+		"Bodas, cumpleaños y aniversarios para los que preparamos la comida y montamos las mesas. " +
+		"Elige una fotografía para verla más de cerca."
 
 	// MaxGalleryCopyFieldLength keeps a single text field reasonably small. The
 	// gallery heading is a short title block, not a content page.
@@ -33,7 +40,8 @@ const (
 // DefaultGalleryCopy is the immutable set of original gallery title texts. It
 // intentionally duplicates the fallback markup in web/gallery.html: the HTML
 // keeps working without JavaScript, while the Go constants stay the
-// authoritative defaults for the API and for the admin reset action.
+// authoritative defaults for the API and for the admin reset action. Each value
+// is bilingual, matching the stored administrator format.
 var DefaultGalleryCopy = GalleryCopy{
 	Eyebrow:     DefaultGalleryEyebrow,
 	Title:       DefaultGalleryTitle,

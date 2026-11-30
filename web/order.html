@@ -16,19 +16,20 @@
             </span>
             <span class="brand-name" data-brand-name>Tatiana al sabor</span>
         </a>
-        <a class="order-back-link" href="/">В меню</a>
+        <a class="order-back-link" href="/" data-order-text="backToMenu">В меню</a>
     </header>
 
     <main class="order-page">
         <div id="order-root">
-            <div class="order-loading">Загружаем заказ…</div>
+            <div class="order-loading" data-order-text="loading">Загружаем заказ…</div>
         </div>
     </main>
 
-    <footer class="order-footer">
+    <footer class="order-footer" data-order-text="footer">
         Домашняя кухня · Food Service
     </footer>
 
+    <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/order.js"></script>
 </body>
 </html>
