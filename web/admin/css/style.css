@@ -900,6 +900,65 @@ body.modal-open {
     flex: 1;
 }
 
+.export-panel {
+    margin-bottom: 18px;
+    padding: 18px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.export-panel-heading {
+    margin-bottom: 14px;
+}
+
+.export-panel-heading h2 {
+    margin-bottom: 4px;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.export-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.export-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.export-field input {
+    width: 180px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--input-bg);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.export-field input:hover {
+    border-color: var(--border-strong);
+}
+
+.export-field input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 .order-link-cell {
     max-width: 260px;
     word-break: break-all;
@@ -1887,6 +1946,20 @@ body.modal-open {
     .search-form input {
         min-width: 0;
         min-height: 44px;
+    }
+
+    .export-form {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .export-field input {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .export-form .primary-button {
+        width: 100%;
     }
 
     .search-form .primary-button {

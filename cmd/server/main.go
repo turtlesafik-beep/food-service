@@ -182,6 +182,7 @@ func main() {
 	mux.HandleFunc("POST /api/admin/gallery/{id}/move", adminAuth(galleryHandler.Move))
 
 	mux.HandleFunc("GET /api/admin/orders", adminAuth(orderHandler.GetOrders))
+	mux.HandleFunc("GET /api/admin/orders/export", adminAuth(orderHandler.ExportOrders))
 
 	mux.HandleFunc("GET /api/admin/orders/{id}", adminAuth(orderHandler.GetAdminOrder))
 	mux.HandleFunc("DELETE /api/admin/orders/{id}", adminAuth(orderHandler.DeleteOrder))

@@ -313,6 +313,11 @@ function humanizeError(message) {
         "Order not found": "Заказ не найден. Возможно, он уже был удалён.",
         "Invalid order ID": "Некорректный идентификатор заказа.",
         "Failed to delete order": "Не удалось удалить заказ. Попробуйте ещё раз.",
+        "Failed to export orders": "Не удалось сформировать Excel-файл. Попробуйте ещё раз.",
+        "start_date and end_date are required": "Укажите дату начала и дату окончания периода.",
+        "invalid start_date, expected YYYY-MM-DD": "Некорректная дата начала периода.",
+        "invalid end_date, expected YYYY-MM-DD": "Некорректная дата окончания периода.",
+        "start_date must not be after end_date": "Дата начала не может быть позже даты окончания.",
         "invalid currency": "Выберите корректную валюту.",
         "Unauthorized": "Требуется авторизация."
     };
@@ -2324,6 +2329,89 @@ async function handleOrderAction(event) {
     }
 }
 
+function contentDispositionFilename(header) {
+    if (!header) {
+        return "";
+    }
+
+    const utf8 = header.match(/filename\*=UTF-8''([^;]+)/i);
+    if (utf8) {
+        try {
+            return decodeURIComponent(utf8[1]);
+        } catch (error) {
+            return utf8[1];
+        }
+    }
+
+    const ascii = header.match(/filename="?([^";]+)"?/i);
+    return ascii ? ascii[1] : "";
+}
+
+async function handleOrdersExport(event) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const startInput = form.querySelector("#export-start-date");
+    const endInput = form.querySelector("#export-end-date");
+    const start = startInput.value;
+    const end = endInput.value;
+
+    if (!start || !end) {
+        toast("Укажите дату начала и дату окончания периода.", "error");
+        return;
+    }
+
+    if (start > end) {
+        toast("Дата начала не может быть позже даты окончания.", "error");
+        return;
+    }
+
+    const button = form.querySelector('button[type="submit"]');
+    const initialLabel = button.textContent;
+    button.disabled = true;
+    button.textContent = "Формируем Excel…";
+
+    const params = new URLSearchParams({
+        start_date: start,
+        end_date: end
+    });
+
+    try {
+        const response = await fetch(`/api/admin/orders/export?${params.toString()}`, {
+            cache: "no-store"
+        });
+
+        if (response.status === 401) {
+            throw new Error("Требуется авторизация. Введите логин и пароль в окне браузера и обновите страницу.");
+        }
+
+        if (!response.ok) {
+            const text = (await response.text()).trim();
+            throw new Error(text || `Ошибка ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const filename = contentDispositionFilename(response.headers.get("Content-Disposition"))
+            || `orders_${start}_${end}.xlsx`;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+
+        toast("Excel-файл сформирован и скачивается.", "success");
+    } catch (error) {
+        toast(humanizeError(error.message), "error");
+    } finally {
+        button.disabled = false;
+        button.textContent = initialLabel;
+    }
+}
+
 async function renderOrdersPage() {
     pageContent.innerHTML = `
         <div class="page-actions orders-actions">
@@ -2332,6 +2420,24 @@ async function renderOrdersPage() {
                 <button class="primary-button" type="submit">Найти</button>
             </form>
         </div>
+
+        <section class="export-panel">
+            <div class="export-panel-heading">
+                <h2>Экспорт заказов в Excel</h2>
+                <p class="muted small">Выберите период включительно и скачайте файл с заказами, позициями и ингредиентами.</p>
+            </div>
+            <form id="orders-export-form" class="export-form">
+                <label class="export-field">
+                    <span>Дата начала</span>
+                    <input id="export-start-date" name="start_date" type="date" required>
+                </label>
+                <label class="export-field">
+                    <span>Дата окончания</span>
+                    <input id="export-end-date" name="end_date" type="date" required>
+                </label>
+                <button class="primary-button" type="submit">Скачать Excel</button>
+            </form>
+        </section>
 
         <div class="table-container">
             <table class="dishes-table">
@@ -2368,6 +2474,8 @@ async function renderOrdersPage() {
         state.orders.offset = 0;
         await loadOrders();
     });
+
+    pageContent.querySelector("#orders-export-form").addEventListener("submit", handleOrdersExport);
 
     pageContent.querySelector("#orders-prev").addEventListener("click", async () => {
         if (state.orders.offset === 0) {
