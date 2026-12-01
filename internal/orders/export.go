@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -17,7 +18,9 @@ const (
 	exportIngredientsSheet = "Ингредиенты"
 	exportSummarySheet     = "Сводка"
 
-	exportDateLayout = "2006-01-02"
+	exportDateLayout      = "2006-01-02"
+	exportTimestampLayout = "2006-01-02 15:04:05"
+	exportTimeZone        = "America/Argentina/Buenos_Aires"
 )
 
 // ExportOrder is one row of the "Заказы" sheet. Total is nil when the order
@@ -99,6 +102,22 @@ func (s *Service) ExportOrdersExcel(start, end time.Time) ([]byte, error) {
 	return report.buildWorkbook()
 }
 
+// exportPeriodBounds converts the inclusive Argentina calendar-date period into
+// the half-open UTC interval used to compare against SQLite's UTC timestamps.
+func exportPeriodBounds(start, end time.Time) (string, string, error) {
+	location, err := time.LoadLocation(exportTimeZone)
+	if err != nil {
+		return "", "", fmt.Errorf("load export time zone %q: %w", exportTimeZone, err)
+	}
+
+	startUTC := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, location).UTC()
+	endUTC := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, location).
+		AddDate(0, 0, 1).
+		UTC()
+
+	return startUTC.Format(exportTimestampLayout), endUTC.Format(exportTimestampLayout), nil
+}
+
 type exportOrderMeta struct {
 	showPrices    bool
 	currency      string
@@ -111,16 +130,18 @@ type exportOrderMeta struct {
 }
 
 func (s *Service) loadExportReport(start, end time.Time) (*ExportReport, error) {
-	startDate := start.Format(exportDateLayout)
-	endDate := end.Format(exportDateLayout)
+	startBound, endBound, err := exportPeriodBounds(start, end)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := s.DB.Query(`
 		SELECT id, created_at, customer_name, customer_phone, comment,
 		       show_prices, currency, total
 		FROM orders
-		WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
+		WHERE created_at >= ? AND created_at < ?
 		ORDER BY created_at, id
-	`, startDate, endDate)
+	`, startBound, endBound)
 	if err != nil {
 		return nil, fmt.Errorf("get orders for export: %w", err)
 	}
@@ -172,10 +193,10 @@ func (s *Service) loadExportReport(start, end time.Time) (*ExportReport, error) 
 		return nil, fmt.Errorf("close orders for export: %w", err)
 	}
 
-	if err := s.loadExportItems(report, metas, orderIndexes, startDate, endDate); err != nil {
+	if err := s.loadExportItems(report, metas, orderIndexes, startBound, endBound); err != nil {
 		return nil, err
 	}
-	if err := s.loadExportIngredients(report, startDate, endDate); err != nil {
+	if err := s.loadExportIngredients(report, startBound, endBound); err != nil {
 		return nil, err
 	}
 
@@ -210,16 +231,16 @@ func (s *Service) loadExportItems(
 	report *ExportReport,
 	metas []exportOrderMeta,
 	orderIndexes map[int64]int,
-	startDate, endDate string,
+	startBound, endBound string,
 ) error {
 	rows, err := s.DB.Query(`
 		SELECT oi.order_id, o.created_at, oi.dish_name, oi.description,
 		       oi.weight_grams, oi.quantity, oi.unit_price, oi.line_total
 		FROM order_items oi
 		JOIN orders o ON o.id = oi.order_id
-		WHERE substr(o.created_at, 1, 10) BETWEEN ? AND ?
+		WHERE o.created_at >= ? AND o.created_at < ?
 		ORDER BY oi.order_id, oi.id
-	`, startDate, endDate)
+	`, startBound, endBound)
 	if err != nil {
 		return fmt.Errorf("get order items for export: %w", err)
 	}
@@ -296,16 +317,16 @@ func (s *Service) loadExportItems(
 	return nil
 }
 
-func (s *Service) loadExportIngredients(report *ExportReport, startDate, endDate string) error {
+func (s *Service) loadExportIngredients(report *ExportReport, startBound, endBound string) error {
 	rows, err := s.DB.Query(`
 		SELECT oi.order_id, o.created_at, oi.dish_name,
 		       oig.ingredient_name, oig.unit, oig.quantity
 		FROM order_ingredients oig
 		JOIN order_items oi ON oi.id = oig.order_item_id
 		JOIN orders o ON o.id = oi.order_id
-		WHERE substr(o.created_at, 1, 10) BETWEEN ? AND ?
+		WHERE o.created_at >= ? AND o.created_at < ?
 		ORDER BY oi.order_id, oi.id, oig.id
-	`, startDate, endDate)
+	`, startBound, endBound)
 	if err != nil {
 		return fmt.Errorf("get order ingredients for export: %w", err)
 	}

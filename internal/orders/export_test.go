@@ -208,7 +208,7 @@ func TestExportOrdersWorkbookContainsPeriodOrdersAndRows(t *testing.T) {
 	seedExportIngredient(t, service.DB, saladID, "Lechuga", "g", 300)
 
 	beforeOrderID := seedExportOrder(t, service.DB, "2026-10-31 23:59:59", true, "RUB", 100, "До периода")
-	afterOrderID := seedExportOrder(t, service.DB, "2026-12-01 00:00:00", true, "RUB", 100, "После периода")
+	afterOrderID := seedExportOrder(t, service.DB, "2026-12-01 03:00:00", true, "RUB", 100, "После периода")
 
 	file, _ := buildExport(t, service, "2026-11-01", "2026-11-30")
 
