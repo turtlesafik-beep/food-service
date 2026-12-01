@@ -553,6 +553,31 @@ func (s *Service) validateDatabaseFile(
 		return err
 	}
 
+	// Project both schemas to the feature set the archive was created with.
+	// Additive gallery and order-snapshot columns must not make older archives
+	// impossible to restore.
+	hasOrderSnapshot, err := archiveHasOrderSnapshot(ctx, db)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	profile := schemaProfile{
+		excludeOrderSnapshot: !hasOrderSnapshot,
+	}
+
+	archiveHasGallery, err := tableExists(ctx, db, "gallery_photos")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	if !archiveHasGallery {
+		profile.excludeGallery = true
+	} else {
+		archiveHasVideoColumns, err := columnExists(ctx, db, "gallery_photos", "video_filename")
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrBadArchive, err)
+		}
+		profile.legacyGallery = !archiveHasVideoColumns
+	}
+
 	fingerprint, err := schemaFingerprint(ctx, db)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)
@@ -561,49 +586,19 @@ func (s *Service) validateDatabaseFile(
 		return fmt.Errorf("%w: схема базы не совпадает с манифестом", ErrIncompatible)
 	}
 
-	// Archives created before the gallery existed have no gallery_photos
-	// table. Compare both sides without that additive table so they remain
-	// restorable, while new archives still require the full current schema.
-	archiveHasGallery, err := tableExists(ctx, db, "gallery_photos")
+	// Compare the archive with the running application using the feature set
+	// the archive was created with, so additive columns and tables remain
+	// backward compatible.
+	archiveFingerprint, err := profile.fingerprint(ctx, db)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)
 	}
-	if archiveHasGallery {
-		archiveHasVideoColumns, err := columnExists(ctx, db, "gallery_photos", "video_filename")
-		if err != nil {
-			return fmt.Errorf("%w: %v", ErrBadArchive, err)
-		}
-		if archiveHasVideoColumns {
-			currentFingerprint, err := schemaFingerprint(ctx, s.cfg.DB)
-			if err != nil {
-				return fmt.Errorf("read current schema: %w", err)
-			}
-			if !strings.EqualFold(fingerprint, currentFingerprint) {
-				return fmt.Errorf("%w: схема архива не совпадает с текущей схемой приложения", ErrIncompatible)
-			}
-		} else {
-			// Archives created before videos have the old gallery columns.
-			// Compare them with the current schema projected to those columns.
-			currentLegacyGallery, err := legacyGallerySchemaFingerprint(ctx, s.cfg.DB)
-			if err != nil {
-				return fmt.Errorf("read current schema: %w", err)
-			}
-			if !strings.EqualFold(fingerprint, currentLegacyGallery) {
-				return fmt.Errorf("%w: схема архива без видео не совпадает с текущей схемой приложения", ErrIncompatible)
-			}
-		}
-	} else {
-		archiveLegacy, err := legacySchemaFingerprint(ctx, db)
-		if err != nil {
-			return fmt.Errorf("%w: %v", ErrBadArchive, err)
-		}
-		currentLegacy, err := legacySchemaFingerprint(ctx, s.cfg.DB)
-		if err != nil {
-			return fmt.Errorf("read current schema: %w", err)
-		}
-		if !strings.EqualFold(archiveLegacy, currentLegacy) {
-			return fmt.Errorf("%w: схема старого архива не совпадает с текущей схемой приложения", ErrIncompatible)
-		}
+	currentFingerprint, err := profile.fingerprint(ctx, s.cfg.DB)
+	if err != nil {
+		return fmt.Errorf("read current schema: %w", err)
+	}
+	if !strings.EqualFold(archiveFingerprint, currentFingerprint) {
+		return fmt.Errorf("%w: схема архива не совпадает с текущей схемой приложения", ErrIncompatible)
 	}
 
 	counts, err := businessCounts(ctx, db)

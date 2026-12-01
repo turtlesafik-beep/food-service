@@ -459,8 +459,8 @@ func (s *Service) replaceDatabase(
 		}
 
 		insertColumns := table.columns
-		if table.name == "gallery_photos" {
-			insertColumns, err = restoreGalleryColumns(ctx, conn, table.columns)
+		if optional := restoreOptionalColumns[table.name]; len(optional) > 0 {
+			insertColumns, err = restoreTableColumns(ctx, conn, table.name, table.columns, optional)
 			if err != nil {
 				return err
 			}
@@ -692,13 +692,30 @@ func quoteAll(columns []string) []string {
 	return result
 }
 
-// restoreGalleryColumns accepts archives created before videos existed. Their
-// gallery_photos table has no kind/video_filename columns; omitted columns get
-// the current defaults, so old rows become ordinary photos.
-func restoreGalleryColumns(ctx context.Context, conn *sql.Conn, columns []string) ([]string, error) {
+// restoreOptionalColumns lists additive columns that older archives may not
+// contain. Missing columns keep their current defaults in the live table.
+var restoreOptionalColumns = map[string]map[string]bool{
+	"gallery_photos": {
+		"kind":           true,
+		"video_filename": true,
+	},
+	"orders": {
+		"show_prices": true,
+		"currency":    true,
+		"total":       true,
+	},
+	"order_items": {
+		"description": true,
+		"line_total":  true,
+	},
+}
+
+// restoreTableColumns accepts archives created before an additive feature.
+// Omitted optional columns get the current defaults, so old rows stay usable.
+func restoreTableColumns(ctx context.Context, conn *sql.Conn, table string, columns []string, optional map[string]bool) ([]string, error) {
 	insert := make([]string, 0, len(columns))
 	for _, column := range columns {
-		exists, err := sourceColumnExists(ctx, conn, "gallery_photos", column)
+		exists, err := sourceColumnExists(ctx, conn, table, column)
 		if err != nil {
 			return nil, err
 		}
@@ -706,10 +723,10 @@ func restoreGalleryColumns(ctx context.Context, conn *sql.Conn, columns []string
 			insert = append(insert, column)
 			continue
 		}
-		if column == "kind" || column == "video_filename" {
+		if optional[column] {
 			continue
 		}
-		return nil, fmt.Errorf("restore gallery_photos: column %s is missing from archive", column)
+		return nil, fmt.Errorf("restore %s: column %s is missing from archive", table, column)
 	}
 	return insert, nil
 }

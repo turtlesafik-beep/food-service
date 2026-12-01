@@ -2002,3 +2002,80 @@ func TestRestoreOldArchiveWithoutGalleryCopyUsesCodeDefaults(t *testing.T) {
 		t.Fatalf("old archive effective copy = %#v, want %#v", value, settings.DefaultGalleryCopy)
 	}
 }
+
+func TestBackupAndRestorePreservesOrderSnapshot(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	if _, err := env.db.Exec(`
+		UPDATE orders
+		SET show_prices = 1, currency = 'USD', total = 600
+	`); err != nil {
+		t.Fatalf("write order snapshot: %v", err)
+	}
+	if _, err := env.db.Exec(`
+		UPDATE order_items
+		SET description = 'Историческое описание', line_total = 600
+	`); err != nil {
+		t.Fatalf("write order item snapshot: %v", err)
+	}
+
+	archive := buildArchive(t, env.service)
+
+	if _, err := env.db.Exec(`
+		UPDATE orders
+		SET show_prices = 0, currency = 'ARS', total = NULL
+	`); err != nil {
+		t.Fatalf("change live order snapshot: %v", err)
+	}
+	if _, err := env.db.Exec(`
+		UPDATE order_items
+		SET description = 'Новое описание', line_total = 999
+	`); err != nil {
+		t.Fatalf("change live order item snapshot: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	var (
+		showPrices  int
+		currency    string
+		total       sql.NullInt64
+		description string
+		lineTotal   sql.NullInt64
+	)
+	if err := env.db.QueryRow(`
+		SELECT show_prices, currency, total FROM orders
+	`).Scan(&showPrices, &currency, &total); err != nil {
+		t.Fatalf("read restored order snapshot: %v", err)
+	}
+	if err := env.db.QueryRow(`
+		SELECT description, line_total FROM order_items
+	`).Scan(&description, &lineTotal); err != nil {
+		t.Fatalf("read restored order item snapshot: %v", err)
+	}
+
+	if showPrices != 1 || currency != "USD" || !total.Valid || total.Int64 != 600 {
+		t.Fatalf("restored order snapshot = show %d, currency %q, total %v", showPrices, currency, total)
+	}
+	if description != "Историческое описание" || !lineTotal.Valid || lineTotal.Int64 != 600 {
+		t.Fatalf("restored item snapshot = description %q, line total %v", description, lineTotal)
+	}
+}

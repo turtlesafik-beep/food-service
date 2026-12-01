@@ -266,3 +266,227 @@ func TestCreateOrderWithMissingPriceKeepsTotalUnknown(t *testing.T) {
 		t.Fatalf("list total = %#v, want nil", orders)
 	}
 }
+
+func setShowPrices(t *testing.T, service *Service, enabled bool) {
+	t.Helper()
+
+	value := 0
+	if enabled {
+		value = 1
+	}
+	if _, err := service.DB.Exec(`UPDATE site_settings SET show_prices = ? WHERE id = 1`, value); err != nil {
+		t.Fatalf("set show_prices: %v", err)
+	}
+}
+
+func createTestOrder(t *testing.T, service *Service, items ...OrderItemInput) CreateOrderResult {
+	t.Helper()
+
+	result, err := service.CreateOrder(CreateOrderRequest{
+		CustomerName:  "Иван",
+		CustomerPhone: "+70000000000",
+		Comment:       "Без лука",
+		Items:         items,
+	})
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+	return result
+}
+
+func TestOrderSnapshotSurvivesDishAndRecipeChanges(t *testing.T) {
+	service := newTestService(t)
+
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 2})
+
+	// Rename the dish, rewrite its description and change both the ingredient
+	// name/unit and the recipe amount. The placed order must stay unchanged.
+	if _, err := service.DB.Exec(
+		`UPDATE dishes SET name = 'Новый борщ', description = 'Новое описание' WHERE id = ?`,
+		dishID,
+	); err != nil {
+		t.Fatalf("rename dish: %v", err)
+	}
+	if _, err := service.DB.Exec(
+		`UPDATE ingredients
+		 SET name = 'Свёкла', name_key = 'свёкла', unit = 'pcs'
+		 WHERE id = (SELECT ingredient_id FROM dish_ingredients WHERE dish_id = ?)`,
+		dishID,
+	); err != nil {
+		t.Fatalf("rename ingredient: %v", err)
+	}
+	if _, err := service.DB.Exec(
+		`UPDATE dish_ingredients SET quantity = 250 WHERE dish_id = ?`,
+		dishID,
+	); err != nil {
+		t.Fatalf("change recipe: %v", err)
+	}
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+
+	if len(order.Items) != 1 {
+		t.Fatalf("items = %d, want 1", len(order.Items))
+	}
+	item := order.Items[0]
+	if item.DishName != "Борщ" {
+		t.Fatalf("dish name = %q, want historical value", item.DishName)
+	}
+	if item.Description != "Описание" {
+		t.Fatalf("description = %q, want historical value", item.Description)
+	}
+	if item.Quantity != 2 {
+		t.Fatalf("quantity = %d, want 2", item.Quantity)
+	}
+	if item.UnitPrice == nil || *item.UnitPrice != 300 {
+		t.Fatalf("unit price = %v, want 300", item.UnitPrice)
+	}
+	if item.LineTotal == nil || *item.LineTotal != 600 {
+		t.Fatalf("line total = %v, want 600", item.LineTotal)
+	}
+
+	if len(order.Ingredients) != 1 {
+		t.Fatalf("ingredients = %d, want 1", len(order.Ingredients))
+	}
+	ingredient := order.Ingredients[0]
+	if ingredient.Name != "Ингредиент Борщ" || ingredient.Unit != "g" || ingredient.Quantity != 200 {
+		t.Fatalf("ingredient snapshot = %#v, want historical values", ingredient)
+	}
+}
+
+func TestOrderSnapshotSurvivesDishPriceChange(t *testing.T) {
+	service := newTestService(t)
+	setShowPrices(t, service, true)
+	if _, err := service.DB.Exec(`UPDATE site_settings SET currency = 'USD' WHERE id = 1`); err != nil {
+		t.Fatalf("set currency: %v", err)
+	}
+
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 2})
+
+	if _, err := service.DB.Exec(`UPDATE dishes SET price = 999 WHERE id = ?`, dishID); err != nil {
+		t.Fatalf("change dish price: %v", err)
+	}
+	if _, err := service.DB.Exec(`UPDATE site_settings SET currency = 'ARS' WHERE id = 1`); err != nil {
+		t.Fatalf("change site currency: %v", err)
+	}
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if !order.ShowPrices {
+		t.Fatal("order lost its historical show_prices=true")
+	}
+	if order.Currency != "USD" {
+		t.Fatalf("currency = %q, want historical USD", order.Currency)
+	}
+	if order.Total == nil || *order.Total != 600 {
+		t.Fatalf("total = %v, want 600", order.Total)
+	}
+	if order.Items[0].UnitPrice == nil || *order.Items[0].UnitPrice != 300 {
+		t.Fatalf("unit price = %v, want 300", order.Items[0].UnitPrice)
+	}
+	if order.Items[0].LineTotal == nil || *order.Items[0].LineTotal != 600 {
+		t.Fatalf("line total = %v, want 600", order.Items[0].LineTotal)
+	}
+
+	adminOrder, err := service.GetAdminOrder(result.OrderID)
+	if err != nil {
+		t.Fatalf("get admin order: %v", err)
+	}
+	if adminOrder.Total == nil || *adminOrder.Total != 600 {
+		t.Fatalf("admin total = %v, want 600", adminOrder.Total)
+	}
+
+	list, err := service.GetOrders(10, 0, "")
+	if err != nil {
+		t.Fatalf("get orders: %v", err)
+	}
+	if len(list) != 1 || list[0].Total == nil || *list[0].Total != 600 {
+		t.Fatalf("list total = %#v, want 600", list)
+	}
+}
+
+func TestOrderSnapshotFreezesPriceVisibility(t *testing.T) {
+	service := newTestService(t)
+
+	setShowPrices(t, service, true)
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	withPrices := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	// Turning prices off must not hide the prices of an order placed while
+	// they were visible.
+	setShowPrices(t, service, false)
+
+	oldOrder, err := service.GetOrder(withPrices.Token)
+	if err != nil {
+		t.Fatalf("get old order: %v", err)
+	}
+	if !oldOrder.ShowPrices {
+		t.Fatal("old order lost its historical show_prices=true")
+	}
+	if oldOrder.Total == nil || *oldOrder.Total != 300 {
+		t.Fatalf("old order total = %v, want 300", oldOrder.Total)
+	}
+	if oldOrder.Items[0].UnitPrice == nil || *oldOrder.Items[0].UnitPrice != 300 {
+		t.Fatalf("old order unit price = %v, want 300", oldOrder.Items[0].UnitPrice)
+	}
+
+	withoutPrices := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	// Re-enabling prices later must not add them to an order placed while they
+	// were hidden.
+	setShowPrices(t, service, true)
+
+	hiddenOrder, err := service.GetOrder(withoutPrices.Token)
+	if err != nil {
+		t.Fatalf("get hidden-price order: %v", err)
+	}
+	if hiddenOrder.ShowPrices {
+		t.Fatal("order placed without prices got show_prices=true retroactively")
+	}
+	if hiddenOrder.Total != nil {
+		t.Fatalf("order without prices got total %d", *hiddenOrder.Total)
+	}
+	if hiddenOrder.Items[0].UnitPrice != nil || hiddenOrder.Items[0].LineTotal != nil {
+		t.Fatalf("order without prices got prices: %#v", hiddenOrder.Items[0])
+	}
+}
+
+func TestOrderSnapshotSurvivesDishDeletion(t *testing.T) {
+	service := newTestService(t)
+
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	if _, err := service.DB.Exec(`UPDATE order_items SET dish_id = NULL WHERE dish_id = ?`, dishID); err != nil {
+		t.Fatalf("detach order items: %v", err)
+	}
+	for _, query := range []string{
+		`DELETE FROM dish_ingredients WHERE dish_id = ?`,
+		`DELETE FROM dish_categories WHERE dish_id = ?`,
+		`DELETE FROM dishes WHERE id = ?`,
+	} {
+		if _, err := service.DB.Exec(query, dishID); err != nil {
+			t.Fatalf("delete dish dependency: %v", err)
+		}
+	}
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order after dish deletion: %v", err)
+	}
+	if order.Items[0].DishName != "Борщ" {
+		t.Fatalf("dish name = %q, want historical value", order.Items[0].DishName)
+	}
+	if len(order.Ingredients) != 1 || order.Ingredients[0].Name != "Ингредиент Борщ" {
+		t.Fatalf("ingredients after dish deletion = %#v", order.Ingredients)
+	}
+	if order.Total == nil || *order.Total != 300 {
+		t.Fatalf("total after dish deletion = %v, want 300", order.Total)
+	}
+}

@@ -135,8 +135,6 @@ function normalizeCurrency(value) {
 
 const state = {
     settings: {
-        showPrices: true,
-        currency: "RUB",
         brandName: DEFAULT_BRAND_NAME,
         logoUrl: "",
         showLogo: false
@@ -167,18 +165,14 @@ function hasPrice(value) {
     return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 }
 
-function formatMoney(value) {
+function formatMoney(value, currency) {
     const number = Number(value) || 0;
-    const format = CURRENCY_FORMATS[state.settings.currency] || CURRENCY_FORMATS.RUB;
+    const format = CURRENCY_FORMATS[normalizeCurrency(currency)] || CURRENCY_FORMATS.RUB;
     return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
 }
 
-function formatPrice(value) {
-    return hasPrice(value) ? formatMoney(value) : orderText("priceOnRequest");
-}
-
-function showPrices() {
-    return state.settings.showPrices !== false;
+function formatPrice(value, currency) {
+    return hasPrice(value) ? formatMoney(value, currency) : orderText("priceOnRequest");
 }
 
 async function loadSettings() {
@@ -195,8 +189,6 @@ async function loadSettings() {
         }
 
         state.settings = {
-            showPrices: data.show_prices !== false,
-            currency: normalizeCurrency(data.currency),
             brandName: normalizeBrandName(data.brand_name),
             logoUrl: typeof data.logo_url === "string" ? data.logo_url : "",
             showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== ""
@@ -335,17 +327,22 @@ function showError(title, message) {
 }
 
 function renderOrder(order, token) {
-    const pricesVisible = showPrices();
+    // Price visibility and currency come from the saved order snapshot, never
+    // from the current site settings. Changing them later must not rewrite an
+    // already placed order.
+    const pricesVisible = order.show_prices !== false;
+    const currency = normalizeCurrency(order.currency);
 
     const items = order.items.map((item) => `
         <tr>
             <td>
                 <div class="order-item-name">${escapeHtml(item.dish_name)}</div>
+                ${item.description ? `<div class="order-item-description">${escapeHtml(item.description)}</div>` : ""}
                 ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} ${escapeHtml(orderText("weightGrams"))}</div>` : ""}
             </td>
-            ${pricesVisible ? `<td class="num">${formatPrice(item.unit_price)}</td>` : ""}
+            ${pricesVisible ? `<td class="num">${formatPrice(item.unit_price, currency)}</td>` : ""}
             <td class="num">${item.quantity}</td>
-            ${pricesVisible ? `<td class="num">${formatPrice(item.line_total)}</td>` : ""}
+            ${pricesVisible ? `<td class="num">${formatPrice(item.line_total, currency)}</td>` : ""}
         </tr>
     `).join("");
 
@@ -413,7 +410,7 @@ function renderOrder(order, token) {
                 ${pricesVisible ? `
                     <div class="order-total">
                         ${escapeHtml(orderText("total"))}
-                        <strong>${formatPrice(order.total)}</strong>
+                        <strong>${formatPrice(order.total, currency)}</strong>
                     </div>
                 ` : ""}
             </section>
@@ -487,6 +484,26 @@ function renderOrder(order, token) {
             } catch (error) {
                 // Приватный режим или переполнение хранилища — галочки просто не сохранятся.
             }
+        });
+    });
+
+    // Keep shopping marks in sync if the same order is open in another tab.
+    // The marks are operational state and deliberately live outside the
+    // immutable order snapshot.
+    window.addEventListener("storage", (event) => {
+        if (event.key !== storageKey) {
+            return;
+        }
+
+        let next = new Set();
+        try {
+            next = new Set(JSON.parse(event.newValue || "[]"));
+        } catch (error) {
+            next = new Set();
+        }
+
+        checkboxes.forEach((checkbox) => {
+            checkbox.checked = next.has(checkbox.dataset.key);
         });
     });
 }

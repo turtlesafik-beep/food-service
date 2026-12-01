@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"food-service/internal/settings"
 )
 
 type Notifications interface {
@@ -18,6 +20,13 @@ type Notifications interface {
 type Service struct {
 	DB            *sql.DB
 	Notifications Notifications
+}
+
+func boolToInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 func generateToken() (string, string, error) {
@@ -88,19 +97,42 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 	}
 	defer tx.Rollback()
 
+	// Freeze the price policy in the same transaction as the order. Reading the
+	// settings here, rather than on the display path, keeps every order stable
+	// when the owner changes show_prices or the currency later.
+	var showPricesValue int
+	currency := settings.DefaultCurrency
+	err = tx.QueryRow(`
+		SELECT show_prices, currency
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&showPricesValue, &currency)
+	if errors.Is(err, sql.ErrNoRows) {
+		showPricesValue = 1
+		currency = settings.DefaultCurrency
+	} else if err != nil {
+		return CreateOrderResult{}, fmt.Errorf("get site settings: %w", err)
+	}
+	showPrices := showPricesValue != 0
+	currency = settings.NormalizeCurrency(currency)
+
 	result, err := tx.Exec(
 		`INSERT INTO orders (
 			token_hash,
 			token,
 			customer_name,
 			customer_phone,
-			comment
-		) VALUES (?, ?, ?, ?, ?)`,
+			comment,
+			show_prices,
+			currency
+		) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		tokenHash,
 		token,
 		request.CustomerName,
 		request.CustomerPhone,
 		request.Comment,
+		boolToInt(showPrices),
+		currency,
 	)
 	if err != nil {
 		return CreateOrderResult{}, fmt.Errorf("create order: %w", err)
@@ -111,20 +143,24 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 		return CreateOrderResult{}, fmt.Errorf("get order ID: %w", err)
 	}
 
+	var orderTotal int64
+	totalKnown := showPrices
+
 	for _, item := range request.Items {
 		var (
 			dishName    string
+			description string
 			weightGrams sql.NullInt64
 			price       sql.NullInt64
 			isAvailable bool
 		)
 
 		err := tx.QueryRow(
-			`SELECT name, weight_grams, price, is_available
+			`SELECT name, description, weight_grams, price, is_available
 		 FROM dishes
 		 WHERE id = ?`,
 			item.DishID,
-		).Scan(&dishName, &weightGrams, &price, &isAvailable)
+		).Scan(&dishName, &description, &weightGrams, &price, &isAvailable)
 
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -137,16 +173,35 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 			return CreateOrderResult{}, fmt.Errorf("dish is unavailable: %d", item.DishID)
 		}
 
+		var (
+			unitPrice sql.NullInt64
+			lineTotal sql.NullInt64
+		)
+
+		if showPrices {
+			if price.Valid {
+				unitPrice = price
+				total := price.Int64 * int64(item.Quantity)
+				lineTotal = sql.NullInt64{Int64: total, Valid: true}
+				orderTotal += total
+			} else {
+				totalKnown = false
+			}
+		}
+
 		itemResult, err := tx.Exec(
 			`INSERT INTO order_items (
-			order_id, dish_id, dish_name, weight_grams, quantity, unit_price
-			) VALUES (?, ?, ?, ?, ?, ?)`,
+			order_id, dish_id, dish_name, description, weight_grams,
+			quantity, unit_price, line_total
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			orderID,
 			item.DishID,
 			dishName,
+			description,
 			weightGrams,
 			item.Quantity,
-			price,
+			unitPrice,
+			lineTotal,
 		)
 		if err != nil {
 			return CreateOrderResult{}, fmt.Errorf("save order item: %w", err)
@@ -224,6 +279,12 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 
 	}
 
+	if showPrices && totalKnown {
+		if _, err := tx.Exec(`UPDATE orders SET total = ? WHERE id = ?`, orderTotal, orderID); err != nil {
+			return CreateOrderResult{}, fmt.Errorf("save order total: %w", err)
+		}
+	}
+
 	if s.Notifications != nil {
 		if err := s.Notifications.EnqueueInTx(tx, orderID); err != nil {
 			return CreateOrderResult{}, fmt.Errorf("enqueue order notifications: %w", err)
@@ -250,12 +311,15 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 	tokenHash := sha256.Sum256([]byte(token))
 	hash := fmt.Sprintf("%x", tokenHash)
 
+	var storedTotal sql.NullInt64
+	var showPrices int
+
 	err := s.DB.QueryRow(
-		`SELECT id, created_at
+		`SELECT id, created_at, show_prices, currency, total
 		FROM orders
 		WHERE token_hash = ?`,
 		hash,
-	).Scan(&order.OrderID, &order.CreatedAt)
+	).Scan(&order.OrderID, &order.CreatedAt, &showPrices, &order.Currency, &storedTotal)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -264,36 +328,67 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 		return OrderResponse{}, fmt.Errorf("get order: %w", err)
 	}
 
-	// Получаем блюда заказа.
-	rows, err := s.DB.Query(
-		`SELECT dish_name, weight_grams, quantity, unit_price
-		FROM order_items
-		WHERE order_id = ?`,
-		order.OrderID,
-	)
+	order.ShowPrices = showPrices != 0
+
+	items, computedTotal, err := loadOrderItems(s.DB, order.OrderID, order.ShowPrices)
 	if err != nil {
-		return OrderResponse{}, fmt.Errorf("get order items: %w", err)
+		return OrderResponse{}, err
+	}
+	order.Items = items
+
+	if order.ShowPrices {
+		if storedTotal.Valid {
+			value := storedTotal.Int64
+			order.Total = &value
+		} else {
+			order.Total = computedTotal
+		}
 	}
 
-	order.Items = make([]OrderItem, 0)
+	ingredients, err := loadOrderIngredients(s.DB, order.OrderID)
+	if err != nil {
+		return OrderResponse{}, err
+	}
+	order.Ingredients = ingredients
 
+	return order, nil
+}
+
+// loadOrderItems reads only the frozen order_items snapshot. It never joins
+// dishes, so renaming or deleting a dish cannot change a placed order. The
+// computed total is a fallback for orders created before line_total existed.
+func loadOrderItems(db *sql.DB, orderID int64, showPrices bool) ([]OrderItem, *int64, error) {
+	rows, err := db.Query(
+		`SELECT dish_name, description, weight_grams, quantity, unit_price, line_total
+		FROM order_items
+		WHERE order_id = ?
+		ORDER BY id`,
+		orderID,
+	)
+	if err != nil {
+		return nil, nil, fmt.Errorf("get order items: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]OrderItem, 0)
 	var total int64
-	totalKnown := true
+	totalKnown := showPrices
 
 	for rows.Next() {
 		var item OrderItem
-
 		var weightGrams sql.NullInt64
 		var unitPrice sql.NullInt64
+		var lineTotal sql.NullInt64
 
 		if err := rows.Scan(
 			&item.DishName,
+			&item.Description,
 			&weightGrams,
 			&item.Quantity,
 			&unitPrice,
+			&lineTotal,
 		); err != nil {
-			rows.Close()
-			return OrderResponse{}, fmt.Errorf("read order item: %w", err)
+			return nil, nil, fmt.Errorf("read order item: %w", err)
 		}
 
 		if weightGrams.Valid {
@@ -301,43 +396,54 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 			item.WeightGrams = &weight
 		}
 
-		if unitPrice.Valid {
-			price := unitPrice.Int64
-			lineTotal := price * int64(item.Quantity)
-			item.UnitPrice = &price
-			item.LineTotal = &lineTotal
-			total += lineTotal
+		if showPrices {
+			if unitPrice.Valid {
+				price := unitPrice.Int64
+				item.UnitPrice = &price
+			}
+			if lineTotal.Valid {
+				value := lineTotal.Int64
+				item.LineTotal = &value
+			} else if unitPrice.Valid {
+				value := unitPrice.Int64 * int64(item.Quantity)
+				item.LineTotal = &value
+			}
+		}
+
+		if item.LineTotal != nil {
+			total += *item.LineTotal
 		} else {
 			totalKnown = false
 		}
 
-		order.Items = append(order.Items, item)
+		items = append(items, item)
 	}
 
 	if err := rows.Err(); err != nil {
-		rows.Close()
-		return OrderResponse{}, fmt.Errorf("iterate order items: %w", err)
+		return nil, nil, fmt.Errorf("iterate order items: %w", err)
 	}
 
-	if err := rows.Close(); err != nil {
-		return OrderResponse{}, fmt.Errorf("close order item rows: %w", err)
+	if !totalKnown {
+		return items, nil, nil
 	}
 
-	if totalKnown {
-		order.Total = &total
-	}
+	return items, &total, nil
+}
 
-	// Получаем ингредиенты и объединяем одинаковые.
-	rows, err = s.DB.Query(
+func loadOrderIngredients(db *sql.DB, orderID int64) ([]OrderIngredient, error) {
+	// Ингредиенты уже сохранены снимком в order_ingredients и объединяются
+	// только между позициями этого заказа.
+	rows, err := db.Query(
 		`SELECT oi.ingredient_name, oi.unit, oi.quantity
 		FROM order_ingredients oi
 		JOIN order_items items ON items.id = oi.order_item_id
 		WHERE items.order_id = ?`,
-		order.OrderID,
+		orderID,
 	)
 	if err != nil {
-		return OrderResponse{}, fmt.Errorf("get order ingredients: %w", err)
+		return nil, fmt.Errorf("get order ingredients: %w", err)
 	}
+	defer rows.Close()
 
 	type ingredientKey struct {
 		name string
@@ -354,8 +460,7 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 			&ingredient.Unit,
 			&ingredient.Quantity,
 		); err != nil {
-			rows.Close()
-			return OrderResponse{}, fmt.Errorf("read order ingredient: %w", err)
+			return nil, fmt.Errorf("read order ingredient: %w", err)
 		}
 
 		key := ingredientKey{
@@ -367,25 +472,19 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 	}
 
 	if err := rows.Err(); err != nil {
-		rows.Close()
-		return OrderResponse{}, fmt.Errorf("iterate order ingredients: %w", err)
+		return nil, fmt.Errorf("iterate order ingredients: %w", err)
 	}
 
-	if err := rows.Close(); err != nil {
-		return OrderResponse{}, fmt.Errorf("close order ingredient rows: %w", err)
-	}
-
-	order.Ingredients = make([]OrderIngredient, 0, len(ingredientTotals))
-
+	ingredients := make([]OrderIngredient, 0, len(ingredientTotals))
 	for key, quantity := range ingredientTotals {
-		order.Ingredients = append(order.Ingredients, OrderIngredient{
+		ingredients = append(ingredients, OrderIngredient{
 			Name:     key.name,
 			Unit:     key.unit,
 			Quantity: quantity,
 		})
 	}
 
-	return order, nil
+	return ingredients, nil
 }
 
 func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, error) {
@@ -398,9 +497,13 @@ func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, erro
 			o.customer_name,
 			o.customer_phone,
 			o.token,
+			o.show_prices,
+			o.currency,
 			CASE
+				WHEN o.show_prices = 0 THEN NULL
+				WHEN o.total IS NOT NULL THEN o.total
 				WHEN COUNT(oi.id) > COUNT(oi.unit_price) THEN NULL
-				ELSE COALESCE(SUM(oi.unit_price * oi.quantity), 0)
+				ELSE COALESCE(SUM(COALESCE(oi.line_total, oi.unit_price * oi.quantity)), 0)
 			END AS total,
 			COUNT(oi.id) AS item_count
 		FROM orders o
@@ -433,6 +536,7 @@ func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, erro
 	for rows.Next() {
 		var order AdminOrder
 		var total sql.NullInt64
+		var showPrices int
 
 		err := rows.Scan(
 			&order.OrderID,
@@ -440,12 +544,16 @@ func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, erro
 			&order.CustomerName,
 			&order.CustomerPhone,
 			&order.Token,
+			&showPrices,
+			&order.Currency,
 			&total,
 			&order.ItemCount,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scan order: %w", err)
 		}
+
+		order.ShowPrices = showPrices != 0
 
 		if total.Valid {
 			value := total.Int64
@@ -515,8 +623,12 @@ func (s *Service) DeleteOrder(id int64) error {
 func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 	var order AdminOrderResponse
 
+	var storedTotal sql.NullInt64
+	var showPrices int
+
 	err := s.DB.QueryRow(`
-		SELECT id, created_at, customer_name, customer_phone, comment, token
+		SELECT id, created_at, customer_name, customer_phone, comment, token,
+		       show_prices, currency, total
 		FROM orders
 		WHERE id = ?
 	`, id).Scan(
@@ -526,6 +638,9 @@ func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 		&order.CustomerPhone,
 		&order.Comment,
 		&order.Token,
+		&showPrices,
+		&order.Currency,
+		&storedTotal,
 	)
 
 	if err != nil {
@@ -535,123 +650,28 @@ func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 		return AdminOrderResponse{}, fmt.Errorf("get order: %w", err)
 	}
 
-	// Получаем блюда заказа.
-	rows, err := s.DB.Query(`
-		SELECT dish_name, weight_grams, quantity, unit_price
-		FROM order_items
-		WHERE order_id = ?
-	`, id)
+	order.ShowPrices = showPrices != 0
+
+	items, computedTotal, err := loadOrderItems(s.DB, order.OrderID, order.ShowPrices)
 	if err != nil {
-		return AdminOrderResponse{}, fmt.Errorf("get order items: %w", err)
+		return AdminOrderResponse{}, err
 	}
+	order.Items = items
 
-	order.Items = make([]OrderItem, 0)
-
-	var total int64
-	totalKnown := true
-
-	for rows.Next() {
-		var item OrderItem
-		var weightGrams sql.NullInt64
-		var unitPrice sql.NullInt64
-
-		if err := rows.Scan(
-			&item.DishName,
-			&weightGrams,
-			&item.Quantity,
-			&unitPrice,
-		); err != nil {
-			rows.Close()
-			return AdminOrderResponse{}, fmt.Errorf("read order item: %w", err)
-		}
-
-		if weightGrams.Valid {
-			weight := int(weightGrams.Int64)
-			item.WeightGrams = &weight
-		}
-
-		if unitPrice.Valid {
-			price := unitPrice.Int64
-			lineTotal := price * int64(item.Quantity)
-			item.UnitPrice = &price
-			item.LineTotal = &lineTotal
-			total += lineTotal
+	if order.ShowPrices {
+		if storedTotal.Valid {
+			value := storedTotal.Int64
+			order.Total = &value
 		} else {
-			totalKnown = false
+			order.Total = computedTotal
 		}
-
-		order.Items = append(order.Items, item)
 	}
 
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return AdminOrderResponse{}, fmt.Errorf("iterate order items: %w", err)
-	}
-
-	if err := rows.Close(); err != nil {
-		return AdminOrderResponse{}, fmt.Errorf("close order item rows: %w", err)
-	}
-
-	if totalKnown {
-		order.Total = &total
-	}
-
-	// Получаем ингредиенты и объединяем одинаковые.
-	rows, err = s.DB.Query(`
-		SELECT oi.ingredient_name, oi.unit, oi.quantity
-		FROM order_ingredients oi
-		JOIN order_items items ON items.id = oi.order_item_id
-		WHERE items.order_id = ?
-	`, id)
+	ingredients, err := loadOrderIngredients(s.DB, order.OrderID)
 	if err != nil {
-		return AdminOrderResponse{}, fmt.Errorf("get order ingredients: %w", err)
+		return AdminOrderResponse{}, err
 	}
-
-	type ingredientKey struct {
-		name string
-		unit string
-	}
-
-	ingredientTotals := make(map[ingredientKey]float64)
-
-	for rows.Next() {
-		var ingredient OrderIngredient
-
-		if err := rows.Scan(
-			&ingredient.Name,
-			&ingredient.Unit,
-			&ingredient.Quantity,
-		); err != nil {
-			rows.Close()
-			return AdminOrderResponse{}, fmt.Errorf("read order ingredient: %w", err)
-		}
-
-		key := ingredientKey{
-			name: ingredient.Name,
-			unit: ingredient.Unit,
-		}
-
-		ingredientTotals[key] += ingredient.Quantity
-	}
-
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return AdminOrderResponse{}, fmt.Errorf("iterate order ingredients: %w", err)
-	}
-
-	if err := rows.Close(); err != nil {
-		return AdminOrderResponse{}, fmt.Errorf("close order ingredient rows: %w", err)
-	}
-
-	order.Ingredients = make([]OrderIngredient, 0, len(ingredientTotals))
-
-	for key, quantity := range ingredientTotals {
-		order.Ingredients = append(order.Ingredients, OrderIngredient{
-			Name:     key.name,
-			Unit:     key.unit,
-			Quantity: quantity,
-		})
-	}
+	order.Ingredients = ingredients
 
 	return order, nil
 }
