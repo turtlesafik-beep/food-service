@@ -8,9 +8,19 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"food-service/internal/settings"
+)
+
+const (
+	// A busy database is expected under a short checkout burst. Retrying the
+	// whole transaction keeps the order instead of returning a transient error
+	// to the customer.
+	createOrderMaxAttempts = 4
+	createOrderRetryBase   = 25 * time.Millisecond
+	createOrderRetryMax    = 200 * time.Millisecond
 )
 
 type Notifications interface {
@@ -32,6 +42,34 @@ func boolToInt(value bool) int {
 		return 1
 	}
 	return 0
+}
+
+// isSQLiteBusy reports temporary lock contention. modernc.org/sqlite exposes
+// the result code; extended codes share the low byte with SQLITE_BUSY (5) or
+// SQLITE_LOCKED (6), so mask before comparing.
+func isSQLiteBusy(err error) bool {
+	var coder interface{ Code() int }
+	if !errors.As(err, &coder) {
+		return false
+	}
+
+	switch coder.Code() & 0xff {
+	case 5, 6:
+		return true
+	default:
+		return false
+	}
+}
+
+func createOrderRetryDelay(attempt int) time.Duration {
+	delay := createOrderRetryBase
+	for i := 1; i < attempt; i++ {
+		delay *= 2
+	}
+	if delay > createOrderRetryMax {
+		return createOrderRetryMax
+	}
+	return delay
 }
 
 func generateToken() (string, string, error) {
@@ -118,6 +156,27 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 		return CreateOrderResult{}, err
 	}
 
+	for attempt := 1; ; attempt++ {
+		result, err := s.createOrder(request, token, tokenHash)
+		if err == nil {
+			if s.Notifications != nil {
+				s.Notifications.Wake()
+			}
+			return result, nil
+		}
+
+		if !isSQLiteBusy(err) {
+			return CreateOrderResult{}, err
+		}
+		if attempt >= createOrderMaxAttempts {
+			return CreateOrderResult{}, fmt.Errorf("%w: %v", ErrTemporarilyUnavailable, err)
+		}
+
+		time.Sleep(createOrderRetryDelay(attempt))
+	}
+}
+
+func (s *Service) createOrder(request CreateOrderRequest, token, tokenHash string) (CreateOrderResult, error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return CreateOrderResult{}, fmt.Errorf("begin order transaction: %w", err)
@@ -320,10 +379,6 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 
 	if err := tx.Commit(); err != nil {
 		return CreateOrderResult{}, fmt.Errorf("commit order transaction: %w", err)
-	}
-
-	if s.Notifications != nil {
-		s.Notifications.Wake()
 	}
 
 	return CreateOrderResult{

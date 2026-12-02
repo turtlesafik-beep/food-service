@@ -37,6 +37,15 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.Service.CreateOrder(request)
 	if err != nil {
+		if errors.Is(err, ErrTemporarilyUnavailable) {
+			// The order was rolled back and can be retried safely. Keep the
+			// customer message generic and let logs retain the real cause.
+			log.Printf("orders API: create order temporarily unavailable: %v", err)
+			w.Header().Set("Retry-After", "2")
+			http.Error(w, "order service is temporarily busy", http.StatusServiceUnavailable)
+			return
+		}
+
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
