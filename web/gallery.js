@@ -15,6 +15,7 @@ const GALLERY_TEXT = {
         navContacts: "Контакты",
         navHowItWorks: "Как это работает",
         navCart: "Корзина",
+        videoBadge: "Видео",
         viewGrid: "Сетка",
         viewList: "Список",
         unitG: "г",
@@ -40,6 +41,7 @@ const GALLERY_TEXT = {
         navContacts: "Contactos",
         navHowItWorks: "Cómo funciona",
         navCart: "Cesta",
+        videoBadge: "Vídeo",
         viewGrid: "Cuadrícula",
         viewList: "Lista",
         unitG: "g",
@@ -238,6 +240,12 @@ function applyStaticCopy() {
         if (label && viewLabels[button.dataset.galleryView]) {
             label.textContent = viewLabels[button.dataset.galleryView];
         }
+    });
+
+    // Keep already rendered video cards localized when the visitor switches
+    // language; the cards themselves and their media are left untouched.
+    document.querySelectorAll(".gallery-video-badge").forEach((badge) => {
+        badge.textContent = galleryText("videoBadge");
     });
 
     const footerTagline = document.querySelector(".footer-brand p");
@@ -722,7 +730,7 @@ function renderPhotos() {
         if (video) {
             const badge = document.createElement("span");
             badge.className = "gallery-video-badge";
-            badge.textContent = "Видео";
+            badge.textContent = galleryText("videoBadge");
             card.appendChild(badge);
 
             const play = document.createElement("span");
