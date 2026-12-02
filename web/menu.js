@@ -1445,6 +1445,11 @@ function dishCardHtml(dish) {
         ? `${dish.weight_grams} ${unitLabel("g")}`
         : "";
     const price = dish.price;
+    const pricesVisible = showPrices();
+    const priceKnown = hasPrice(price);
+    // The weight is the only value in the price block when prices are hidden or
+    // the dish has no price yet, so it gets a more prominent badge in that case.
+    const hasVisibleNumericPrice = pricesVisible && priceKnown;
 
     const previewChips = ingredients.slice(0, 4).map((ingredient) => `
         <span class="recipe-chip">${escapeHtml(ingredient.name)}</span>
@@ -1505,8 +1510,8 @@ function dishCardHtml(dish) {
 
                 <div class="dish-footer">
                     <div class="dish-price-block">
-                        ${showPrices() ? `<span class="dish-price${hasPrice(price) ? "" : " dish-price-unknown"}">${formatPrice(price)}</span>` : ""}
-                        ${weight ? `<span class="dish-weight">${weight}</span>` : ""}
+                        ${pricesVisible ? `<span class="dish-price${priceKnown ? "" : " dish-price-unknown"}">${formatPrice(price)}</span>` : ""}
+                        ${weight ? `<span class="dish-weight${hasVisibleNumericPrice ? "" : " dish-weight--prominent"}">${weight}</span>` : ""}
                     </div>
 
                     <div class="dish-actions">
