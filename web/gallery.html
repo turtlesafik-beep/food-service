@@ -8,12 +8,13 @@
     <meta name="description" content="Фотографии банкетов, свадеб и праздников, которые мы оформили. Галерея мероприятий Tatiana al sabor.">
     <link rel="stylesheet" href="/menu.css?v=20261130-price-i18n">
     <link rel="stylesheet" href="/gallery.css?v=20261130-gallery-video">
+    <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/cart-core.js?v=20261130-price-i18n" defer></script>
-    <script src="/lang-core.js?v=20261130-i18n" defer></script>
-    <script src="/gallery.js?v=20261202-gallery-video-i18n" defer></script>
+    <script src="/gallery.js?v=20261202-gallery-i18n-fouc" defer></script>
 </head>
 <body>
-    <a class="skip-link" href="#gallery">Перейти к галерее</a>
+    <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
+    <a class="skip-link" href="#gallery" data-i18n="skipToGallery">Перейти к галерее</a>
 
     <header class="site-header has-mobile-nav">
         <div class="container header-inner">
@@ -24,17 +25,18 @@
                 <span class="brand-name" data-brand-name>Tatiana al sabor</span>
             </a>
 
-            <nav class="site-nav" aria-label="Основная навигация">
+            <nav class="site-nav" aria-label="Основная навигация" data-i18n-aria-label="navMain">
                 <a class="nav-link" href="/#menu">Меню</a>
                 <a class="nav-link nav-gallery" href="/gallery" aria-current="page">Галерея</a>
                 <a class="nav-link" href="/#contacts">Контакты</a>
                 <a class="nav-link" href="/#how-it-works">Как это работает</a>
-                <div class="lang-switch" role="group" aria-label="Язык сайта">
+                <div class="lang-switch" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
                     <button
                         class="lang-option"
                         type="button"
                         data-lang-option="ru"
                         aria-label="Русский язык"
+                        data-i18n-aria-label="langRussian"
                         aria-pressed="true"
                     >RU</button>
                     <button
@@ -42,10 +44,11 @@
                         type="button"
                         data-lang-option="es"
                         aria-label="Español"
+                        data-i18n-aria-label="langSpanish"
                         aria-pressed="false"
                     >ES</button>
                 </div>
-                <button class="nav-cart" type="button" data-open-cart aria-label="Открыть корзину">
+                <button class="nav-cart" type="button" data-open-cart aria-label="Открыть корзину" data-i18n-aria-label="cartOpen">
                     <span>Корзина</span>
                     <span class="nav-cart-count" data-cart-count>0</span>
                 </button>
@@ -58,6 +61,7 @@
                 aria-controls="mobile-nav"
                 aria-expanded="false"
                 aria-label="Открыть меню навигации"
+                data-i18n-aria-label="navOpen"
             >
                 <span class="nav-burger-box" aria-hidden="true">
                     <span></span>
@@ -68,26 +72,28 @@
 
             <div class="mobile-nav" id="mobile-nav" hidden>
                 <div class="mobile-nav-head">
-                    <p class="mobile-nav-title">Навигация</p>
+                    <p class="mobile-nav-title" data-i18n="mobileNavTitle">Навигация</p>
                     <button
                         class="mobile-nav-close"
                         type="button"
                         data-mobile-nav-close
                         aria-label="Закрыть меню навигации"
+                        data-i18n-aria-label="mobileNavClose"
                     >×</button>
                 </div>
 
-                <nav class="mobile-nav-list" aria-label="Мобильная навигация">
+                <nav class="mobile-nav-list" aria-label="Мобильная навигация" data-i18n-aria-label="mobileNav">
                     <a class="mobile-nav-link" href="/#menu" data-mobile-nav-link>Меню</a>
                     <a class="mobile-nav-link" href="/gallery" data-mobile-nav-link aria-current="page">Галерея</a>
                     <a class="mobile-nav-link" href="/#contacts" data-mobile-nav-link>Контакты</a>
                     <a class="mobile-nav-link" href="/#how-it-works" data-mobile-nav-link>Как это работает</a>
-                    <div class="lang-switch mobile-nav-lang" role="group" aria-label="Язык сайта">
+                    <div class="lang-switch mobile-nav-lang" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
                         <button
                             class="lang-option"
                             type="button"
                             data-lang-option="ru"
                             aria-label="Русский язык"
+                            data-i18n-aria-label="langRussian"
                             aria-pressed="true"
                         >RU</button>
                         <button
@@ -95,10 +101,11 @@
                             type="button"
                             data-lang-option="es"
                             aria-label="Español"
+                            data-i18n-aria-label="langSpanish"
                             aria-pressed="false"
                         >ES</button>
                     </div>
-                    <button class="mobile-nav-link" type="button" data-open-cart data-mobile-nav-link aria-label="Открыть корзину">
+                    <button class="mobile-nav-link" type="button" data-open-cart data-mobile-nav-link aria-label="Открыть корзину" data-i18n-aria-label="cartOpen">
                         <span>Корзина</span>
                         <span class="nav-cart-count" data-cart-count>0</span>
                     </button>
@@ -120,7 +127,7 @@
                 </div>
 
                 <div class="gallery-toolbar">
-                    <div class="gallery-view-switch" role="group" aria-label="Режим отображения галереи">
+                    <div class="gallery-view-switch" role="group" aria-label="Режим отображения галереи" data-i18n-aria-label="galleryViewGroup">
                         <button
                             class="gallery-view-button"
                             type="button"
@@ -177,7 +184,7 @@
                 <p class="eyebrow">Ваш заказ</p>
                 <h2 id="cart-title">Корзина</h2>
             </div>
-            <button class="icon-button" id="cart-close" type="button" aria-label="Закрыть корзину">×</button>
+            <button class="icon-button" id="cart-close" type="button" aria-label="Закрыть корзину" data-i18n-aria-label="cartClose">×</button>
         </div>
 
         <div class="cart-body" id="cart-body"></div>
@@ -185,9 +192,9 @@
         <div class="cart-foot" id="cart-foot"></div>
     </aside>
 
-    <div class="gallery-lightbox" id="gallery-lightbox" role="dialog" aria-modal="true" aria-label="Просмотр галереи" hidden>
-        <button class="gallery-lightbox-close" type="button" data-lightbox-close aria-label="Закрыть просмотр">×</button>
-        <button class="gallery-lightbox-nav gallery-lightbox-prev" type="button" data-lightbox-prev aria-label="Предыдущий элемент">←</button>
+    <div class="gallery-lightbox" id="gallery-lightbox" role="dialog" aria-modal="true" aria-label="Просмотр галереи" data-i18n-aria-label="galleryLightbox" hidden>
+        <button class="gallery-lightbox-close" type="button" data-lightbox-close aria-label="Закрыть просмотр" data-i18n-aria-label="lightboxClose">×</button>
+        <button class="gallery-lightbox-nav gallery-lightbox-prev" type="button" data-lightbox-prev aria-label="Предыдущий элемент" data-i18n-aria-label="lightboxPrev">←</button>
         <figure class="gallery-lightbox-figure">
             <div class="gallery-lightbox-media">
                 <img class="gallery-lightbox-image" data-lightbox-image alt="">
@@ -204,22 +211,23 @@
                     type="button"
                     data-lightbox-play
                     aria-label="Воспроизвести видео"
+                    data-i18n-aria-label="lightboxPlay"
                     hidden
                 >
                     <span aria-hidden="true">▶</span>
                 </button>
-                <p class="gallery-lightbox-video-error" data-lightbox-video-error hidden>
+                <p class="gallery-lightbox-video-error" data-lightbox-video-error data-i18n="videoUnsupported" hidden>
                     Этот браузер не поддерживает формат видео. Попробуйте Safari на iPhone или Mac.
                 </p>
             </div>
             <figcaption class="gallery-lightbox-caption" data-lightbox-caption hidden></figcaption>
         </figure>
-        <button class="gallery-lightbox-nav gallery-lightbox-next" type="button" data-lightbox-next aria-label="Следующий элемент">→</button>
+        <button class="gallery-lightbox-nav gallery-lightbox-next" type="button" data-lightbox-next aria-label="Следующий элемент" data-i18n-aria-label="lightboxNext">→</button>
         <p class="gallery-lightbox-counter" data-lightbox-counter aria-live="polite"></p>
     </div>
 
     <noscript>
-        <div class="noscript">Для просмотра галереи включите JavaScript.</div>
+        <div class="noscript" data-i18n="noscript">Для просмотра галереи включите JavaScript.</div>
     </noscript>
 </body>
 </html>

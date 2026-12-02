@@ -102,6 +102,40 @@ function orderText(key, replacements = {}) {
     );
 }
 
+function currentLocale() {
+    return currentLanguage === "es" ? "es-ES" : "ru-RU";
+}
+
+function hasCyrillic(value) {
+    return /[\u0400-\u04FF]/.test(value);
+}
+
+// The order response is an immutable snapshot of the values that were stored
+// when the order was placed. Some of those values use the public site's
+// explicit "Russian | Spanish" format, so only the displayed copy is localized
+// here. A lone "|" inside a normal name is not treated as a translation
+// separator: the delimiter must be " | " and the two parts must look like the
+// Russian/Spanish pair used by the site. The response object, the database row
+// and the historical prices stay intact.
+function localizeStoredText(value) {
+    const text = String(value ?? "");
+    const separator = text.indexOf(" | ");
+
+    if (separator < 0) {
+        return text;
+    }
+
+    const russian = text.slice(0, separator).trim();
+    const spanish = text.slice(separator + 3).trim();
+
+    if (russian === "" || spanish === "" ||
+        !hasCyrillic(russian) || hasCyrillic(spanish)) {
+        return text;
+    }
+
+    return currentLanguage === "es" ? spanish : russian;
+}
+
 function applyStaticCopy() {
     document.documentElement.lang = currentLanguage;
     document.title = `${orderText("pageTitle")} — Food Service`;
@@ -168,7 +202,7 @@ function hasPrice(value) {
 function formatMoney(value, currency) {
     const number = Number(value) || 0;
     const format = CURRENCY_FORMATS[normalizeCurrency(currency)] || CURRENCY_FORMATS.RUB;
-    return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
+    return `${format.prefix}${number.toLocaleString(currentLocale())}${format.suffix}`;
 }
 
 function formatPrice(value, currency) {
@@ -177,7 +211,10 @@ function formatPrice(value, currency) {
 
 async function loadSettings() {
     try {
-        const response = await fetch("/api/settings", { cache: "no-store" });
+        const response = await fetch(
+            `/api/settings?lang=${encodeURIComponent(currentLanguage)}`,
+            { cache: "no-store" }
+        );
 
         if (!response.ok) {
             return;
@@ -248,7 +285,7 @@ function updateBrand() {
 }
 
 function formatQuantity(value) {
-    return (Number(value) || 0).toLocaleString("ru-RU", {
+    return (Number(value) || 0).toLocaleString(currentLocale(), {
         maximumFractionDigits: 3
     });
 }
@@ -268,7 +305,7 @@ function formatDate(value) {
         return value;
     }
 
-    return date.toLocaleString(currentLanguage === "es" ? "es-ES" : "ru-RU", {
+    return date.toLocaleString(currentLocale(), {
         day: "2-digit",
         month: "long",
         year: "numeric",
@@ -336,8 +373,8 @@ function renderOrder(order, token) {
     const items = order.items.map((item) => `
         <tr>
             <td>
-                <div class="order-item-name">${escapeHtml(item.dish_name)}</div>
-                ${item.description ? `<div class="order-item-description">${escapeHtml(item.description)}</div>` : ""}
+                <div class="order-item-name">${escapeHtml(localizeStoredText(item.dish_name))}</div>
+                ${item.description ? `<div class="order-item-description">${escapeHtml(localizeStoredText(item.description))}</div>` : ""}
                 ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} ${escapeHtml(orderText("weightGrams"))}</div>` : ""}
             </td>
             ${pricesVisible ? `<td class="num">${formatPrice(item.unit_price, currency)}</td>` : ""}
@@ -356,7 +393,7 @@ function renderOrder(order, token) {
     }
 
     const sortedIngredients = [...order.ingredients].sort((a, b) =>
-        a.name.localeCompare(b.name, "ru")
+        localizeStoredText(a.name).localeCompare(localizeStoredText(b.name), currentLocale())
     );
 
     const ingredients = sortedIngredients.map((ingredient) => {
@@ -367,7 +404,7 @@ function renderOrder(order, token) {
             <li class="shopping-item">
                 <label>
                     <input type="checkbox" data-key="${escapeHtml(key)}" ${isChecked}>
-                    <span class="shopping-name">${escapeHtml(ingredient.name)}</span>
+                    <span class="shopping-name">${escapeHtml(localizeStoredText(ingredient.name))}</span>
                     <span class="shopping-quantity">${formatQuantity(ingredient.quantity)} ${unitLabel(ingredient.unit)}</span>
                 </label>
             </li>
@@ -510,6 +547,9 @@ function renderOrder(order, token) {
 
 async function main() {
     applyStaticCopy();
+    if (window.FoodServiceLangBoot) {
+        window.FoodServiceLangBoot.reveal();
+    }
     await loadSettings();
 
     const token = getToken();

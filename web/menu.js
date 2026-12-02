@@ -142,7 +142,66 @@ const STATIC_TEXT = {
         checkoutErrorQuantity: "Проверьте количество блюд в корзине.",
         checkoutErrorSubmit: "Не удалось отправить заказ. Попробуйте ещё раз.",
         checkoutErrorNetwork: "Не удалось связаться с сервером. Проверьте соединение и попробуйте снова.",
-        checkoutErrorMissingLink: "Сервер не вернул ссылку на заказ."
+        checkoutErrorMissingLink: "Сервер не вернул ссылку на заказ.",
+        pageTitle: "Food Service — домашняя кухня",
+        pageDescription: "Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.",
+        skipToMenu: "Перейти к меню",
+        navMain: "Основная навигация",
+        languageGroup: "Язык сайта",
+        langRussian: "Русский язык",
+        langSpanish: "Español",
+        cartOpen: "Открыть корзину",
+        navOpen: "Открыть меню навигации",
+        navClose: "Закрыть меню навигации",
+        mobileNavTitle: "Навигация",
+        mobileNavClose: "Закрыть меню навигации",
+        mobileNav: "Мобильная навигация",
+        menuChoiceGroup: "Выбор меню",
+        heroPoints: "Преимущества",
+        heroIllustration: "Иллюстрация блюда на тарелке",
+        menuFilters: "Фильтр по категориям",
+        cartClose: "Закрыть корзину",
+        noscript: "Для работы сайта включите JavaScript.",
+        backHome: "на главную",
+        contactsEmpty: "Контакты пока не указаны.",
+        contactCopy: "Копировать",
+        contactCopyAria: "Скопировать: {name}",
+        copied: "Скопировано",
+        copyFailed: "Не удалось скопировать. Выделите значение вручную.",
+        cartDishUnavailable: "Некоторые блюда стали недоступны и удалены из корзины.",
+        cartDishRemoved: "Блюдо удалено из корзины",
+        dishFallback: "Блюдо",
+        dishPhotoAlt: "Фотография блюда «{name}»",
+        addToCart: "Добавить «{name}» в корзину",
+        dishQuantityAria: "Количество блюда «{name}»",
+        decreaseDishAria: "Уменьшить количество «{name}»",
+        increaseDishAria: "Увеличить количество «{name}»",
+        menuEmptyTitle: "Меню пока пусто",
+        menuEmptyText: "Загляните позже — мы обновляем меню и готовим новые блюда.",
+        menuNoDishes: "Пока нет доступных блюд.",
+        categoryEmptyTitle: "В этой категории пока нет блюд",
+        categoryEmptyText: "Выберите другую категорию или посмотрите всё меню.",
+        showAll: "Показать все",
+        categoryNoDishes: "В категории «{category}» нет доступных блюд.",
+        menuLoadErrorTitle: "Не удалось загрузить меню",
+        menuLoadErrorText: "Проверьте подключение к интернету и попробуйте ещё раз.",
+        retry: "Повторить",
+        categoriesLoadError: "Не удалось загрузить категории",
+        filtersLoadError: "Не удалось загрузить фильтры. Показаны все блюда.",
+        menuRefreshError: "Не удалось обновить меню. Показано последнее загруженное.",
+        cartLoadingTitle: "Загружаем меню",
+        cartLoadingText: "Это займёт несколько секунд.",
+        cartUnavailableTitle: "Меню недоступно",
+        cartUnavailableText: "Не удалось загрузить блюда. Проверьте соединение и попробуйте снова.",
+        heroEyebrow: "Домашняя кухня · готовим с душой",
+        heroTitle: "Вкусная еда,",
+        heroTitleAccent: "как дома",
+        heroLead: "Спокойный домашний вкус, понятный состав и аккуратная подача. Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов.",
+        heroPoint1: "Свежие продукты",
+        heroPoint2: "Понятный состав",
+        heroPoint3: "Готовим под заказ",
+        heroBadgeLabel: "Сегодня",
+        heroBadgeText: "Готовим под заказ"
     },
     es: {
         navMenu: "Menú",
@@ -223,13 +282,93 @@ const STATIC_TEXT = {
         checkoutErrorQuantity: "Comprueba la cantidad de platos del carrito.",
         checkoutErrorSubmit: "No se pudo enviar el pedido. Inténtalo de nuevo.",
         checkoutErrorNetwork: "No se pudo conectar con el servidor. Comprueba la conexión e inténtalo de nuevo.",
-        checkoutErrorMissingLink: "El servidor no devolvió el enlace del pedido."
+        checkoutErrorMissingLink: "El servidor no devolvió el enlace del pedido.",
+        pageTitle: "Food Service — cocina casera",
+        pageDescription: "Cocina casera con ingredientes claros. Elige los platos, envía tu pedido y recibe un enlace con la lista de productos.",
+        skipToMenu: "Ir al menú",
+        navMain: "Navegación principal",
+        languageGroup: "Idioma del sitio",
+        langRussian: "Idioma ruso",
+        langSpanish: "Español",
+        cartOpen: "Abrir la cesta",
+        navOpen: "Abrir menú de navegación",
+        navClose: "Cerrar menú de navegación",
+        mobileNavTitle: "Navegación",
+        mobileNavClose: "Cerrar menú de navegación",
+        mobileNav: "Navegación móvil",
+        menuChoiceGroup: "Elección de menú",
+        heroPoints: "Ventajas",
+        heroIllustration: "Ilustración de un plato en la mesa",
+        menuFilters: "Filtrar por categorías",
+        cartClose: "Cerrar la cesta",
+        noscript: "Activa JavaScript para usar el sitio.",
+        backHome: "al inicio",
+        contactsEmpty: "Aún no se han indicado contactos.",
+        contactCopy: "Copiar",
+        contactCopyAria: "Copiar: {name}",
+        copied: "Copiado",
+        copyFailed: "No se pudo copiar. Selecciona el valor manualmente.",
+        cartDishUnavailable: "Algunos platos ya no están disponibles y se han eliminado de la cesta.",
+        cartDishRemoved: "Plato eliminado de la cesta",
+        dishFallback: "Plato",
+        dishPhotoAlt: "Foto del plato «{name}»",
+        addToCart: "Añadir «{name}» a la cesta",
+        dishQuantityAria: "Cantidad del plato «{name}»",
+        decreaseDishAria: "Reducir la cantidad de «{name}»",
+        increaseDishAria: "Aumentar la cantidad de «{name}»",
+        menuEmptyTitle: "El menú está vacío por ahora",
+        menuEmptyText: "Vuelve más tarde: actualizamos el menú y preparamos nuevos platos.",
+        menuNoDishes: "Aún no hay platos disponibles.",
+        categoryEmptyTitle: "Aún no hay platos en esta categoría",
+        categoryEmptyText: "Elige otra categoría o consulta todo el menú.",
+        showAll: "Mostrar todos",
+        categoryNoDishes: "No hay platos disponibles en la categoría «{category}».",
+        menuLoadErrorTitle: "No se pudo cargar el menú",
+        menuLoadErrorText: "Comprueba tu conexión a internet e inténtalo de nuevo.",
+        retry: "Reintentar",
+        categoriesLoadError: "No se pudieron cargar las categorías",
+        filtersLoadError: "No se pudieron cargar los filtros. Se muestran todos los platos.",
+        menuRefreshError: "No se pudo actualizar el menú. Se muestra la última versión cargada.",
+        cartLoadingTitle: "Cargando el menú",
+        cartLoadingText: "Tardará unos segundos.",
+        cartUnavailableTitle: "Menú no disponible",
+        cartUnavailableText: "No se pudieron cargar los platos. Comprueba la conexión e inténtalo de nuevo.",
+        heroEyebrow: "Cocina casera · hecha con cariño",
+        heroTitle: "Comida deliciosa,",
+        heroTitleAccent: "como en casa",
+        heroLead: "Un sabor casero y sereno, ingredientes claros y una presentación cuidada. Elige los platos, envía tu pedido y nosotros prepararemos una lista exacta de productos para ti.",
+        heroPoint1: "Productos frescos",
+        heroPoint2: "Ingredientes claros",
+        heroPoint3: "Cocinamos por encargo",
+        heroBadgeLabel: "Hoy",
+        heroBadgeText: "Cocinamos por encargo"
     }
 };
 
 function staticText(key) {
     const dictionary = STATIC_TEXT[currentLanguage] || STATIC_TEXT.ru;
     return dictionary[key] ?? STATIC_TEXT.ru[key] ?? "";
+}
+
+function textWith(key, replacements = {}) {
+    return Object.entries(replacements).reduce(
+        (text, [name, value]) => text.replaceAll(`{${name}}`, value),
+        staticText(key)
+    );
+}
+
+function defaultHeroCopy() {
+    return {
+        eyebrow: staticText("heroEyebrow"),
+        title: staticText("heroTitle"),
+        titleAccent: staticText("heroTitleAccent"),
+        lead: staticText("heroLead"),
+        point1: staticText("heroPoint1"),
+        point2: staticText("heroPoint2"),
+        point3: staticText("heroPoint3"),
+        badgeLabel: staticText("heroBadgeLabel"),
+        badgeText: staticText("heroBadgeText")
+    };
 }
 
 function menuLabel(menu) {
@@ -598,6 +737,12 @@ function updateHeroCopy() {
 }
 
 function applyStaticCopy() {
+    document.title = staticText("pageTitle");
+    const pageDescription = document.querySelector('meta[name="description"]');
+    if (pageDescription) {
+        pageDescription.setAttribute("content", staticText("pageDescription"));
+    }
+
     const navLabels = [
         ["#menu", staticText("navMenu")],
         ["/gallery", staticText("navGallery")],
@@ -748,6 +893,22 @@ function applyStaticCopy() {
     // Same for an open checkout modal. Only static copy changes; the draft
     // values in the fields are left as the visitor typed them.
     applyCheckoutCopy();
+
+    // Static labels that live in the HTML are marked with data attributes so
+    // both pages use the same small localization path.
+    document.querySelectorAll("[data-i18n]").forEach((element) => {
+        element.textContent = staticText(element.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+        element.setAttribute("aria-label", staticText(element.dataset.i18nAriaLabel));
+    });
+
+    if (mobileNavToggle) {
+        mobileNavToggle.setAttribute(
+            "aria-label",
+            staticText(isMobileNavOpen() ? "navClose" : "navOpen")
+        );
+    }
 }
 
 function updatePublicCopy({ preserveScroll = false } = {}) {
@@ -758,7 +919,7 @@ function updatePublicCopy({ preserveScroll = false } = {}) {
     });
     const brandLink = document.querySelector("[data-brand-link]");
     if (brandLink) {
-        brandLink.setAttribute("aria-label", `${brandName} — на главную`);
+        brandLink.setAttribute("aria-label", `${brandName} — ${staticText("backHome")}`);
     }
 
     updateBrandLogo();
@@ -814,7 +975,7 @@ function renderContacts() {
 
     if (contacts.length === 0) {
         contactsList.classList.remove("has-qr");
-        contactsList.innerHTML = `<p class="contacts-empty">Контакты пока не указаны.</p>`;
+        contactsList.innerHTML = `<p class="contacts-empty">${escapeHtml(staticText("contactsEmpty"))}</p>`;
         if (contactsNote) {
             contactsNote.hidden = true;
         }
@@ -837,7 +998,7 @@ function renderContacts() {
         const copyMarkup = `
             <span class="contact-name">${escapeHtml(contact.name)}</span>
             <span class="contact-value">${escapeHtml(contact.value)}</span>
-            <span class="contact-copy" aria-hidden="true">Копировать</span>
+            <span class="contact-copy" aria-hidden="true">${escapeHtml(staticText("contactCopy"))}</span>
         `;
 
         // Contacts without a QR keep exactly the previous markup and look.
@@ -847,7 +1008,7 @@ function renderContacts() {
                     class="contact-card"
                     type="button"
                     data-contact-index="${index}"
-                    aria-label="Скопировать: ${escapeHtml(contact.name)}"
+                    aria-label="${escapeHtml(textWith("contactCopyAria", { name: contact.name }))}"
                 >
                     ${copyMarkup}
                 </button>
@@ -859,7 +1020,7 @@ function renderContacts() {
                 class="contact-card has-qr"
                 type="button"
                 data-contact-index="${index}"
-                aria-label="Скопировать: ${escapeHtml(contact.name)}"
+                aria-label="${escapeHtml(textWith("contactCopyAria", { name: contact.name }))}"
             >
                 <span class="contact-main">${copyMarkup}</span>
                 ${qr}
@@ -922,9 +1083,9 @@ function contactQrMarkup(value) {
 async function copyContactValue(value) {
     const copied = await writeClipboard(value);
     if (copied) {
-        toast("Скопировано", "success");
+        toast(staticText("copied"), "success");
     } else {
-        toast("Не удалось скопировать. Выделите значение вручную.", "error");
+        toast(staticText("copyFailed"), "error");
     }
 }
 
@@ -957,9 +1118,10 @@ async function writeClipboard(text) {
 }
 
 function formatQuantity(value) {
-    return (Number(value) || 0).toLocaleString("ru-RU", {
-        maximumFractionDigits: 3
-    });
+    return (Number(value) || 0).toLocaleString(
+        currentLanguage === "es" ? "es-ES" : "ru-RU",
+        { maximumFractionDigits: 3 }
+    );
 }
 
 function unitLabel(unit) {
@@ -1059,7 +1221,7 @@ function reconcileCart() {
 
     if (state.cart.length !== before) {
         saveCart();
-        toast("Некоторые блюда стали недоступны и удалены из корзины.", "error");
+        toast(staticText("cartDishUnavailable"), "error");
     }
 }
 
@@ -1177,7 +1339,7 @@ function removeFromCart(dishId) {
     state.cart = state.cart.filter((entry) => entry.dishId !== dishId);
     saveCart();
     updateCartUI();
-    toast("Блюдо удалено из корзины", "info");
+    toast(staticText("cartDishRemoved"), "info");
 }
 
 function dishAddButtonHtml(dish) {
@@ -1187,22 +1349,20 @@ function dishAddButtonHtml(dish) {
             type="button"
             data-action="add"
             data-dish-id="${dish.id}"
-            aria-label="Добавить «${escapeHtml(dish.name)}» в корзину"
+            aria-label="${escapeHtml(textWith("addToCart", { name: dish.name }))}"
         >+</button>
     `;
 }
 
 function dishQuantityControlHtml(dish, quantity) {
-    const name = escapeHtml(dish.name);
-
     return `
-        <div class="dish-quantity-control" role="group" aria-label="Количество блюда «${name}»">
+        <div class="dish-quantity-control" role="group" aria-label="${escapeHtml(textWith("dishQuantityAria", { name: dish.name }))}">
             <button
                 class="dish-quantity-button"
                 type="button"
                 data-action="decrease"
                 data-dish-id="${dish.id}"
-                aria-label="Уменьшить количество «${name}»"
+                aria-label="${escapeHtml(textWith("decreaseDishAria", { name: dish.name }))}"
             >−</button>
             <span class="dish-quantity-value" aria-live="polite">${quantity}</span>
             <button
@@ -1210,7 +1370,7 @@ function dishQuantityControlHtml(dish, quantity) {
                 type="button"
                 data-action="increase"
                 data-dish-id="${dish.id}"
-                aria-label="Увеличить количество «${name}»"
+                aria-label="${escapeHtml(textWith("increaseDishAria", { name: dish.name }))}"
             >+</button>
         </div>
     `;
@@ -1279,7 +1439,7 @@ function dishCardHtml(dish) {
     const ingredients = Array.isArray(dish.ingredients) ? dish.ingredients : [];
     const photoUrl = String(dish.photo_url || "").trim();
     const emoji = String(dish.emoji || "").trim() || "🍽️";
-    const name = String(dish.name || "").trim() || "Блюдо";
+    const name = String(dish.name || "").trim() || staticText("dishFallback");
     const description = String(dish.description || "").trim();
     const weight = Number(dish.weight_grams) > 0
         ? `${dish.weight_grams} ${unitLabel("g")}`
@@ -1321,7 +1481,7 @@ function dishCardHtml(dish) {
             <div class="dish-photo">
                 <img
                     src="${escapeHtml(photoUrl)}"
-                    alt="Фотография блюда «${escapeHtml(name)}»"
+                    alt="${escapeHtml(textWith("dishPhotoAlt", { name }))}"
                     loading="lazy"
                 >
             </div>
@@ -1373,11 +1533,11 @@ function renderMenu() {
         menuList.innerHTML = `
             <div class="menu-empty">
                 <div class="menu-empty-icon" aria-hidden="true">🌿</div>
-                <h3>Меню пока пусто</h3>
-                <p>Загляните позже — мы обновляем меню и готовим новые блюда.</p>
+                <h3>${escapeHtml(staticText("menuEmptyTitle"))}</h3>
+                <p>${escapeHtml(staticText("menuEmptyText"))}</p>
             </div>
         `;
-        menuStatus.textContent = "Пока нет доступных блюд.";
+        menuStatus.textContent = staticText("menuNoDishes");
         menuList.setAttribute("aria-busy", "false");
         return;
     }
@@ -1389,14 +1549,14 @@ function renderMenu() {
         menuList.innerHTML = `
             <div class="menu-empty">
                 <div class="menu-empty-icon" aria-hidden="true">🌿</div>
-                <h3>В этой категории пока нет блюд</h3>
-                <p>Выберите другую категорию или посмотрите всё меню.</p>
-                <button class="button button-ghost" type="button" data-category-reset>Показать все</button>
+                <h3>${escapeHtml(staticText("categoryEmptyTitle"))}</h3>
+                <p>${escapeHtml(staticText("categoryEmptyText"))}</p>
+                <button class="button button-ghost" type="button" data-category-reset>${escapeHtml(staticText("showAll"))}</button>
             </div>
         `;
         menuStatus.textContent = category
-            ? `В категории «${category.name}» нет доступных блюд.`
-            : "Пока нет доступных блюд.";
+            ? textWith("categoryNoDishes", { category: category.name })
+            : staticText("menuNoDishes");
         menuList.setAttribute("aria-busy", "false");
         return;
     }
@@ -1433,9 +1593,9 @@ function renderMenuError(error) {
     menuList.innerHTML = `
         <div class="menu-empty">
             <div class="menu-empty-icon" aria-hidden="true">🍽️</div>
-            <h3>Не удалось загрузить меню</h3>
-            <p>Проверьте подключение к интернету и попробуйте ещё раз.</p>
-            <button class="button button-ghost" type="button" data-menu-retry>Повторить</button>
+            <h3>${escapeHtml(staticText("menuLoadErrorTitle"))}</h3>
+            <p>${escapeHtml(staticText("menuLoadErrorText"))}</p>
+            <button class="button button-ghost" type="button" data-menu-retry>${escapeHtml(staticText("retry"))}</button>
         </div>
     `;
     menuStatus.textContent = "";
@@ -1556,7 +1716,7 @@ function setMobileNavState(open, { restoreFocus = true } = {}) {
     mobileNavToggle.setAttribute("aria-expanded", open ? "true" : "false");
     mobileNavToggle.setAttribute(
         "aria-label",
-        open ? "Закрыть меню навигации" : "Открыть меню навигации"
+        staticText(open ? "navClose" : "navOpen")
     );
 
     if (open) {
@@ -1677,8 +1837,8 @@ function renderCategoryFilters() {
 
     if (state.categoriesError) {
         buttons.push(`
-            <span class="menu-filter-note">Не удалось загрузить категории</span>
-            <button class="menu-filter-retry" type="button" data-category-retry>Повторить</button>
+            <span class="menu-filter-note">${escapeHtml(staticText("categoriesLoadError"))}</span>
+            <button class="menu-filter-retry" type="button" data-category-retry>${escapeHtml(staticText("retry"))}</button>
         `);
     }
 
@@ -1716,7 +1876,7 @@ async function loadCategories(menu, language = currentLanguage) {
         state.activeCategoryId = null;
 
         renderCategoryFilters();
-        toast("Не удалось загрузить фильтры. Показаны все блюда.", "error");
+        toast(staticText("filtersLoadError"), "error");
         renderMenu();
     }
 }
@@ -1865,7 +2025,7 @@ async function loadMenu({ silent = false, language = currentLanguage } = {}) {
         state.menuError = error;
 
         if (silent && state.dishes.length > 0) {
-            toast("Не удалось обновить меню. Показано последнее загруженное.", "error");
+            toast(staticText("menuRefreshError"), "error");
             menuList.setAttribute("aria-busy", "false");
         } else {
             state.dishes = [];
@@ -2008,13 +2168,13 @@ function cartItemHtml(item) {
             </div>
 
             <div class="cart-item-controls">
-                <div class="quantity-control" aria-label="Количество блюда «${escapeHtml(dish.name)}»">
+                <div class="quantity-control" aria-label="${escapeHtml(textWith("dishQuantityAria", { name: dish.name }))}">
                     <button
                         class="quantity-button"
                         type="button"
                         data-cart-action="decrease"
                         data-dish-id="${dish.id}"
-                        aria-label="Уменьшить количество «${escapeHtml(dish.name)}»"
+                        aria-label="${escapeHtml(textWith("decreaseDishAria", { name: dish.name }))}"
                     >−</button>
                     <span class="quantity-value">${item.quantity}</span>
                     <button
@@ -2022,7 +2182,7 @@ function cartItemHtml(item) {
                         type="button"
                         data-cart-action="increase"
                         data-dish-id="${dish.id}"
-                        aria-label="Увеличить количество «${escapeHtml(dish.name)}»"
+                        aria-label="${escapeHtml(textWith("increaseDishAria", { name: dish.name }))}"
                     >+</button>
                 </div>
 
@@ -2043,8 +2203,8 @@ function renderCartDrawer() {
             cartBody.innerHTML = `
                 <div class="cart-empty">
                     <div class="cart-empty-icon" aria-hidden="true">⏳</div>
-                    <h3>Загружаем меню</h3>
-                    <p>Это займёт несколько секунд.</p>
+                    <h3>${escapeHtml(staticText("cartLoadingTitle"))}</h3>
+                    <p>${escapeHtml(staticText("cartLoadingText"))}</p>
                 </div>
             `;
             cartFoot.innerHTML = "";
@@ -2054,9 +2214,9 @@ function renderCartDrawer() {
         cartBody.innerHTML = `
             <div class="cart-empty">
                 <div class="cart-empty-icon" aria-hidden="true">🍽️</div>
-                <h3>Меню недоступно</h3>
-                <p>Не удалось загрузить блюда. Проверьте соединение и попробуйте снова.</p>
-                <button class="button button-ghost" type="button" data-cart-action="retry">Повторить</button>
+                <h3>${escapeHtml(staticText("cartUnavailableTitle"))}</h3>
+                <p>${escapeHtml(staticText("cartUnavailableText"))}</p>
+                <button class="button button-ghost" type="button" data-cart-action="retry">${escapeHtml(staticText("retry"))}</button>
             </div>
         `;
         cartFoot.innerHTML = "";
@@ -2575,6 +2735,18 @@ function bindEvents() {
 async function init() {
     state.cart = loadCart();
     applyStaticCopy();
+
+    // The welcome block is normally replaced by /api/settings. Apply the
+    // built-in copy for the detected language first so a Spanish visitor never
+    // sees the Russian fallback markup while that request is in flight.
+    if (!state.settings.heroCopy) {
+        state.settings.heroCopy = defaultHeroCopy();
+        updateHeroCopy();
+    }
+
+    if (window.FoodServiceLangBoot) {
+        window.FoodServiceLangBoot.reveal();
+    }
 
     // Bind the language switch before loading settings so a manual choice can
     // still be saved if the settings request is slow or unavailable.

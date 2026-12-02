@@ -7,13 +7,14 @@
     <title>Food Service — домашняя кухня</title>
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
     <link rel="stylesheet" href="/menu.css?v=20261130-price-i18n">
+    <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
     <script src="/cart-core.js?v=20261130-price-i18n" defer></script>
-    <script src="/lang-core.js?v=20261130-i18n" defer></script>
-    <script src="/menu.js?v=20261130-i18n-units" defer></script>
+    <script src="/menu.js?v=20261202-i18n-fouc" defer></script>
 </head>
 <body>
-    <a class="skip-link" href="#menu">Перейти к меню</a>
+    <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
+    <a class="skip-link" href="#menu" data-i18n="skipToMenu">Перейти к меню</a>
 
     <header class="site-header has-mobile-nav">
         <div class="container header-inner">
@@ -24,17 +25,18 @@
                 <span class="brand-name" data-brand-name>Tatiana al sabor</span>
             </a>
 
-            <nav class="site-nav" aria-label="Основная навигация">
+            <nav class="site-nav" aria-label="Основная навигация" data-i18n-aria-label="navMain">
                 <a class="nav-link" href="#menu">Меню</a>
                 <a class="nav-link nav-gallery" href="/gallery">Галерея</a>
                 <a class="nav-link" href="#contacts">Контакты</a>
                 <a class="nav-link" href="#how-it-works">Как это работает</a>
-                <div class="lang-switch" role="group" aria-label="Язык сайта">
+                <div class="lang-switch" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
                     <button
                         class="lang-option"
                         type="button"
                         data-lang-option="ru"
                         aria-label="Русский язык"
+                        data-i18n-aria-label="langRussian"
                         aria-pressed="true"
                     >RU</button>
                     <button
@@ -42,6 +44,7 @@
                         type="button"
                         data-lang-option="es"
                         aria-label="Español"
+                        data-i18n-aria-label="langSpanish"
                         aria-pressed="false"
                     >ES</button>
                 </div>
@@ -58,6 +61,7 @@
                 aria-controls="mobile-nav"
                 aria-expanded="false"
                 aria-label="Открыть меню навигации"
+                data-i18n-aria-label="navOpen"
             >
                 <span class="nav-burger-box" aria-hidden="true">
                     <span></span>
@@ -68,25 +72,27 @@
 
             <div class="mobile-nav" id="mobile-nav" hidden>
                 <div class="mobile-nav-head">
-                    <p class="mobile-nav-title">Навигация</p>
+                    <p class="mobile-nav-title" data-i18n="mobileNavTitle">Навигация</p>
                     <button
                         class="mobile-nav-close"
                         type="button"
                         data-mobile-nav-close
                         aria-label="Закрыть меню навигации"
+                        data-i18n-aria-label="mobileNavClose"
                     >×</button>
                 </div>
 
-                <nav class="mobile-nav-list" aria-label="Мобильная навигация">
+                <nav class="mobile-nav-list" aria-label="Мобильная навигация" data-i18n-aria-label="mobileNav">
                     <a class="mobile-nav-link" href="#menu" data-mobile-nav-link>Меню</a>
                     <a class="mobile-nav-link" href="/gallery" data-mobile-nav-link>Галерея</a>
                     <a class="mobile-nav-link" href="#contacts" data-mobile-nav-link>Контакты</a>
-                    <div class="lang-switch mobile-nav-lang" role="group" aria-label="Язык сайта">
+                    <div class="lang-switch mobile-nav-lang" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
                         <button
                             class="lang-option"
                             type="button"
                             data-lang-option="ru"
                             aria-label="Русский язык"
+                            data-i18n-aria-label="langRussian"
                             aria-pressed="true"
                         >RU</button>
                         <button
@@ -94,6 +100,7 @@
                             type="button"
                             data-lang-option="es"
                             aria-label="Español"
+                            data-i18n-aria-label="langSpanish"
                             aria-pressed="false"
                         >ES</button>
                     </div>
@@ -117,7 +124,7 @@
                         Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов.
                     </p>
 
-                    <div class="menu-choice" id="menu-choice" role="group" aria-label="Выбор меню">
+                    <div class="menu-choice" id="menu-choice" role="group" aria-label="Выбор меню" data-i18n-aria-label="menuChoiceGroup">
                         <button
                             class="menu-choice-option"
                             type="button"
@@ -132,7 +139,7 @@
                         >Банкетное меню</button>
                     </div>
 
-                    <ul class="hero-points" aria-label="Преимущества">
+                    <ul class="hero-points" aria-label="Преимущества" data-i18n-aria-label="heroPoints">
                         <li data-hero-point="0">Свежие продукты</li>
                         <li data-hero-point="1">Понятный состав</li>
                         <li data-hero-point="2">Готовим под заказ</li>
@@ -142,7 +149,7 @@
                 <div class="hero-visual">
                     <div class="hero-art" aria-hidden="true" data-hero-art>
                         <img class="hero-photo" data-hero-photo alt="" hidden>
-                        <svg viewBox="0 0 720 600" role="img" aria-label="Иллюстрация блюда на тарелке" data-hero-default>
+                        <svg viewBox="0 0 720 600" role="img" aria-label="Иллюстрация блюда на тарелке" data-hero-default data-i18n-aria-label="heroIllustration">
                             <defs>
                                 <filter id="plate-shadow" x="-30%" y="-30%" width="160%" height="160%">
                                     <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#6b5844" flood-opacity="0.18"/>
@@ -265,7 +272,7 @@
                 </div>
 
                 <div class="menu-status" id="menu-status" role="status" aria-live="polite"></div>
-                <div class="menu-filters" id="menu-filters" role="group" aria-label="Фильтр по категориям" hidden></div>
+                <div class="menu-filters" id="menu-filters" role="group" aria-label="Фильтр по категориям" data-i18n-aria-label="menuFilters" hidden></div>
                 <div class="menu-list" id="menu-list" aria-busy="true"></div>
             </div>
         </section>
@@ -347,7 +354,7 @@
                 <p class="eyebrow">Ваш заказ</p>
                 <h2 id="cart-title">Корзина</h2>
             </div>
-            <button class="icon-button" id="cart-close" type="button" aria-label="Закрыть корзину">×</button>
+            <button class="icon-button" id="cart-close" type="button" aria-label="Закрыть корзину" data-i18n-aria-label="cartClose">×</button>
         </div>
 
         <div class="cart-body" id="cart-body"></div>
@@ -403,7 +410,7 @@
     <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="false"></div>
 
     <noscript>
-        <div class="noscript">Для работы сайта включите JavaScript.</div>
+        <div class="noscript" data-i18n="noscript">Для работы сайта включите JavaScript.</div>
     </noscript>
 </body>
 </html>

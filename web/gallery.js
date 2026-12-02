@@ -33,7 +33,51 @@ const GALLERY_TEXT = {
         cartFootHintPrices: "Стоимость и наличие проверим при отправке на главной странице.",
         cartFootHint: "Наличие проверим при отправке на главной странице.",
         cartEmptyTitle: "В корзине пока пусто",
-        cartEmptyText: "Выберите блюда из меню — они появятся здесь."
+        cartEmptyText: "Выберите блюда из меню — они появятся здесь.",
+        pageTitle: "Галерея мероприятий — Tatiana al sabor",
+        pageDescription: "Фотографии банкетов, свадеб и праздников, которые мы оформили. Галерея мероприятий Tatiana al sabor.",
+        skipToGallery: "Перейти к галерее",
+        navMain: "Основная навигация",
+        languageGroup: "Язык сайта",
+        langRussian: "Русский язык",
+        langSpanish: "Español",
+        cartOpen: "Открыть корзину",
+        navOpen: "Открыть меню навигации",
+        navClose: "Закрыть меню навигации",
+        mobileNavTitle: "Навигация",
+        mobileNavClose: "Закрыть меню навигации",
+        mobileNav: "Мобильная навигация",
+        galleryViewGroup: "Режим отображения галереи",
+        galleryLightbox: "Просмотр галереи",
+        lightboxClose: "Закрыть просмотр",
+        lightboxPrev: "Предыдущий элемент",
+        lightboxNext: "Следующий элемент",
+        lightboxPlay: "Воспроизвести видео",
+        videoUnsupported: "Этот браузер не поддерживает формат видео. Попробуйте Safari на iPhone или Mac.",
+        noscript: "Для просмотра галереи включите JavaScript.",
+        backHome: "на главную",
+        galleryLoading: "Загружаем галерею…",
+        galleryLoadError: "Не удалось загрузить галерею. Обновите страницу и попробуйте ещё раз.",
+        galleryEmpty: "Фотографии и видео мероприятий скоро появятся здесь.",
+        videoEvent: "Видео мероприятия",
+        photoEvent: "Фотография мероприятия",
+        openVideo: "Открыть видео",
+        open: "Открыть",
+        counter: "{current} из {total}",
+        cartClose: "Закрыть корзину",
+        cartLoadingTitle: "Загружаем меню",
+        cartLoadingText: "Это займёт несколько секунд.",
+        cartUnavailableTitle: "Меню недоступно",
+        cartUnavailableText: "Не удалось загрузить блюда. Проверьте соединение и попробуйте снова.",
+        retry: "Повторить",
+        dishFallback: "Блюдо",
+        dishQuantityAria: "Количество блюда «{name}»",
+        decreaseDishAria: "Уменьшить количество «{name}»",
+        increaseDishAria: "Увеличить количество «{name}»",
+        galleryEyebrow: "Наши мероприятия",
+        galleryTitle: "Вкусные",
+        galleryTitleAccent: "воспоминания",
+        galleryLead: "Свадьбы, дни рождения и юбилеи, для которых мы готовили и накрывали столы. Нажмите на фотографию, чтобы рассмотреть её крупнее."
     },
     es: {
         navMenu: "Menú",
@@ -59,7 +103,51 @@ const GALLERY_TEXT = {
         cartFootHintPrices: "Comprobaremos el precio y la disponibilidad al enviar el pedido en la página principal.",
         cartFootHint: "Confirmaremos la disponibilidad al enviar el pedido en la página principal.",
         cartEmptyTitle: "El carrito está vacío",
-        cartEmptyText: "Elige platos del menú y aparecerán aquí."
+        cartEmptyText: "Elige platos del menú y aparecerán aquí.",
+        pageTitle: "Galería de eventos — Tatiana al sabor",
+        pageDescription: "Fotografías de banquetes, bodas y celebraciones que hemos organizado. Galería de eventos de Tatiana al sabor.",
+        skipToGallery: "Ir a la galería",
+        navMain: "Navegación principal",
+        languageGroup: "Idioma del sitio",
+        langRussian: "Idioma ruso",
+        langSpanish: "Español",
+        cartOpen: "Abrir la cesta",
+        navOpen: "Abrir menú de navegación",
+        navClose: "Cerrar menú de navegación",
+        mobileNavTitle: "Navegación",
+        mobileNavClose: "Cerrar menú de navegación",
+        mobileNav: "Navegación móvil",
+        galleryViewGroup: "Modo de visualización de la galería",
+        galleryLightbox: "Ver galería",
+        lightboxClose: "Cerrar la vista",
+        lightboxPrev: "Elemento anterior",
+        lightboxNext: "Elemento siguiente",
+        lightboxPlay: "Reproducir vídeo",
+        videoUnsupported: "Este navegador no admite el formato de vídeo. Prueba Safari en iPhone o Mac.",
+        noscript: "Activa JavaScript para ver la galería.",
+        backHome: "al inicio",
+        galleryLoading: "Cargando la galería…",
+        galleryLoadError: "No se pudo cargar la galería. Actualiza la página e inténtalo de nuevo.",
+        galleryEmpty: "Las fotos y vídeos de eventos aparecerán aquí pronto.",
+        videoEvent: "Vídeo del evento",
+        photoEvent: "Fotografía del evento",
+        openVideo: "Abrir vídeo",
+        open: "Abrir",
+        counter: "{current} de {total}",
+        cartClose: "Cerrar la cesta",
+        cartLoadingTitle: "Cargando el menú",
+        cartLoadingText: "Tardará unos segundos.",
+        cartUnavailableTitle: "Menú no disponible",
+        cartUnavailableText: "No se pudieron cargar los platos. Comprueba la conexión e inténtalo de nuevo.",
+        retry: "Reintentar",
+        dishFallback: "Plato",
+        dishQuantityAria: "Cantidad del plato «{name}»",
+        decreaseDishAria: "Reducir la cantidad de «{name}»",
+        increaseDishAria: "Aumentar la cantidad de «{name}»",
+        galleryEyebrow: "Nuestros eventos",
+        galleryTitle: "Deliciosos",
+        galleryTitleAccent: "recuerdos",
+        galleryLead: "Bodas, cumpleaños y aniversarios para los que preparamos la comida y montamos las mesas. Elige una fotografía para verla más de cerca."
     }
 };
 
@@ -69,6 +157,22 @@ langCore.applyDocument(currentLanguage);
 function galleryText(key) {
     const dictionary = GALLERY_TEXT[currentLanguage] || GALLERY_TEXT.ru;
     return dictionary[key] ?? GALLERY_TEXT.ru[key] ?? "";
+}
+
+function galleryTextWith(key, replacements = {}) {
+    return Object.entries(replacements).reduce(
+        (text, [name, value]) => text.replaceAll(`{${name}}`, value),
+        galleryText(key)
+    );
+}
+
+function defaultGalleryCopy() {
+    return {
+        eyebrow: galleryText("galleryEyebrow"),
+        title: galleryText("galleryTitle"),
+        title_accent: galleryText("galleryTitleAccent"),
+        lead: galleryText("galleryLead")
+    };
 }
 
 const galleryGrid = document.querySelector("#gallery-grid");
@@ -114,6 +218,7 @@ const state = {
 
 let lastCartTrigger = null;
 let brandingRequestId = 0;
+let catalogRequestId = 0;
 
 function isVideoItem(item) {
     return Boolean(item && item.kind === "video" && item.video_url);
@@ -200,6 +305,12 @@ function applyGalleryCopy(value) {
 // Localizes only fixed interface labels. Gallery photos, videos and their
 // descriptions are user content and are never touched here.
 function applyStaticCopy() {
+    document.title = galleryText("pageTitle");
+    const pageDescription = document.querySelector('meta[name="description"]');
+    if (pageDescription) {
+        pageDescription.setAttribute("content", galleryText("pageDescription"));
+    }
+
     const navLabels = [
         ["/#menu", galleryText("navMenu")],
         ["/gallery", galleryText("navGallery")],
@@ -268,6 +379,20 @@ function applyStaticCopy() {
     if (state.isCartOpen) {
         renderCartDrawer();
     }
+
+    document.querySelectorAll("[data-i18n]").forEach((element) => {
+        element.textContent = galleryText(element.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+        element.setAttribute("aria-label", galleryText(element.dataset.i18nAriaLabel));
+    });
+
+    if (mobileNavToggle) {
+        mobileNavToggle.setAttribute(
+            "aria-label",
+            galleryText(isMobileNavOpen() ? "navClose" : "navOpen")
+        );
+    }
 }
 
 function latestStoredLanguage() {
@@ -292,7 +417,9 @@ function syncLanguage() {
     currentLanguage = language;
     langCore.applyDocument(language);
     applyStaticCopy();
+    applyGalleryCopy(defaultGalleryCopy());
     loadBranding(language);
+    loadCartCatalog(language);
 }
 
 function updateCartCounters() {
@@ -351,11 +478,8 @@ function reconcileCart() {
     }
 }
 
-async function loadCartCatalog() {
-    if (state.catalogLoading) {
-        return;
-    }
-
+async function loadCartCatalog(language = currentLanguage) {
+    const requestId = ++catalogRequestId;
     state.catalogLoading = true;
     state.catalogError = null;
 
@@ -364,7 +488,10 @@ async function loadCartCatalog() {
     }
 
     try {
-        const response = await fetch("/api/dishes", { cache: "no-store" });
+        const response = await fetch(
+            `/api/dishes?lang=${encodeURIComponent(language)}`,
+            { cache: "no-store" }
+        );
         if (!response.ok) {
             throw new Error(`Ошибка ${response.status}`);
         }
@@ -372,6 +499,12 @@ async function loadCartCatalog() {
         const dishes = await response.json();
         if (!Array.isArray(dishes)) {
             throw new Error("Некорректный ответ сервера");
+        }
+
+        // A slower response for a previous language must not replace the
+        // catalogue that belongs to the language selected last.
+        if (requestId !== catalogRequestId) {
+            return;
         }
 
         state.dishIndex = new Map();
@@ -386,18 +519,23 @@ async function loadCartCatalog() {
         state.catalogLoaded = true;
         reconcileCart();
     } catch (error) {
-        state.catalogError = error;
+        if (requestId === catalogRequestId) {
+            state.catalogError = error;
+        }
     } finally {
-        state.catalogLoading = false;
+        if (requestId === catalogRequestId) {
+            state.catalogLoading = false;
 
-        if (state.isCartOpen) {
-            renderCartDrawer();
+            if (state.isCartOpen) {
+                renderCartDrawer();
+            }
         }
     }
 }
 
 function cartItemHtml(item) {
     const dish = item.dish;
+    const dishName = String(dish.name || "").trim() || galleryText("dishFallback");
     const metaParts = [];
 
     if (showPrices() && hasPrice(dish.price)) {
@@ -417,19 +555,19 @@ function cartItemHtml(item) {
     return `
         <div class="cart-item" data-dish-id="${dish.id}">
             <div>
-                <h3 class="cart-item-title">${escapeHtml(dish.name)}</h3>
+                <h3 class="cart-item-title">${escapeHtml(dishName)}</h3>
                 ${metaHtml}
                 ${lineTotalHtml}
             </div>
 
             <div class="cart-item-controls">
-                <div class="quantity-control" aria-label="Количество блюда «${escapeHtml(dish.name)}»">
+                <div class="quantity-control" aria-label="${escapeHtml(galleryTextWith("dishQuantityAria", { name: dishName }))}">
                     <button
                         class="quantity-button"
                         type="button"
                         data-cart-action="decrease"
                         data-dish-id="${dish.id}"
-                        aria-label="Уменьшить количество «${escapeHtml(dish.name)}»"
+                        aria-label="${escapeHtml(galleryTextWith("decreaseDishAria", { name: dishName }))}"
                     >−</button>
                     <span class="quantity-value">${item.quantity}</span>
                     <button
@@ -437,7 +575,7 @@ function cartItemHtml(item) {
                         type="button"
                         data-cart-action="increase"
                         data-dish-id="${dish.id}"
-                        aria-label="Увеличить количество «${escapeHtml(dish.name)}»"
+                        aria-label="${escapeHtml(galleryTextWith("increaseDishAria", { name: dishName }))}"
                     >+</button>
                 </div>
 
@@ -458,8 +596,8 @@ function renderCartDrawer() {
             cartBody.innerHTML = `
                 <div class="cart-empty">
                     <div class="cart-empty-icon" aria-hidden="true">⏳</div>
-                    <h3>Загружаем меню</h3>
-                    <p>Это займёт несколько секунд.</p>
+                    <h3>${escapeHtml(galleryText("cartLoadingTitle"))}</h3>
+                    <p>${escapeHtml(galleryText("cartLoadingText"))}</p>
                 </div>
             `;
             cartFoot.innerHTML = "";
@@ -469,9 +607,9 @@ function renderCartDrawer() {
         cartBody.innerHTML = `
             <div class="cart-empty">
                 <div class="cart-empty-icon" aria-hidden="true">🍽️</div>
-                <h3>Меню недоступно</h3>
-                <p>Не удалось загрузить блюда. Проверьте соединение и попробуйте снова.</p>
-                <button class="button button-ghost" type="button" data-cart-action="retry">Повторить</button>
+                <h3>${escapeHtml(galleryText("cartUnavailableTitle"))}</h3>
+                <p>${escapeHtml(galleryText("cartUnavailableText"))}</p>
+                <button class="button button-ghost" type="button" data-cart-action="retry">${escapeHtml(galleryText("retry"))}</button>
             </div>
         `;
         cartFoot.innerHTML = "";
@@ -584,7 +722,7 @@ function setMobileNavState(open, { restoreFocus = true } = {}) {
     mobileNavToggle.setAttribute("aria-expanded", open ? "true" : "false");
     mobileNavToggle.setAttribute(
         "aria-label",
-        open ? "Закрыть меню навигации" : "Открыть меню навигации"
+        galleryText(open ? "navClose" : "navOpen")
     );
 
     if (open) {
@@ -649,7 +787,7 @@ async function loadBranding(language = currentLanguage) {
 
     const brandLink = document.querySelector("[data-brand-link]");
     if (brandLink) {
-        brandLink.setAttribute("aria-label", `${brandName} — на главную`);
+        brandLink.setAttribute("aria-label", `${brandName} — ${galleryText("backHome")}`);
     }
 
     const mark = document.querySelector("[data-brand-mark]");
@@ -694,7 +832,7 @@ function renderPhotos() {
         galleryStatus.textContent = "";
         const empty = document.createElement("div");
         empty.className = "gallery-empty";
-        empty.textContent = "Фотографии и видео мероприятий скоро появятся здесь.";
+        empty.textContent = galleryText("galleryEmpty");
         galleryGrid.after(empty);
         return;
     }
@@ -705,8 +843,8 @@ function renderPhotos() {
         const video = isVideoItem(photo);
         const description = String(photo.description || "").trim();
         const fallbackLabel = video
-            ? `Видео мероприятия ${index + 1}`
-            : `Фотография мероприятия ${index + 1}`;
+            ? `${galleryText("videoEvent")} ${index + 1}`
+            : `${galleryText("photoEvent")} ${index + 1}`;
         const label = description || fallbackLabel;
 
         const card = document.createElement("button");
@@ -715,7 +853,10 @@ function renderPhotos() {
         card.classList.toggle("is-video", video);
         card.classList.toggle("has-caption", Boolean(description));
         card.dataset.galleryIndex = String(index);
-        card.setAttribute("aria-label", video ? `Открыть видео: ${label}` : `Открыть: ${label}`);
+        card.setAttribute(
+            "aria-label",
+            video ? `${galleryText("openVideo")}: ${label}` : `${galleryText("open")}: ${label}`
+        );
 
         const image = document.createElement("img");
         image.className = "gallery-card-image";
@@ -755,7 +896,7 @@ function renderPhotos() {
 async function loadGallery() {
     galleryGrid.setAttribute("aria-busy", "true");
     galleryStatus.classList.remove("is-error");
-    galleryStatus.textContent = "Загружаем галерею…";
+    galleryStatus.textContent = galleryText("galleryLoading");
 
     try {
         const response = await fetch("/api/gallery", { cache: "no-store" });
@@ -772,7 +913,7 @@ async function loadGallery() {
         galleryGrid.innerHTML = "";
         galleryGrid.hidden = true;
         galleryStatus.classList.add("is-error");
-        galleryStatus.textContent = "Не удалось загрузить галерею. Обновите страницу и попробуйте ещё раз.";
+        galleryStatus.textContent = galleryText("galleryLoadError");
     }
 }
 
@@ -830,10 +971,13 @@ function updateLightbox() {
 
     lightboxImage.hidden = false;
     lightboxImage.src = video ? (photo.poster_url || photo.url) : photo.url;
-    lightboxImage.alt = description || (video ? "Видео мероприятия" : "Фотография мероприятия");
+    lightboxImage.alt = description || (video ? galleryText("videoEvent") : galleryText("photoEvent"));
     lightboxCaption.textContent = description;
     lightboxCaption.hidden = description === "";
-    lightboxCounter.textContent = `${state.index + 1} из ${state.photos.length}`;
+    lightboxCounter.textContent = galleryTextWith("counter", {
+        current: state.index + 1,
+        total: state.photos.length
+    });
 
     if (lightboxPlay) {
         lightboxPlay.hidden = !video;
@@ -1110,11 +1254,20 @@ lightbox.addEventListener("touchend", (event) => {
 langCore.bind("[data-lang-option]", (language) => {
     currentLanguage = language;
     applyStaticCopy();
+    applyGalleryCopy(defaultGalleryCopy());
     loadBranding(language);
+    loadCartCatalog(language);
 });
 
 state.cart = cartCore.readCart();
 applyStaticCopy();
+// The title block is normally replaced by /api/settings. Apply the built-in
+// copy first so a Spanish visitor never sees the Russian fallback while that
+// request is in flight.
+applyGalleryCopy(defaultGalleryCopy());
+if (window.FoodServiceLangBoot) {
+    window.FoodServiceLangBoot.reveal();
+}
 setGalleryView("grid");
 updateCartCounters();
 loadBranding();
