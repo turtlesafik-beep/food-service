@@ -3,6 +3,7 @@
 const cartCore = window.FoodServiceCart;
 const langCore = window.FoodServiceLang;
 const CART_STORAGE_KEY = cartCore.key;
+const CHECKOUT_NAME_MAX_LENGTH = 100;
 
 function normalizeCurrency(value) {
     return cartCore.normalizeCurrency(value);
@@ -146,6 +147,11 @@ const STATIC_TEXT = {
         checkoutErrorCartEmpty: "Корзина пуста. Вернитесь в меню и выберите блюда.",
         checkoutErrorDishUnavailable: "Одно из блюд стало недоступно. Мы обновили меню — проверьте корзину.",
         checkoutErrorQuantity: "Проверьте количество блюд в корзине.",
+        checkoutErrorNameTooLong: "Имя не должно быть длиннее 100 символов.",
+        checkoutErrorTooManyItems: "В заказе слишком много позиций (максимум 500).",
+        checkoutErrorQuantityLimit: "Количество порций одной позиции не должно превышать 1000.",
+        checkoutErrorRequestTooLarge: "Заказ слишком большой. Сократите количество позиций или комментарий.",
+        checkoutErrorRateLimit: "Слишком много попыток. Подождите минуту и попробуйте снова.",
         checkoutErrorSubmit: "Не удалось отправить заказ. Попробуйте ещё раз.",
         checkoutErrorNetwork: "Не удалось связаться с сервером. Проверьте соединение и попробуйте снова.",
         checkoutErrorMissingLink: "Сервер не вернул ссылку на заказ.",
@@ -292,6 +298,11 @@ const STATIC_TEXT = {
         checkoutErrorCartEmpty: "El carrito está vacío. Vuelve al menú y elige platos.",
         checkoutErrorDishUnavailable: "Uno de los platos ya no está disponible. Hemos actualizado el menú; revisa el carrito.",
         checkoutErrorQuantity: "Comprueba la cantidad de platos del carrito.",
+        checkoutErrorNameTooLong: "El nombre no debe superar los 100 caracteres.",
+        checkoutErrorTooManyItems: "El pedido tiene demasiadas posiciones (máximo 500).",
+        checkoutErrorQuantityLimit: "La cantidad de porciones de una posición no debe superar 1000.",
+        checkoutErrorRequestTooLarge: "El pedido es demasiado grande. Reduce el número de posiciones o el comentario.",
+        checkoutErrorRateLimit: "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
         checkoutErrorSubmit: "No se pudo enviar el pedido. Inténtalo de nuevo.",
         checkoutErrorNetwork: "No se pudo conectar con el servidor. Comprueba la conexión e inténtalo de nuevo.",
         checkoutErrorMissingLink: "El servidor no devolvió el enlace del pedido.",
@@ -2467,9 +2478,24 @@ function closeCheckout({ restoreFocus = true } = {}) {
     }
 }
 
-function orderErrorMessage(message) {
+function orderErrorMessage(message, status) {
+    if (status === 429) {
+        return "checkoutErrorRateLimit";
+    }
+    if (status === 413) {
+        return "checkoutErrorRequestTooLarge";
+    }
     if (message === "customer name is required") {
         return "checkoutErrorName";
+    }
+    if (message === "customer name is too long") {
+        return "checkoutErrorNameTooLong";
+    }
+    if (message === "order contains too many items") {
+        return "checkoutErrorTooManyItems";
+    }
+    if (message === "quantity exceeds maximum") {
+        return "checkoutErrorQuantityLimit";
     }
     if (message === "customer phone is required") {
         return "checkoutErrorPhone";
@@ -2507,6 +2533,9 @@ async function handleCheckoutSubmit(event) {
 
     if (!name) {
         setFieldError(customerName, nameError, "checkoutErrorName");
+        firstInvalid = firstInvalid || customerName;
+    } else if (Array.from(name).length > CHECKOUT_NAME_MAX_LENGTH) {
+        setFieldError(customerName, nameError, "checkoutErrorNameTooLong");
         firstInvalid = firstInvalid || customerName;
     }
 
@@ -2560,7 +2589,7 @@ async function handleCheckoutSubmit(event) {
 
         if (!response.ok) {
             const rawMessage = (await response.text()).trim();
-            const errorKey = orderErrorMessage(rawMessage);
+            const errorKey = orderErrorMessage(rawMessage, response.status);
 
             setCheckoutError(errorKey);
 

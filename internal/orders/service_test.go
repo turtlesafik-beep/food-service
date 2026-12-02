@@ -560,6 +560,146 @@ func TestCreateOrderRejectsInvalidPhone(t *testing.T) {
 	}
 }
 
+func TestValidateOrderRequestEnforcesLimits(t *testing.T) {
+	baseRequest := func() CreateOrderRequest {
+		return CreateOrderRequest{
+			CustomerName:  "Иван",
+			CustomerPhone: "+5491112345678",
+			Items:         []OrderItemInput{{DishID: 1, Quantity: 1}},
+		}
+	}
+
+	items := func(count int) []OrderItemInput {
+		result := make([]OrderItemInput, count)
+		for index := range result {
+			result[index] = OrderItemInput{DishID: int64(index + 1), Quantity: 1}
+		}
+		return result
+	}
+
+	tests := []struct {
+		name    string
+		mutate  func(*CreateOrderRequest)
+		wantErr error
+	}{
+		{
+			name: "name at limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomerName = strings.Repeat("я", MaxCustomerNameLength)
+			},
+		},
+		{
+			name: "name over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomerName = strings.Repeat("я", MaxCustomerNameLength+1)
+			},
+			wantErr: ErrCustomerNameTooLong,
+		},
+		{
+			name: "items at limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Items = items(MaxOrderItems)
+			},
+		},
+		{
+			name: "items over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Items = items(MaxOrderItems + 1)
+			},
+			wantErr: ErrTooManyOrderItems,
+		},
+		{
+			name: "quantity at limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Items[0].Quantity = MaxItemQuantity
+			},
+		},
+		{
+			name: "quantity over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Items[0].Quantity = MaxItemQuantity + 1
+			},
+			wantErr: ErrItemQuantityTooHigh,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := baseRequest()
+			if test.mutate != nil {
+				test.mutate(&request)
+			}
+
+			err := validateOrderRequest(request)
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("validateOrderRequest error = %v, want %v", err, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestCreateOrderRejectsLimitsBeforeWriting(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*CreateOrderRequest)
+		wantErr error
+	}{
+		{
+			name: "name over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomerName = strings.Repeat("я", MaxCustomerNameLength+1)
+			},
+			wantErr: ErrCustomerNameTooLong,
+		},
+		{
+			name: "items over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Items = make([]OrderItemInput, MaxOrderItems+1)
+				for index := range request.Items {
+					request.Items[index] = OrderItemInput{
+						DishID:   int64(index + 1),
+						Quantity: 1,
+					}
+				}
+			},
+			wantErr: ErrTooManyOrderItems,
+		},
+		{
+			name: "quantity over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Items[0].Quantity = MaxItemQuantity + 1
+			},
+			wantErr: ErrItemQuantityTooHigh,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			service := newTestService(t)
+			dishID := seedDishForOrder(t, service, "Борщ", 300)
+
+			request := CreateOrderRequest{
+				CustomerName:  "Иван",
+				CustomerPhone: "+5491112345678",
+				Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
+			}
+			test.mutate(&request)
+
+			_, err := service.CreateOrder(request)
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("CreateOrder error = %v, want %v", err, test.wantErr)
+			}
+
+			if got := countRows(t, service, `SELECT COUNT(*) FROM orders`); got != 0 {
+				t.Fatalf("orders after validation error = %d, want 0", got)
+			}
+			if got := countRows(t, service, `SELECT COUNT(*) FROM notification_outbox`); got != 0 {
+				t.Fatalf("outbox after validation error = %d, want 0", got)
+			}
+		})
+	}
+}
+
 func TestGetOrdersSearchWorksForE164AndLegacyPhones(t *testing.T) {
 	service := newTestService(t)
 	dishID := seedDishForOrder(t, service, "Борщ", 300)

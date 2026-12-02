@@ -12,7 +12,7 @@
     <script src="/vendor/libphonenumber-js.min.js?v=20261202-phone" defer></script>
     <script src="/phone-input.js?v=20261202-phone" defer></script>
     <script src="/cart-core.js?v=20261130-price-i18n" defer></script>
-    <script src="/menu.js?v=20261202-phone-input" defer></script>
+    <script src="/menu.js?v=20261202-order-limits" defer></script>
 </head>
 <body>
     <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
@@ -380,7 +380,7 @@
             <form class="checkout-form" id="checkout-form" novalidate>
                 <div class="field">
                     <label for="customer-name">Имя *</label>
-                    <input id="customer-name" name="name" type="text" maxlength="120" autocomplete="name" placeholder="Как к вам обращаться" required>
+                    <input id="customer-name" name="name" type="text" maxlength="100" autocomplete="name" placeholder="Как к вам обращаться" required>
                     <p class="field-error" id="name-error" hidden></p>
                 </div>
 

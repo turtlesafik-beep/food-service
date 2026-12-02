@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"food-service/internal/settings"
 )
@@ -53,12 +54,22 @@ func validateOrderRequest(request CreateOrderRequest) error {
 		return fmt.Errorf("customer name is required")
 	}
 
+	// Count user-visible characters, not UTF-8 bytes, so the limit matches the
+	// 100-character maximum shown to the client.
+	if utf8.RuneCountInString(request.CustomerName) > MaxCustomerNameLength {
+		return ErrCustomerNameTooLong
+	}
+
 	if request.CustomerPhone == "" {
 		return fmt.Errorf("customer phone is required")
 	}
 
 	if len(request.Items) == 0 {
 		return fmt.Errorf("order must contain at least one item")
+	}
+
+	if len(request.Items) > MaxOrderItems {
+		return ErrTooManyOrderItems
 	}
 
 	seenDishes := make(map[int64]bool)
@@ -70,6 +81,10 @@ func validateOrderRequest(request CreateOrderRequest) error {
 
 		if item.Quantity <= 0 {
 			return fmt.Errorf("quantity must be positive")
+		}
+
+		if item.Quantity > MaxItemQuantity {
+			return ErrItemQuantityTooHigh
 		}
 
 		if seenDishes[item.DishID] {

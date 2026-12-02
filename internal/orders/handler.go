@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -15,9 +16,21 @@ type Handler struct {
 }
 
 func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
-	var request CreateOrderRequest
+	// Read the whole body so a valid JSON value followed by extra data still
+	// counts towards the limit and cannot be accepted.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxOrderRequestBytes))
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	var request CreateOrderRequest
+	if err := json.Unmarshal(body, &request); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}

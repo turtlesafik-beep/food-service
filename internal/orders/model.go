@@ -1,5 +1,14 @@
 package orders
 
+// Public order limits. They are enforced on the server before an order is
+// written to the database; the browser values are only a convenience.
+const (
+	MaxOrderRequestBytes  = 1 << 20 // 1 MiB
+	MaxOrderItems         = 500
+	MaxItemQuantity       = 1000
+	MaxCustomerNameLength = 100
+)
+
 type CreateOrderRequest struct {
 	CustomerName  string           `json:"customer_name"`
 	CustomerPhone string           `json:"customer_phone"`
