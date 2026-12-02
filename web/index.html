@@ -6,11 +6,13 @@
     <meta name="theme-color" content="#f6f1e8">
     <title>Food Service — домашняя кухня</title>
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
-    <link rel="stylesheet" href="/menu.css?v=20261202-weight-badge">
+    <link rel="stylesheet" href="/menu.css?v=20261202-phone-input">
     <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
+    <script src="/vendor/libphonenumber-js.min.js?v=20261202-phone" defer></script>
+    <script src="/phone-input.js?v=20261202-phone" defer></script>
     <script src="/cart-core.js?v=20261130-price-i18n" defer></script>
-    <script src="/menu.js?v=20261202-i18n-fouc" defer></script>
+    <script src="/menu.js?v=20261202-phone-input" defer></script>
 </head>
 <body>
     <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
@@ -382,9 +384,17 @@
                     <p class="field-error" id="name-error" hidden></p>
                 </div>
 
-                <div class="field">
+                <div class="field phone-field">
                     <label for="customer-phone">Телефон / WhatsApp *</label>
-                    <input id="customer-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+7 999 000-00-00" required>
+                    <div class="phone-input-group">
+                        <button class="phone-country-button" id="phone-country-button" type="button" aria-haspopup="listbox" aria-expanded="false">
+                            <span class="phone-country-flag" id="phone-country-flag" aria-hidden="true">🇦🇷</span>
+                            <span class="phone-country-name" id="phone-country-name">Аргентина</span>
+                            <span class="phone-country-code" id="phone-country-code">+54</span>
+                            <span class="phone-country-chevron" aria-hidden="true">▾</span>
+                        </button>
+                        <input id="customer-phone" name="phone" type="tel" inputmode="tel" maxlength="40" autocomplete="tel" placeholder="+54 9 11 1234-5678" required>
+                    </div>
                     <p class="field-error" id="phone-error" hidden></p>
                 </div>
 

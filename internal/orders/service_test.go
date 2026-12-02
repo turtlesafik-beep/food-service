@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"food-service/internal/database"
@@ -171,7 +172,7 @@ func TestCreateOrderWithOnlyKnownPricesKeepsTotal(t *testing.T) {
 
 	result, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Иван",
-		CustomerPhone: "+70000000000",
+		CustomerPhone: "+79991234567",
 		Items: []OrderItemInput{
 			{DishID: first, Quantity: 2},
 			{DishID: second, Quantity: 1},
@@ -211,7 +212,7 @@ func TestCreateOrderWithMissingPriceKeepsTotalUnknown(t *testing.T) {
 
 	result, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Иван",
-		CustomerPhone: "+70000000000",
+		CustomerPhone: "+79991234567",
 		Items: []OrderItemInput{
 			{DishID: known, Quantity: 2},
 			{DishID: unknown, Quantity: 3},
@@ -284,7 +285,7 @@ func createTestOrder(t *testing.T, service *Service, items ...OrderItemInput) Cr
 
 	result, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Иван",
-		CustomerPhone: "+70000000000",
+		CustomerPhone: "+79991234567",
 		Comment:       "Без лука",
 		Items:         items,
 	})
@@ -488,5 +489,183 @@ func TestOrderSnapshotSurvivesDishDeletion(t *testing.T) {
 	}
 	if order.Total == nil || *order.Total != 300 {
 		t.Fatalf("total after dish deletion = %v, want 300", order.Total)
+	}
+}
+
+func TestCreateOrderStoresNormalizedInternationalPhone(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{name: "argentina", input: "+54 9 11 1234-5678", want: "+5491112345678"},
+		{name: "spain", input: "+34 612 345 678", want: "+34612345678"},
+		{name: "italy found through search", input: "+39 06 1234 5678", want: "+390612345678"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			service := newTestService(t)
+			dishID := seedDishForOrder(t, service, "Борщ", 300)
+
+			result, err := service.CreateOrder(CreateOrderRequest{
+				CustomerName:  "Иван",
+				CustomerPhone: test.input,
+				Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
+			})
+			if err != nil {
+				t.Fatalf("create order: %v", err)
+			}
+
+			var stored string
+			if err := service.DB.QueryRow(
+				`SELECT customer_phone FROM orders WHERE id = ?`,
+				result.OrderID,
+			).Scan(&stored); err != nil {
+				t.Fatalf("read stored phone: %v", err)
+			}
+			if stored != test.want {
+				t.Fatalf("stored phone = %q, want %q", stored, test.want)
+			}
+			if !strings.HasPrefix(stored, "+") {
+				t.Fatalf("stored phone = %q, lost the leading plus", stored)
+			}
+
+			adminOrder, err := service.GetAdminOrder(result.OrderID)
+			if err != nil {
+				t.Fatalf("get admin order: %v", err)
+			}
+			if adminOrder.CustomerPhone != test.want {
+				t.Fatalf("admin phone = %q, want %q", adminOrder.CustomerPhone, test.want)
+			}
+		})
+	}
+}
+
+func TestCreateOrderRejectsInvalidPhone(t *testing.T) {
+	service := newTestService(t)
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+
+	_, err := service.CreateOrder(CreateOrderRequest{
+		CustomerName:  "Иван",
+		CustomerPhone: "+54 9 11 12",
+		Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
+	})
+	if !errors.Is(err, ErrInvalidPhone) {
+		t.Fatalf("create order error = %v, want ErrInvalidPhone", err)
+	}
+
+	if got := countRows(t, service, `SELECT COUNT(*) FROM orders`); got != 0 {
+		t.Fatalf("orders after invalid phone = %d, want 0", got)
+	}
+}
+
+func TestGetOrdersSearchWorksForE164AndLegacyPhones(t *testing.T) {
+	service := newTestService(t)
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+
+	newOrder, err := service.CreateOrder(CreateOrderRequest{
+		CustomerName:  "Новый клиент",
+		CustomerPhone: "+54 9 11 1234-5678",
+		Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("create new order: %v", err)
+	}
+
+	legacyOrderID, _ := seedOrder(t, service, "legacy-client")
+	if _, err := service.DB.Exec(
+		`UPDATE orders SET customer_phone = ? WHERE id = ?`,
+		"+54 9 11 1234-5678",
+		legacyOrderID,
+	); err != nil {
+		t.Fatalf("set legacy phone: %v", err)
+	}
+
+	spanishOrder, err := service.CreateOrder(CreateOrderRequest{
+		CustomerName:  "Cliente España",
+		CustomerPhone: "+34 612 345 678",
+		Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("create spanish order: %v", err)
+	}
+
+	// A query without formatting characters must find both the E.164 row and
+	// the historical row that still contains spaces, plus signs and dashes.
+	found, err := service.GetOrders(10, 0, "5491112345678")
+	if err != nil {
+		t.Fatalf("search by digits: %v", err)
+	}
+	if !containsOrder(found, newOrder.OrderID) || !containsOrder(found, legacyOrderID) {
+		t.Fatalf("digit search returned %#v, want new and legacy orders", found)
+	}
+
+	// A formatted new number must match the stored E.164 value.
+	found, err = service.GetOrders(10, 0, "+34 612 345 678")
+	if err != nil {
+		t.Fatalf("search formatted phone: %v", err)
+	}
+	if len(found) != 1 || found[0].OrderID != spanishOrder.OrderID {
+		t.Fatalf("formatted search returned %#v, want only the Spanish order", found)
+	}
+
+	// Name search keeps working exactly as before.
+	found, err = service.GetOrders(10, 0, "legacy-client")
+	if err != nil {
+		t.Fatalf("search by name: %v", err)
+	}
+	if len(found) != 1 || found[0].OrderID != legacyOrderID {
+		t.Fatalf("name search returned %#v, want the legacy order", found)
+	}
+}
+
+func containsOrder(orders []AdminOrder, id int64) bool {
+	for _, order := range orders {
+		if order.OrderID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func TestReadingOrdersKeepsLegacyPhoneUnchanged(t *testing.T) {
+	service := newTestService(t)
+	orderID, _ := seedOrder(t, service, "legacy-display")
+
+	const legacyPhone = "+54 9 11 1234-5678"
+	if _, err := service.DB.Exec(
+		`UPDATE orders SET customer_phone = ? WHERE id = ?`,
+		legacyPhone,
+		orderID,
+	); err != nil {
+		t.Fatalf("set legacy phone: %v", err)
+	}
+
+	order, err := service.GetAdminOrder(orderID)
+	if err != nil {
+		t.Fatalf("get legacy admin order: %v", err)
+	}
+	if order.CustomerPhone != legacyPhone {
+		t.Fatalf("admin phone = %q, want historical %q", order.CustomerPhone, legacyPhone)
+	}
+
+	orders, err := service.GetOrders(10, 0, "")
+	if err != nil {
+		t.Fatalf("list legacy orders: %v", err)
+	}
+	if len(orders) != 1 || orders[0].CustomerPhone != legacyPhone {
+		t.Fatalf("listed phone = %#v, want historical %q", orders, legacyPhone)
+	}
+
+	var stored string
+	if err := service.DB.QueryRow(
+		`SELECT customer_phone FROM orders WHERE id = ?`,
+		orderID,
+	).Scan(&stored); err != nil {
+		t.Fatalf("read stored legacy phone: %v", err)
+	}
+	if stored != legacyPhone {
+		t.Fatalf("stored legacy phone = %q, want unchanged %q", stored, legacyPhone)
 	}
 }

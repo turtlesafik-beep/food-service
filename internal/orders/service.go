@@ -22,6 +22,10 @@ type Service struct {
 	Notifications Notifications
 }
 
+// normalizedPhoneColumn strips common phone formatting inside SQLite. It is
+// used only for searching, so historical rows are never modified.
+const normalizedPhoneColumn = `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(o.customer_phone, ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), '+', ''), '/', ''), char(9), '')`
+
 func boolToInt(value bool) int {
 	if value {
 		return 1
@@ -85,6 +89,14 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 	if err := validateOrderRequest(request); err != nil {
 		return CreateOrderResult{}, err
 	}
+
+	// Normalize on the server too: browser-side validation is only a
+	// convenience and must never be the only guard for stored data.
+	phone, err := normalizePhone(request.CustomerPhone)
+	if err != nil {
+		return CreateOrderResult{}, err
+	}
+	request.CustomerPhone = phone
 
 	token, tokenHash, err := generateToken()
 	if err != nil {
@@ -513,9 +525,24 @@ func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, erro
 	args := make([]interface{}, 0, 4)
 
 	if query != "" {
-		sqlQuery += ` WHERE o.customer_phone LIKE ? OR o.customer_name LIKE ?`
 		pattern := "%" + query + "%"
+		conditions := []string{
+			"o.customer_phone LIKE ?",
+			"o.customer_name LIKE ?",
+		}
 		args = append(args, pattern, pattern)
+
+		// New orders are stored as E.164, while older orders may still contain
+		// spaces, dashes or brackets. Comparing digits as well keeps phone
+		// search working for both formats without rewriting historical rows.
+		if isPhoneSearch(query) {
+			if digits := phoneDigits(query); digits != "" {
+				conditions = append(conditions, normalizedPhoneColumn+` LIKE ?`)
+				args = append(args, "%"+digits+"%")
+			}
+		}
+
+		sqlQuery += ` WHERE (` + strings.Join(conditions, " OR ") + `)`
 	}
 
 	sqlQuery += `

@@ -650,3 +650,25 @@ func TestExportOrdersHandlerReturnsWorkbook(t *testing.T) {
 		t.Fatalf("sheet count = %d, want 4", got)
 	}
 }
+
+func TestExportKeepsNormalizedPhoneAsText(t *testing.T) {
+	service := newTestService(t)
+
+	orderID := seedExportOrder(
+		t, service.DB, "2026-11-06 10:00:00", true, "ARS", 500, "Cliente",
+	)
+	if _, err := service.DB.Exec(
+		`UPDATE orders SET customer_phone = ? WHERE id = ?`,
+		"+5491112345678",
+		orderID,
+	); err != nil {
+		t.Fatalf("set normalized phone: %v", err)
+	}
+	seedExportItem(t, service.DB, orderID, "Milanesa", "", 200, 1, 500, 500)
+
+	file, _ := buildExport(t, service, "2026-11-01", "2026-11-30")
+
+	if got := cellValue(t, file, exportOrdersSheet, "D2"); got != "+5491112345678" {
+		t.Fatalf("exported phone = %q, want +5491112345678", got)
+	}
+}

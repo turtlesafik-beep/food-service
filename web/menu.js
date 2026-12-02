@@ -123,7 +123,12 @@ const STATIC_TEXT = {
         checkoutNameLabel: "Имя *",
         checkoutNamePlaceholder: "Как к вам обращаться",
         checkoutPhoneLabel: "Телефон / WhatsApp *",
-        checkoutPhonePlaceholder: "+7 999 000-00-00",
+        checkoutPhonePlaceholder: "+54 9 11 1234-5678",
+        checkoutCountrySearch: "Поиск страны или кода",
+        checkoutCountryPopular: "Популярные страны",
+        checkoutCountryAll: "Все страны",
+        checkoutCountryNoResults: "Страна не найдена",
+        checkoutCountrySelect: "Выберите страну",
         checkoutCommentLabel: "Комментарий",
         checkoutCommentPlaceholder: "Пожелания к заказу — необязательно",
         checkoutBack: "Вернуться в корзину",
@@ -137,6 +142,7 @@ const STATIC_TEXT = {
         checkoutToastEmpty: "Корзина пуста.",
         checkoutErrorName: "Укажите имя.",
         checkoutErrorPhone: "Укажите телефон или WhatsApp.",
+        checkoutErrorPhoneInvalid: "Введите корректный номер телефона для выбранной страны.",
         checkoutErrorCartEmpty: "Корзина пуста. Вернитесь в меню и выберите блюда.",
         checkoutErrorDishUnavailable: "Одно из блюд стало недоступно. Мы обновили меню — проверьте корзину.",
         checkoutErrorQuantity: "Проверьте количество блюд в корзине.",
@@ -263,7 +269,12 @@ const STATIC_TEXT = {
         checkoutNameLabel: "Nombre *",
         checkoutNamePlaceholder: "¿Cómo te llamas?",
         checkoutPhoneLabel: "Teléfono / WhatsApp *",
-        checkoutPhonePlaceholder: "+7 999 000-00-00",
+        checkoutPhonePlaceholder: "+54 9 11 1234-5678",
+        checkoutCountrySearch: "Buscar país o código",
+        checkoutCountryPopular: "Países populares",
+        checkoutCountryAll: "Todos los países",
+        checkoutCountryNoResults: "No se encontró el país",
+        checkoutCountrySelect: "Elige un país",
         checkoutCommentLabel: "Comentario",
         checkoutCommentPlaceholder: "Indicaciones para el pedido (opcional)",
         checkoutBack: "Volver al carrito",
@@ -277,6 +288,7 @@ const STATIC_TEXT = {
         checkoutToastEmpty: "El carrito está vacío.",
         checkoutErrorName: "Indica tu nombre.",
         checkoutErrorPhone: "Indica tu teléfono o WhatsApp.",
+        checkoutErrorPhoneInvalid: "Introduce un número de teléfono válido para el país seleccionado.",
         checkoutErrorCartEmpty: "El carrito está vacío. Vuelve al menú y elige platos.",
         checkoutErrorDishUnavailable: "Uno de los platos ya no está disponible. Hemos actualizado el menú; revisa el carrito.",
         checkoutErrorQuantity: "Comprueba la cantidad de platos del carrito.",
@@ -357,6 +369,39 @@ function textWith(key, replacements = {}) {
     );
 }
 
+function phoneLabels() {
+    return {
+        search: staticText("checkoutCountrySearch"),
+        popular: staticText("checkoutCountryPopular"),
+        all: staticText("checkoutCountryAll"),
+        noResults: staticText("checkoutCountryNoResults"),
+        selectCountry: staticText("checkoutCountrySelect")
+    };
+}
+
+// The international phone component keeps its own country list and formatting
+// state. It is created once because closing the checkout modal must not lose
+// the selected country or the typed draft.
+function initPhoneInput() {
+    if (!window.FoodServicePhone || !customerPhone || !phoneCountryButton) {
+        return;
+    }
+
+    phoneInput = window.FoodServicePhone.create({
+        input: customerPhone,
+        button: phoneCountryButton,
+        flag: phoneCountryFlag,
+        name: phoneCountryName,
+        code: phoneCountryCode,
+        language: currentLanguage,
+        labels: phoneLabels(),
+        onChange: (value) => {
+            state.checkoutDraft.phone = value;
+            clearFieldError(customerPhone, phoneError);
+        }
+    });
+}
+
 function defaultHeroCopy() {
     return {
         eyebrow: staticText("heroEyebrow"),
@@ -400,6 +445,10 @@ function applyCheckoutCopy() {
     }
     if (customerPhone) {
         customerPhone.placeholder = staticText("checkoutPhonePlaceholder");
+    }
+    if (phoneInput) {
+        phoneInput.setLanguage(currentLanguage);
+        phoneInput.setLabels(phoneLabels());
     }
     if (customerCommentLabel) {
         customerCommentLabel.textContent = staticText("checkoutCommentLabel");
@@ -462,6 +511,10 @@ const checkoutTitle = document.querySelector("#checkout-title");
 const checkoutHint = document.querySelector("#checkout-hint");
 const customerName = document.querySelector("#customer-name");
 const customerPhone = document.querySelector("#customer-phone");
+const phoneCountryButton = document.querySelector("#phone-country-button");
+const phoneCountryFlag = document.querySelector("#phone-country-flag");
+const phoneCountryName = document.querySelector("#phone-country-name");
+const phoneCountryCode = document.querySelector("#phone-country-code");
 const customerComment = document.querySelector("#customer-comment");
 const customerNameLabel = document.querySelector('label[for="customer-name"]');
 const customerPhoneLabel = document.querySelector('label[for="customer-phone"]');
@@ -502,6 +555,7 @@ const state = {
     }
 };
 
+let phoneInput = null;
 let lastCartTrigger = null;
 let lastCheckoutTrigger = null;
 let menuRequestId = 0;
@@ -2420,6 +2474,9 @@ function orderErrorMessage(message) {
     if (message === "customer phone is required") {
         return "checkoutErrorPhone";
     }
+    if (message === "customer phone is invalid") {
+        return "checkoutErrorPhoneInvalid";
+    }
     if (message === "order must contain at least one item") {
         return "checkoutErrorCartEmpty";
     }
@@ -2446,6 +2503,7 @@ async function handleCheckoutSubmit(event) {
     const comment = customerComment.value.trim();
 
     let firstInvalid = null;
+    let phoneValue = phone;
 
     if (!name) {
         setFieldError(customerName, nameError, "checkoutErrorName");
@@ -2455,6 +2513,17 @@ async function handleCheckoutSubmit(event) {
     if (!phone) {
         setFieldError(customerPhone, phoneError, "checkoutErrorPhone");
         firstInvalid = firstInvalid || customerPhone;
+    } else {
+        const validation = phoneInput ? phoneInput.validate() : null;
+
+        if (validation && !validation.valid) {
+            setFieldError(customerPhone, phoneError, "checkoutErrorPhoneInvalid");
+            firstInvalid = firstInvalid || customerPhone;
+        } else if (validation && validation.valid) {
+            // Send the canonical E.164 form. The server validates it again and
+            // is the only authority for what reaches the database.
+            phoneValue = validation.e164;
+        }
     }
 
     if (firstInvalid) {
@@ -2471,7 +2540,7 @@ async function handleCheckoutSubmit(event) {
 
     const payload = {
         customer_name: name,
-        customer_phone: phone,
+        customer_phone: phoneValue,
         comment,
         items: state.cart.map((item) => ({
             dish_id: item.dishId,
@@ -2739,6 +2808,7 @@ function bindEvents() {
 
 async function init() {
     state.cart = loadCart();
+    initPhoneInput();
     applyStaticCopy();
 
     // The welcome block is normally replaced by /api/settings. Apply the
