@@ -1,0 +1,13 @@
+---
+- name: Deploy food-service application and HTTPS
+  hosts: all
+  become: true
+  vars_files:
+    - ../../config.yml
+  vars:
+    # Локальный каталог проекта. Makefile передаёт $(CURDIR) как extra var,
+    # это значение используется при ручном запуске playbook.
+    food_service_source_root: "{{ playbook_dir | dirname | dirname | dirname }}"
+
+  roles:
+    - food_service

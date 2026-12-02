@@ -2,39 +2,53 @@
 # Запуск:
 #   docker compose -f docker-compose.yml -f compose.production.yaml up -d --build
 #
-# Постоянные данные вынесены из Git-каталога в /opt/food-service-data:
-#   /opt/food-service-data/database -> /app/data          (orders.db, orders.db-wal, orders.db-shm)
-#   /opt/food-service-data/uploads  -> /app/uploads       (фотографии блюд в uploads/dishes)
+# Пути данных и Let's Encrypt приходят из /opt/food-service/.env, который
+# генерирует Ansible. Внутренние фиксированные значения заданы в
+# deploy/ansible/inventory/group_vars/all.yml:
+#   FOOD_SERVICE_DATA_ROOT       -> база и загрузки (/opt/food-service-data)
+#   FOOD_SERVICE_LETSENCRYPT_DIR -> сертификаты Let's Encrypt
+#   FOOD_SERVICE_CERTBOT_WEBROOT -> ACME webroot
 #
 # Локальный docker-compose.yml продолжает использовать ./data и не требует
-# создания /opt/food-service-data.
+# этих переменных.
 #
-# Права доступа: контейнер приложения работает от UID/GID пользователя deploy
-# (по умолчанию 1000:1000). Если `id -u deploy` / `id -g deploy` отличаются,
-# задайте APP_UID и APP_GID в /opt/food-service/.env. Каталоги в
-# /opt/food-service-data должны принадлежать этому же пользователю.
+# Права доступа: контейнер приложения работает от фиксированного UID/GID
+# 1000:1000. Значения APP_UID и APP_GID также генерируются
+# в /opt/food-service/.env.
 services:
   app:
     # Заменяет локальный bind-mount ./data из docker-compose.yml (совпадает target).
     volumes:
-      - /opt/food-service-data/database:/app/data
-      - /opt/food-service-data/uploads:/app/uploads
-    # UPLOAD_DIR уже поддерживается приложением (cmd/server/main.go),
-    # поэтому пути в коде менять не нужно.
+      - "${FOOD_SERVICE_DATA_ROOT:?FOOD_SERVICE_DATA_ROOT is not set}/database:/app/data"
+      - "${FOOD_SERVICE_DATA_ROOT:?FOOD_SERVICE_DATA_ROOT is not set}/uploads:/app/uploads"
+    # UPLOAD_DIR уже поддерживается приложением (cmd/server/main.go).
+    # Остальные переменные приложения передаются из базового docker-compose.yml.
     environment:
-      UPLOAD_DIR: /app/uploads/dishes
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      TMP_DIR: ${TMP_DIR:-/app/data/tmp}
+      DB_PATH: ${DB_PATH:-/app/data/orders.db}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/app/uploads/dishes}
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
 
   nginx:
     ports:
       - "443:443"
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      # NGINX_CONF переключается Ansible между bootstrap HTTP и production HTTPS.
+      # Конфиги рендерятся из шаблонов роли в nginx/runtime.
+      - "./nginx/runtime/${NGINX_CONF:-default.conf}:/etc/nginx/conf.d/default.conf:ro"
       - ./web:/usr/share/nginx/html:ro
       # HTTP-01 challenge для Let's Encrypt (внешний каталог VPS).
-      - /var/www/certbot:/var/www/certbot:ro
+      - "${FOOD_SERVICE_CERTBOT_WEBROOT:?FOOD_SERVICE_CERTBOT_WEBROOT is not set}:/var/www/certbot:ro"
       # Сертификаты Let's Encrypt для этапа HTTPS (внешний каталог VPS).
-      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - "${FOOD_SERVICE_LETSENCRYPT_DIR:?FOOD_SERVICE_LETSENCRYPT_DIR is not set}:/etc/letsencrypt:ro"
+
+  # Одноразовый Certbot для выпуска и продления сертификатов.
+  # Запускается только через `docker compose --profile tools run --rm certbot ...`;
+  # обычный `up` этот сервис не поднимает.
+  certbot:
+    image: certbot/certbot:latest
+    profiles:
+      - tools
+    volumes:
+      - "${FOOD_SERVICE_LETSENCRYPT_DIR:?FOOD_SERVICE_LETSENCRYPT_DIR is not set}:/etc/letsencrypt"
+      - "${FOOD_SERVICE_CERTBOT_WEBROOT:?FOOD_SERVICE_CERTBOT_WEBROOT is not set}:/var/www/certbot"

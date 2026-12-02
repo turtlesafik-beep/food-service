@@ -1,0 +1,18 @@
+# Временная HTTP-only конфигурация для первоначального выпуска сертификата.
+# Файл создаётся Ansible из шаблона. Домен берётся из deploy/config.yml.
+server {
+    listen 80;
+    server_name {{ food_service_domain }};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root {{ food_service_certbot_webroot_container }};
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        add_header Retry-After 60 always;
+        default_type text/plain;
+        return 503 "Food Service is starting. Please retry in a minute.\n";
+    }
+}

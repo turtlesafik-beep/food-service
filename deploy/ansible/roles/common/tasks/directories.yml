@@ -1,0 +1,13 @@
+---
+- name: Create Food Service directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group | default(item.owner) }}"
+    mode: "0755"
+  loop:
+    - { path: "{{ food_service_root }}", owner: "{{ deploy_user }}" }
+    - { path: "{{ food_service_data_root }}", owner: "{{ deploy_user }}" }
+    - { path: "{{ food_service_database_dir }}", owner: "{{ app_uid }}", group: "{{ app_gid }}" }
+    - { path: "{{ food_service_uploads_dir }}", owner: "{{ app_uid }}", group: "{{ app_gid }}" }

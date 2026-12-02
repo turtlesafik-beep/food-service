@@ -1,0 +1,14 @@
+[Unit]
+Description=Renew Let's Encrypt certificate for {{ food_service_domain }}
+Documentation=https://certbot.eff.org/
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory={{ food_service_root }}
+ExecStart={{ food_service_compose_args | join(' ') }} --profile tools run --rm certbot renew --cert-name {{ food_service_domain }} --webroot -w {{ food_service_certbot_webroot_container }} --quiet --non-interactive --no-random-sleep-on-renew
+ExecStartPost={{ food_service_compose_args | join(' ') }} exec -T nginx nginx -t
+ExecStartPost={{ food_service_compose_args | join(' ') }} exec -T nginx nginx -s reload
+TimeoutStartSec=600

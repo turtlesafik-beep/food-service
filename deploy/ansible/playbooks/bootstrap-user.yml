@@ -1,0 +1,9 @@
+---
+- name: Bootstrap access
+  hosts: all
+  become: true
+  vars_files:
+    - ../../config.yml
+
+  roles:
+    - users

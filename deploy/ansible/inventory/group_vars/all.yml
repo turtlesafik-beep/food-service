@@ -1,0 +1,37 @@
+---
+# Внутренние технические константы Ansible.
+# Пользовательские настройки находятся в deploy/config.yml.
+
+# Фиксированные параметры развёртывания. Не выносятся в клиентский конфиг.
+bootstrap_user: root
+deploy_user: deploy
+food_service_root: /opt/food-service
+food_service_data_root: /opt/food-service-data
+app_uid: 1000
+app_gid: 1000
+
+# Пути внутри контейнера приложения. Должны совпадать с bind mounts в
+# compose.production.yaml.
+food_service_tmp_dir: /app/data/tmp
+food_service_db_path: /app/data/orders.db
+food_service_upload_dir: /app/uploads/dishes
+
+food_service_database_dir: "{{ food_service_data_root }}/database"
+food_service_uploads_dir: "{{ food_service_data_root }}/uploads"
+
+# Let's Encrypt: host-пути можно менять здесь. Внутри контейнеров используются
+# фиксированные пути, поэтому для certbot webroot заведена отдельная константа.
+food_service_letsencrypt_dir: /etc/letsencrypt
+food_service_certbot_webroot: /var/www/certbot
+food_service_certbot_webroot_container: /var/www/certbot
+food_service_letsencrypt_backup_root: /var/backups/food-service/letsencrypt
+# Порог, после которого сертификат считается требующим продления.
+food_service_cert_renew_before_days: 30
+
+# Активный Nginx-конфиг переключается ролью food_service.
+food_service_https_nginx_conf: default.conf
+food_service_bootstrap_nginx_conf: default.bootstrap.conf
+food_service_nginx_runtime_dir: "{{ food_service_root }}/nginx/runtime"
+food_service_nginx_container: food-service-nginx
+food_service_compose_project_name: food-service
+food_service_docker_binary: /usr/bin/docker
