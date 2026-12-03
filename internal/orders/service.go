@@ -514,11 +514,17 @@ func loadOrderItems(db *sql.DB, orderID int64, showPrices bool) ([]OrderItem, *i
 
 func loadOrderIngredients(db *sql.DB, orderID int64) ([]OrderIngredient, error) {
 	// Ингредиенты уже сохранены снимком в order_ingredients и объединяются
-	// только между позициями этого заказа.
+	// только между позициями этого заказа. Галочки покупателя живут в
+	// отдельной таблице и не меняют сам снимок заказа.
 	rows, err := db.Query(
-		`SELECT oi.ingredient_name, oi.unit, oi.quantity
+		`SELECT oi.ingredient_name, oi.unit, oi.quantity,
+		        CASE WHEN checks.id IS NULL THEN 0 ELSE 1 END
 		FROM order_ingredients oi
 		JOIN order_items items ON items.id = oi.order_item_id
+		LEFT JOIN order_ingredient_checks checks
+			ON checks.order_id = items.order_id
+			AND checks.ingredient_name = oi.ingredient_name
+			AND checks.unit = oi.unit
 		WHERE items.order_id = ?`,
 		orderID,
 	)
@@ -532,15 +538,22 @@ func loadOrderIngredients(db *sql.DB, orderID int64) ([]OrderIngredient, error) 
 		unit string
 	}
 
-	ingredientTotals := make(map[ingredientKey]float64)
+	type ingredientTotal struct {
+		quantity float64
+		checked  bool
+	}
+
+	ingredientTotals := make(map[ingredientKey]ingredientTotal)
 
 	for rows.Next() {
 		var ingredient OrderIngredient
+		var checked int
 
 		if err := rows.Scan(
 			&ingredient.Name,
 			&ingredient.Unit,
 			&ingredient.Quantity,
+			&checked,
 		); err != nil {
 			return nil, fmt.Errorf("read order ingredient: %w", err)
 		}
@@ -550,7 +563,10 @@ func loadOrderIngredients(db *sql.DB, orderID int64) ([]OrderIngredient, error) 
 			unit: ingredient.Unit,
 		}
 
-		ingredientTotals[key] += ingredient.Quantity
+		total := ingredientTotals[key]
+		total.quantity += ingredient.Quantity
+		total.checked = total.checked || checked != 0
+		ingredientTotals[key] = total
 	}
 
 	if err := rows.Err(); err != nil {
@@ -558,15 +574,89 @@ func loadOrderIngredients(db *sql.DB, orderID int64) ([]OrderIngredient, error) 
 	}
 
 	ingredients := make([]OrderIngredient, 0, len(ingredientTotals))
-	for key, quantity := range ingredientTotals {
+	for key, total := range ingredientTotals {
 		ingredients = append(ingredients, OrderIngredient{
 			Name:     key.name,
 			Unit:     key.unit,
-			Quantity: quantity,
+			Quantity: total.quantity,
+			Checked:  total.checked,
 		})
 	}
 
 	return ingredients, nil
+}
+
+// SetIngredientChecked stores a shopping mark shared by every device that
+// opens the order link. The order token is the only credential, matching the
+// public order page itself.
+func (s *Service) SetIngredientChecked(token, name, unit string, checked bool) error {
+	name = strings.TrimSpace(name)
+	unit = strings.TrimSpace(unit)
+
+	if token == "" || name == "" || unit == "" {
+		return ErrIngredientNotFound
+	}
+
+	tokenHash := sha256.Sum256([]byte(token))
+	hash := fmt.Sprintf("%x", tokenHash)
+
+	var orderID int64
+	err := s.DB.QueryRow(
+		`SELECT id FROM orders WHERE token_hash = ?`,
+		hash,
+	).Scan(&orderID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrOrderNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("get order for ingredient check: %w", err)
+	}
+
+	var exists int
+	err = s.DB.QueryRow(
+		`SELECT 1
+		FROM order_ingredients oi
+		JOIN order_items items ON items.id = oi.order_item_id
+		WHERE items.order_id = ?
+		  AND oi.ingredient_name = ?
+		  AND oi.unit = ?
+		LIMIT 1`,
+		orderID,
+		name,
+		unit,
+	).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrIngredientNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("get order ingredient for check: %w", err)
+	}
+
+	if !checked {
+		if _, err := s.DB.Exec(
+			`DELETE FROM order_ingredient_checks
+			WHERE order_id = ? AND ingredient_name = ? AND unit = ?`,
+			orderID,
+			name,
+			unit,
+		); err != nil {
+			return fmt.Errorf("clear order ingredient check: %w", err)
+		}
+		return nil
+	}
+
+	if _, err := s.DB.Exec(
+		`INSERT INTO order_ingredient_checks (order_id, ingredient_name, unit)
+		VALUES (?, ?, ?)
+		ON CONFLICT(order_id, ingredient_name, unit) DO NOTHING`,
+		orderID,
+		name,
+		unit,
+	); err != nil {
+		return fmt.Errorf("save order ingredient check: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Service) GetOrders(limit, offset int, query string) ([]AdminOrder, error) {
@@ -684,6 +774,13 @@ func (s *Service) DeleteOrder(id int64) error {
 	}
 
 	// Удаляем сначала зависимые записи: ингредиенты -> позиции -> заказ.
+	if _, err := tx.Exec(`
+		DELETE FROM order_ingredient_checks
+		WHERE order_id = ?
+	`, id); err != nil {
+		return fmt.Errorf("delete order ingredient checks: %w", err)
+	}
+
 	if _, err := tx.Exec(`
 		DELETE FROM order_ingredients
 		WHERE order_item_id IN (

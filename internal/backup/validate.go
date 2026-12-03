@@ -554,8 +554,8 @@ func (s *Service) validateDatabaseFile(
 	}
 
 	// Project both schemas to the feature set the archive was created with.
-	// Additive gallery and order-snapshot columns must not make older archives
-	// impossible to restore.
+	// Additive gallery, order-snapshot columns and the ingredient-check table
+	// must not make older archives impossible to restore.
 	hasOrderSnapshot, err := archiveHasOrderSnapshot(ctx, db)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)
@@ -563,6 +563,12 @@ func (s *Service) validateDatabaseFile(
 	profile := schemaProfile{
 		excludeOrderSnapshot: !hasOrderSnapshot,
 	}
+
+	archiveHasIngredientChecks, err := tableExists(ctx, db, "order_ingredient_checks")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	profile.excludeIngredientChecks = !archiveHasIngredientChecks
 
 	archiveHasGallery, err := tableExists(ctx, db, "gallery_photos")
 	if err != nil {

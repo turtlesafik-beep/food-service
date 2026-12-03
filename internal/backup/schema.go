@@ -77,6 +77,11 @@ var businessTables = []tableSpec{
 		columns: []string{"id", "order_item_id", "ingredient_name", "unit", "quantity"},
 	},
 	{
+		name:     "order_ingredient_checks",
+		columns:  []string{"id", "order_id", "ingredient_name", "unit", "created_at"},
+		optional: true,
+	},
+	{
 		name:     "gallery_photos",
 		columns:  []string{"id", "filename", "description", "created_at", "sort_order", "kind", "video_filename"},
 		optional: true,
@@ -149,9 +154,10 @@ func archiveHasOrderSnapshot(ctx context.Context, q interface {
 // created with. This keeps older archives restorable after additive columns or
 // tables were introduced.
 type schemaProfile struct {
-	excludeGallery       bool
-	legacyGallery        bool
-	excludeOrderSnapshot bool
+	excludeGallery          bool
+	legacyGallery           bool
+	excludeOrderSnapshot    bool
+	excludeIngredientChecks bool
 }
 
 func (p schemaProfile) fingerprint(ctx context.Context, q interface {
@@ -160,6 +166,9 @@ func (p schemaProfile) fingerprint(ctx context.Context, q interface {
 	excluded := make(map[string]bool)
 	if p.excludeGallery {
 		excluded["gallery_photos"] = true
+	}
+	if p.excludeIngredientChecks {
+		excluded["order_ingredient_checks"] = true
 	}
 
 	var overrides map[string][]columnInfo

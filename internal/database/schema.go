@@ -108,6 +108,18 @@ func InitSchema(db *sql.DB) error {
 		FOREIGN KEY (order_item_id) REFERENCES order_items(id)
 	);
 
+	-- Shopping marks are operational state shared by everyone who opens the
+	-- order link. A row exists only while the ingredient is marked as bought.
+	CREATE TABLE IF NOT EXISTS order_ingredient_checks (
+		id INTEGER PRIMARY KEY,
+		order_id INTEGER NOT NULL,
+		ingredient_name TEXT NOT NULL,
+		unit TEXT NOT NULL,
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+		UNIQUE(order_id, ingredient_name, unit)
+	);
+
 	-- Global public site settings. The table always contains exactly one row.
 	-- Backup treats it as service state, so restoring an archive never changes
 	-- the site settings and archives created before this table existed remain
@@ -184,6 +196,8 @@ func InitSchema(db *sql.DB) error {
 		ON order_items(order_id);
 	CREATE INDEX IF NOT EXISTS idx_order_ingredients_order_item_id
 		ON order_ingredients(order_item_id);
+	CREATE INDEX IF NOT EXISTS idx_order_ingredient_checks_order_id
+		ON order_ingredient_checks(order_id);
 	CREATE INDEX IF NOT EXISTS idx_notification_outbox_due
 		ON notification_outbox(status, next_attempt_at);
 	CREATE INDEX IF NOT EXISTS idx_orders_customer_phone
