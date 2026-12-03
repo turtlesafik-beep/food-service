@@ -616,8 +616,8 @@ p {
 }
 
 .mobile-nav-link[aria-current="page"] {
-    background: var(--olive-soft);
-    color: var(--olive-strong);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
 }
 
 /* ---------- Hero ---------- */
