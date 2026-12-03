@@ -11,7 +11,7 @@ const ORDER_TEXT = {
         pageTitle: "Ваш заказ",
         backToMenu: "В меню",
         loading: "Загружаем заказ…",
-        footer: "Домашняя кухня · Food Service",
+        footer: "Домашняя кухня · Tatiana al sabor",
         backHome: "на главную",
         orderBrand: "Заказ",
         orderTitle: "Ваш заказ",
@@ -51,7 +51,7 @@ const ORDER_TEXT = {
         pageTitle: "Tu pedido",
         backToMenu: "Ir al menú",
         loading: "Cargando el pedido…",
-        footer: "Cocina casera · Food Service",
+        footer: "Cocina casera · Tatiana al sabor",
         backHome: "al inicio",
         orderBrand: "Pedido",
         orderTitle: "Tu pedido",
@@ -138,7 +138,7 @@ function localizeStoredText(value) {
 
 function applyStaticCopy() {
     document.documentElement.lang = currentLanguage;
-    document.title = `${orderText("pageTitle")} — Food Service`;
+    document.title = `${orderText("pageTitle")} — Tatiana al sabor`;
 
     document.querySelectorAll("[data-order-text]").forEach((element) => {
         element.textContent = orderText(element.dataset.orderText);

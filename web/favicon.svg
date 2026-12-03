@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Tatiana al sabor — домашняя кухня</title>
+  <circle cx="256" cy="256" r="256" fill="#F6F1E8"/>
+  <circle cx="256" cy="256" r="250" fill="none" stroke="#8C6B54" stroke-width="12"/>
+
+  <circle cx="256" cy="256" r="68" fill="none" stroke="#8C6B54" stroke-width="34"/>
+
+  <g fill="#8C6B54">
+    <rect x="82" y="170" width="18" height="66" rx="9"/>
+    <rect x="113" y="170" width="18" height="66" rx="9"/>
+    <rect x="144" y="170" width="18" height="66" rx="9"/>
+    <rect x="82" y="220" width="80" height="28" rx="14"/>
+    <rect x="111" y="238" width="22" height="102" rx="11"/>
+
+    <path d="M366 166 C398 176 402 214 402 244 V252 H366 Z"/>
+    <rect x="374" y="248" width="20" height="92" rx="10"/>
+  </g>
+</svg>
