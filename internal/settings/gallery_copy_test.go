@@ -20,8 +20,8 @@ func TestDefaultGalleryCopyMatchesOriginalMarkup(t *testing.T) {
 		TitleAccent: "воспоминания | recuerdos",
 		Lead: "Свадьбы, дни рождения и юбилеи, для которых мы готовили и накрывали столы. " +
 			"Нажмите на фотографию, чтобы рассмотреть её крупнее. | " +
-			"Bodas, cumpleaños y aniversarios para los que preparamos la comida y montamos las mesas. " +
-			"Elige una fotografía para verla más de cerca.",
+			"Bodas, cumpleaños y aniversarios para los que preparamos la comida y armamos las mesas. " +
+			"Elegí una fotografía para verla más de cerca.",
 	}
 
 	if DefaultGalleryCopy != want {
@@ -507,8 +507,8 @@ func TestResetGalleryCopyPublicDefaultsAreLocalized(t *testing.T) {
 		Eyebrow:     "Nuestros eventos",
 		Title:       "Deliciosos",
 		TitleAccent: "recuerdos",
-		Lead: "Bodas, cumpleaños y aniversarios para los que preparamos la comida y montamos las mesas. " +
-			"Elige una fotografía para verla más de cerca.",
+		Lead: "Bodas, cumpleaños y aniversarios para los que preparamos la comida y armamos las mesas. " +
+			"Elegí una fotografía para verla más de cerca.",
 	}
 	if spanish.GalleryCopy != wantSpanish {
 		t.Fatalf("Spanish default gallery copy = %#v, want %#v", spanish.GalleryCopy, wantSpanish)

@@ -62,30 +62,30 @@ const ORDER_TEXT = {
         quantityColumn: "Cant.",
         totalColumn: "Importe",
         total: "Total",
-        productsTitle: "Productos que debes comprar",
-        productsNote: "Marca los productos que hayas comprado; las casillas se guardarán y se verán en todos los dispositivos.",
+        productsTitle: "Productos que tenés que comprar",
+        productsNote: "Marcá los productos que hayas comprado; las casillas se guardarán y se verán en todos los dispositivos.",
         noProducts: "Este pedido no requiere productos.",
         linkTitle: "Enlace del pedido",
         copy: "Copiar",
-        linkNote: "Guarda este enlace para volver a abrir el pedido.",
+        linkNote: "Guardá este enlace para volver a abrir el pedido.",
         printPdf: "Imprimir / Guardar PDF",
         copyLink: "Copiar enlace",
         copied: "Copiado",
         linkCopied: "Enlace copiado",
-        copyPrompt: "Copia el enlace manualmente:",
+        copyPrompt: "Copiá el enlace manualmente:",
         retry: "Actualizar",
         priceOnRequest: "Precio a consultar",
         weightGrams: "g",
         unitG: "g",
         unitMl: "ml",
-        unitPcs: "ud.",
+        unitPcs: "u.",
         errorIncompleteTitle: "Enlace incompleto",
-        errorIncompleteText: "Abre el enlace del pedido desde el mensaje o cópialo por completo.",
+        errorIncompleteText: "Abrí el enlace del pedido desde el mensaje o copiá el enlace completo.",
         errorNotFoundTitle: "Pedido no encontrado",
-        errorNotFoundText: "Comprueba el enlace. Es posible que no se haya copiado por completo.",
+        errorNotFoundText: "Revisá el enlace. Es posible que no se haya copiado por completo.",
         errorLoadTitle: "No se pudo cargar el pedido",
-        errorLoadStatus: "El servidor devolvió el error {status}. Intenta actualizar la página.",
-        errorLoadNetwork: "Comprueba tu conexión a internet y actualiza la página."
+        errorLoadStatus: "El servidor devolvió el error {status}. Intentá actualizar la página.",
+        errorLoadNetwork: "Revisá tu conexión a internet y actualizá la página."
     }
 };
 
@@ -103,7 +103,7 @@ function orderText(key, replacements = {}) {
 }
 
 function currentLocale() {
-    return currentLanguage === "es" ? "es-ES" : "ru-RU";
+    return currentLanguage === "es" ? "es-AR" : "ru-RU";
 }
 
 function hasCyrillic(value) {

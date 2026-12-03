@@ -31,7 +31,7 @@
             popular: "Países populares",
             all: "Todos los países",
             noResults: "No se encontró el país",
-            selectCountry: "Elige un país"
+            selectCountry: "Elegí un país"
         }
     };
 

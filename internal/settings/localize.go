@@ -20,13 +20,13 @@ var heroCopySpanish = HeroCopy{
 	Eyebrow:     "Cocina casera · hecha con cariño",
 	Title:       "Comida deliciosa,",
 	TitleAccent: "como en casa",
-	Lead: "Un sabor casero y sereno, ingredientes claros y una presentación cuidada. " +
-		"Elige los platos, envía tu pedido y nosotros prepararemos una lista exacta de productos para ti.",
+	Lead: "Un sabor casero y equilibrado, una composición clara y una presentación cuidada. " +
+		"Elegí los platos, enviá tu pedido y nosotros prepararemos una lista exacta de productos para vos.",
 	Point1:     "Productos frescos",
-	Point2:     "Ingredientes claros",
-	Point3:     "Cocinamos por encargo",
+	Point2:     "Composición clara",
+	Point3:     "Cocinamos a pedido",
 	BadgeLabel: "Hoy",
-	BadgeText:  "Cocinamos por encargo",
+	BadgeText:  "Cocinamos a pedido",
 }
 
 // NormalizeLanguage maps any language tag to a supported public language. Only
