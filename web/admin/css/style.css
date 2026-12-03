@@ -2226,9 +2226,29 @@ body.modal-open {
         align-items: stretch;
     }
 
-    .export-field input {
+    .export-field {
         width: 100%;
+    }
+
+    .export-field input {
+        /* Не width: 100%: на iOS дата с padding считает такую ширину
+           некорректно и вылезает за контейнер. Растягиваем flex-элемент. */
+        width: auto;
+        align-self: stretch;
+        min-width: 0;
+        max-width: 100%;
         min-height: 44px;
+        /* iOS иначе автоматически зумит страницу при фокусе. */
+        font-size: 16px;
+    }
+
+    /* iOS Safari рисует date-инпут как заменяемый элемент с собственной
+       минимальной шириной и может выходить за правый край панели. */
+    .export-field input[type="date"] {
+        -webkit-appearance: none;
+        appearance: none;
+        line-height: 1.25;
+        text-align: left;
     }
 
     .export-form .primary-button {
