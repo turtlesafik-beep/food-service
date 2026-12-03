@@ -7,6 +7,9 @@ const modalRoot = document.querySelector("#modal-root");
 const toastRoot = document.querySelector("#toast-root");
 const themeToggle = document.querySelector("[data-theme-toggle]");
 const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+const navMenu = document.querySelector("#primary-navigation");
+const mobileNavToggle = document.querySelector("#mobile-nav-toggle");
+const mobileNavLabel = document.querySelector("#mobile-nav-toggle-label");
 
 const THEME_STORAGE_KEY = "tatiana-admin-theme";
 const THEME_TRANSITION_CLASS = "theme-transition";
@@ -5146,6 +5149,19 @@ const pages = {
 
 let currentPage = null;
 
+function setMobileNavOpen(isOpen) {
+    if (!mobileNavToggle || !navMenu) {
+        return;
+    }
+
+    mobileNavToggle.setAttribute("aria-expanded", String(isOpen));
+    navMenu.classList.toggle("is-open", isOpen);
+}
+
+function mobileNavIsOpen() {
+    return Boolean(navMenu && navMenu.classList.contains("is-open"));
+}
+
 async function navigate(pageName, updateHash = true) {
     const page = pages[pageName];
     if (!page) {
@@ -5155,12 +5171,24 @@ async function navigate(pageName, updateHash = true) {
     closeModal();
 
     navButtons.forEach((button) => {
-        button.classList.toggle("active", button.dataset.page === pageName);
+        const isActive = button.dataset.page === pageName;
+        button.classList.toggle("active", isActive);
+
+        if (isActive) {
+            button.setAttribute("aria-current", "page");
+        } else {
+            button.removeAttribute("aria-current");
+        }
     });
 
     currentPage = pageName;
     state.page = pageName;
     pageTitle.textContent = page.title;
+
+    if (mobileNavLabel) {
+        mobileNavLabel.textContent = page.title;
+    }
+    setMobileNavOpen(false);
 
     if (updateHash) {
         const hash = `#${pageName}`;
@@ -5178,6 +5206,42 @@ async function navigate(pageName, updateHash = true) {
 
 navButtons.forEach((button) => {
     button.addEventListener("click", () => navigate(button.dataset.page));
+});
+
+if (mobileNavToggle) {
+    mobileNavToggle.addEventListener("click", () => {
+        setMobileNavOpen(!mobileNavIsOpen());
+    });
+}
+
+document.addEventListener("click", (event) => {
+    if (!mobileNavIsOpen()) {
+        return;
+    }
+
+    if (navMenu.contains(event.target) || mobileNavToggle.contains(event.target)) {
+        return;
+    }
+
+    setMobileNavOpen(false);
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !mobileNavIsOpen()) {
+        return;
+    }
+
+    setMobileNavOpen(false);
+
+    if (mobileNavToggle) {
+        mobileNavToggle.focus();
+    }
+});
+
+window.addEventListener("resize", () => {
+    if (window.innerWidth > 900 && mobileNavIsOpen()) {
+        setMobileNavOpen(false);
+    }
 });
 
 window.addEventListener("hashchange", () => {

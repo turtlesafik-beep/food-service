@@ -153,6 +153,10 @@ html.theme-transition *::after {
     ::view-transition-new(root) {
         animation: none;
     }
+
+    .navigation.is-open {
+        animation: none;
+    }
 }
 
 * {
@@ -370,6 +374,54 @@ select:focus-visible {
 .theme-toggle-label {
     flex: 1 1 auto;
     min-width: 0;
+}
+
+/* Компактное меню разделов для мобильной версии. На десктопе скрыто. */
+.mobile-nav-toggle {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 42px;
+    padding: 9px 13px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.mobile-nav-toggle:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+}
+
+.mobile-nav-toggle:active {
+    transform: translateY(1px);
+}
+
+.mobile-nav-toggle-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mobile-nav-toggle-icon {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1;
+    transition: transform 0.18s ease;
+}
+
+.mobile-nav-toggle[aria-expanded="true"] .mobile-nav-toggle-icon {
+    transform: rotate(180deg);
 }
 
 .main-content {
@@ -1580,7 +1632,9 @@ body.modal-open {
     }
 
     .sidebar {
-        position: static;
+        position: relative;
+        display: flex;
+        flex-direction: column;
         width: 100%;
         height: auto;
         padding: 18px 16px;
@@ -1593,23 +1647,62 @@ body.modal-open {
         margin-bottom: 16px;
     }
 
+    /* Строка управления: переключатель темы + компактное меню разделов. */
+    .sidebar-footer {
+        display: flex;
+        align-items: stretch;
+        gap: 8px;
+        margin-top: 0;
+        padding-top: 0;
+        border-top: none;
+    }
+
+    .sidebar-footer .theme-toggle {
+        flex: 0 0 auto;
+        width: 42px;
+        min-height: 42px;
+        padding: 0;
+        justify-content: center;
+    }
+
+    .sidebar-footer .theme-toggle-label {
+        display: none;
+    }
+
+    .mobile-nav-toggle {
+        display: inline-flex;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    /* Выпадающий список разделов поверх контента. */
     .navigation {
-        flex-direction: row;
-        flex-wrap: wrap;
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 16px;
+        right: 16px;
+        z-index: 200;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 70vh;
+        padding: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.38);
+        overflow-y: auto;
+    }
+
+    .navigation.is-open {
+        display: flex;
+        animation: mobile-nav-in 0.16s ease-out;
     }
 
     .nav-button {
-        width: auto;
-    }
-
-    .sidebar-footer {
-        margin-top: 16px;
-        padding-top: 14px;
-    }
-
-    .theme-toggle {
-        width: auto;
+        width: 100%;
         min-height: 42px;
+        text-align: left;
     }
 
     .main-content {
@@ -1859,18 +1952,21 @@ body.modal-open {
 
 /* Navigation and touch targets */
 @media (max-width: 900px) {
-    .navigation {
-        gap: 6px;
-    }
-
     .nav-button {
-        flex: 1 1 auto;
         min-height: 42px;
-        text-align: center;
     }
 
     .category-group-head {
         flex-wrap: wrap;
+    }
+}
+
+@keyframes mobile-nav-in {
+    from {
+        transform: translateY(-6px);
+    }
+    to {
+        transform: translateY(0);
     }
 }
 
@@ -2182,27 +2278,26 @@ body.modal-open {
     }
 
     .navigation {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 6px;
+        left: 12px;
+        right: 12px;
     }
 
     .nav-button {
-        width: 100%;
-        min-height: 42px;
-        padding: 10px 8px;
-        text-align: center;
+        padding: 10px 12px;
     }
 
     .sidebar-footer {
-        margin-top: 12px;
-        padding-top: 12px;
+        margin-top: 0;
+        padding-top: 0;
     }
 
-    .theme-toggle {
-        width: 100%;
+    .sidebar-footer .theme-toggle {
+        width: 44px;
         min-height: 44px;
-        justify-content: center;
+    }
+
+    .mobile-nav-toggle {
+        min-height: 44px;
     }
 
     .modal-overlay {

@@ -22,7 +22,7 @@
             }
         })();
     </script>
-    <link rel="stylesheet" href="css/style.css?v=20261203-theme-transition">
+    <link rel="stylesheet" href="css/style.css?v=20261203-mobile-nav">
 </head>
 <body>
 
@@ -33,7 +33,7 @@
                 Tatiana al sabor
             </div>
 
-            <nav class="navigation">
+            <nav class="navigation" id="primary-navigation" aria-label="Разделы админ-панели">
                 <button class="nav-button" data-page="overview">
                     Обзор
                 </button>
@@ -78,6 +78,17 @@
                     <span class="theme-toggle-icon" aria-hidden="true">☀</span>
                     <span class="theme-toggle-label">Светлая тема</span>
                 </button>
+
+                <button
+                    class="mobile-nav-toggle"
+                    type="button"
+                    id="mobile-nav-toggle"
+                    aria-expanded="false"
+                    aria-controls="primary-navigation"
+                >
+                    <span class="mobile-nav-toggle-label" id="mobile-nav-toggle-label">Блюда</span>
+                    <span class="mobile-nav-toggle-icon" aria-hidden="true">▾</span>
+                </button>
             </div>
         </aside>
 
@@ -96,6 +107,6 @@
     <div id="modal-root"></div>
     <div id="toast-root" class="toast-root"></div>
 
-    <script src="js/app.js?v=20261203-theme-transition"></script>
+    <script src="js/app.js?v=20261203-mobile-nav"></script>
 </body>
 </html>
