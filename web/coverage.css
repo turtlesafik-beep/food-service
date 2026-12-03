@@ -1,0 +1,337 @@
+/* ==========================================================================
+   Public coverage page — warm editorial layout shared with the storefront.
+   Mobile first: copy and list come first, the map follows naturally.
+   ========================================================================== */
+
+:root {
+    --coverage-neutral: #e8dccb;
+    --coverage-neutral-stroke: #cdbca6;
+    --coverage-covered: #b45a3c;
+    --coverage-covered-stroke: #8f4026;
+}
+
+.site-header .nav-cart {
+    text-decoration: none;
+}
+
+.coverage-section {
+    padding-block: clamp(38px, 7vw, 82px) clamp(52px, 8vw, 104px);
+}
+
+.coverage-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(26px, 5vw, 48px);
+    align-items: start;
+}
+
+.coverage-copy {
+    min-width: 0;
+}
+
+.coverage-areas {
+    min-width: 0;
+}
+
+.coverage-copy .eyebrow {
+    margin-bottom: 12px;
+}
+
+.coverage-copy h1 {
+    margin: 0;
+    color: var(--text-strong);
+    font-family: var(--font-display);
+    font-size: clamp(40px, 8vw, 66px);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    line-height: 1.02;
+}
+
+.coverage-lead {
+    max-width: 620px;
+    margin: 18px 0 0;
+    color: var(--text-muted);
+    font-size: clamp(15px, 2.2vw, 17px);
+    line-height: 1.7;
+}
+
+.coverage-note {
+    max-width: 620px;
+    margin: 18px 0 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 14px 14px 0;
+    background: var(--accent-soft);
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.6;
+}
+
+.coverage-summary {
+    margin: 0;
+    color: var(--accent-strong);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+.coverage-summary:empty,
+.coverage-status:empty {
+    display: none;
+}
+
+.coverage-status {
+    margin-top: 8px;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.coverage-status.is-error {
+    color: var(--danger);
+}
+
+.coverage-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.coverage-area {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 11px 13px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    box-shadow: var(--shadow-sm);
+}
+
+.coverage-area::before {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+    content: "";
+}
+
+.coverage-empty {
+    margin: 18px 0 0;
+    padding: 18px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+/* ---------- Map ---------- */
+
+.coverage-map-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    margin: 0;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+}
+
+.coverage-map {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 280px;
+    padding: clamp(8px, 2vw, 18px);
+    overflow: hidden;
+    border-radius: calc(var(--radius-lg) - 10px);
+    background:
+        radial-gradient(circle at 50% 42%, rgba(180, 90, 60, 0.07), transparent 62%),
+        var(--bg-soft);
+}
+
+.coverage-map-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 620px;
+    overflow: visible;
+}
+
+.coverage-zone {
+    fill: var(--coverage-neutral);
+    stroke: var(--coverage-neutral-stroke);
+    stroke-linejoin: round;
+    stroke-width: 1;
+    cursor: pointer;
+    vector-effect: non-scaling-stroke;
+    transition: fill 0.18s ease, stroke 0.18s ease;
+}
+
+.coverage-zone:focus {
+    outline: none;
+}
+
+.coverage-zone:hover {
+    stroke: var(--text-muted);
+}
+
+.coverage-zone.is-covered {
+    fill: var(--coverage-covered);
+    stroke: var(--coverage-covered-stroke);
+}
+
+.coverage-zone.is-covered:hover {
+    fill: var(--accent-strong);
+    stroke: var(--accent-strong);
+}
+
+.coverage-zone:focus-visible {
+    stroke: var(--text-strong);
+    stroke-width: 2.5;
+}
+
+/* Touch screens cannot hover, so the zone name is shown as a tap label. */
+.coverage-zone-label {
+    position: absolute;
+    z-index: 2;
+    max-width: calc(100% - 16px);
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--text-strong);
+    color: var(--surface);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    pointer-events: none;
+    box-shadow: var(--shadow-sm);
+    transform: translate(-50%, calc(-100% - 10px));
+}
+
+.coverage-map-hint {
+    display: none;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+}
+
+@media (hover: none) {
+    .coverage-map-hint {
+        display: block;
+    }
+}
+
+.coverage-map-caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 18px;
+    padding: 0 2px 2px;
+}
+
+.coverage-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+}
+
+.coverage-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.coverage-swatch {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+    border: 1px solid var(--coverage-neutral-stroke);
+}
+
+.coverage-swatch-served {
+    border-color: var(--coverage-covered-stroke);
+    background: var(--coverage-covered);
+}
+
+.coverage-swatch-neutral {
+    background: var(--coverage-neutral);
+}
+
+.coverage-source {
+    color: var(--text-faint);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (min-width: 560px) {
+    .coverage-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 900px) {
+    .coverage-layout {
+        grid-template-columns: minmax(0, 1fr) minmax(330px, 460px);
+        row-gap: 24px;
+        column-gap: clamp(34px, 5vw, 64px);
+    }
+
+    .coverage-copy {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .coverage-areas {
+        grid-column: 1;
+        grid-row: 2;
+    }
+
+    .coverage-map-card {
+        position: sticky;
+        top: calc(var(--header-height) + 18px);
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        padding: 16px;
+    }
+
+    .coverage-map {
+        min-height: 420px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .coverage-zone {
+        transition: none;
+    }
+}

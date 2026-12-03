@@ -4,13 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#f6f1e8">
-    <link rel="icon" href="/favicon.ico?v=20261203-favicon-fix" sizes="16x16 32x32 48x48">
-    <link rel="icon" href="/favicon.svg?v=20261203-favicon-fix" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261203-favicon-fix">
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=20261203-favicon-fix">
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203-favicon-fix">
+    <link rel="icon" href="/favicon.ico?v=20261203-header-logo-favicon" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="/favicon.svg?v=20261203-header-logo-favicon" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261203-header-logo-favicon">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=20261203-header-logo-favicon">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203-header-logo-favicon">
     <title>Tatiana al sabor — Админ-панель</title>
-    <link rel="stylesheet" href="css/style.css?v=20261201-orders-export">
+    <script>
+        // Применяем сохранённую тему до отрисовки, чтобы не было вспышки.
+        (function () {
+            try {
+                if (localStorage.getItem("tatiana-admin-theme") === "light") {
+                    document.documentElement.dataset.theme = "light";
+                }
+            } catch (error) {
+                // localStorage может быть недоступен в приватном режиме.
+            }
+        })();
+    </script>
+    <link rel="stylesheet" href="css/style.css?v=20261203-coverage-copy">
 </head>
 <body>
 
@@ -21,7 +33,11 @@
                 Tatiana al sabor
             </div>
 
-            <nav class="navigation">
+            <nav class="navigation" id="primary-navigation" aria-label="Разделы админ-панели">
+                <button class="nav-button" data-page="overview">
+                    Обзор
+                </button>
+
                 <button class="nav-button active" data-page="dishes">
                     Блюда
                 </button>
@@ -50,6 +66,30 @@
                     Настройки сайта
                 </button>
             </nav>
+
+            <div class="sidebar-footer">
+                <button
+                    class="theme-toggle"
+                    type="button"
+                    data-theme-toggle
+                    aria-pressed="false"
+                    aria-label="Включить светлую тему"
+                >
+                    <span class="theme-toggle-icon" aria-hidden="true">☀</span>
+                    <span class="theme-toggle-label">Светлая тема</span>
+                </button>
+
+                <button
+                    class="mobile-nav-toggle"
+                    type="button"
+                    id="mobile-nav-toggle"
+                    aria-expanded="false"
+                    aria-controls="primary-navigation"
+                >
+                    <span class="mobile-nav-toggle-label" id="mobile-nav-toggle-label">Блюда</span>
+                    <span class="mobile-nav-toggle-icon" aria-hidden="true">▾</span>
+                </button>
+            </div>
         </aside>
 
         <main class="main-content">
@@ -67,6 +107,7 @@
     <div id="modal-root"></div>
     <div id="toast-root" class="toast-root"></div>
 
-    <script src="js/app.js?v=20261201-orders-export"></script>
+    <script src="/coverage-map.js?v=20261203-zone-labels"></script>
+    <script src="js/app.js?v=20261203-zone-labels"></script>
 </body>
 </html>

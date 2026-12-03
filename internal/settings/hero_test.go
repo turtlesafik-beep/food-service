@@ -20,13 +20,13 @@ func TestDefaultHeroCopyMatchesOriginalMarkup(t *testing.T) {
 		TitleAccent: "как дома | como en casa",
 		Lead: "Спокойный домашний вкус, понятный состав и аккуратная подача. " +
 			"Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов. | " +
-			"Un sabor casero y sereno, ingredientes claros y una presentación cuidada. " +
-			"Elige los platos, envía tu pedido y nosotros prepararemos una lista exacta de productos para ti.",
+			"Un sabor casero y equilibrado, una composición clara y una presentación cuidada. " +
+			"Elegí los platos, enviá tu pedido y nosotros prepararemos una lista exacta de productos para vos.",
 		Point1:     "Свежие продукты | Productos frescos",
-		Point2:     "Понятный состав | Ingredientes claros",
-		Point3:     "Готовим под заказ | Cocinamos por encargo",
+		Point2:     "Понятный состав | Composición clara",
+		Point3:     "Готовим под заказ | Cocinamos a pedido",
 		BadgeLabel: "Сегодня | Hoy",
-		BadgeText:  "Готовим под заказ | Cocinamos por encargo",
+		BadgeText:  "Готовим под заказ | Cocinamos a pedido",
 	}
 
 	if DefaultHeroCopy != want {

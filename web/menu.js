@@ -68,6 +68,7 @@ const STATIC_TEXT = {
         navMenu: "Меню",
         navGallery: "Галерея",
         navContacts: "Контакты",
+        navCoverage: "Зоны работы",
         navHowItWorks: "Как это работает",
         navCart: "Корзина",
         menuEyebrow: "Меню",
@@ -81,6 +82,7 @@ const STATIC_TEXT = {
         filterAll: "Все",
         dishDetails: "Подробнее",
         dishCollapse: "Свернуть",
+        dishAdd: "Добавить",
         dishRecipe: "Состав",
         unitG: "г",
         unitMl: "мл",
@@ -219,39 +221,41 @@ const STATIC_TEXT = {
         navMenu: "Menú",
         navGallery: "Galería",
         navContacts: "Contactos",
+        navCoverage: "Zonas de cobertura",
         navHowItWorks: "Cómo funciona",
-        navCart: "Cesta",
+        navCart: "Carrito",
         menuEyebrow: "Menú",
-        menuHeading: "Elige los platos",
-        menuPlaceholderTitle: "Elige un menú",
+        menuHeading: "Elegí los platos",
+        menuPlaceholderTitle: "Elegí un menú",
         menuPlaceholderText: "Menú casero para el día a día y menú de banquete para una mesa de celebración.",
         menuPlaceholderButton: "Elegir menú",
-        menuNotePrices: "Todos los platos se pueden pedir. Los precios y los ingredientes se indican por ración.",
-        menuNoteNoPrices: "Todos los platos se pueden pedir. Los ingredientes se indican por ración.",
+        menuNotePrices: "Todos los platos se pueden pedir. Los precios y los ingredientes se indican por porción.",
+        menuNoteNoPrices: "Todos los platos se pueden pedir. Los ingredientes se indican por porción.",
         menuSwitch: "← Elegir otro menú",
         filterAll: "Todos",
         dishDetails: "Más información",
         dishCollapse: "Ocultar",
+        dishAdd: "Agregar",
         dishRecipe: "Ingredientes",
         unitG: "g",
         unitMl: "ml",
-        unitPcs: "ud.",
+        unitPcs: "u.",
         priceOnRequest: "Precio a consultar",
         loadingMenu: "Cargando",
         howEyebrow: "Cómo funciona",
         howTitle: "Tres pasos sencillos",
-        stepChooseTitle: "Elige los platos",
-        stepChooseText: "Abre el menú, revisa los ingredientes y añade los platos que quieras a la cesta.",
-        stepOrderTitle: "Envía el pedido",
-        stepOrderTextPrices: "Indica tu nombre y teléfono. Comprobaremos los precios y los ingredientes actuales en el servidor.",
-        stepOrderTextNoPrices: "Indica tu nombre y teléfono. Comprobaremos los ingredientes y la disponibilidad en el servidor.",
-        stepResultTitle: "Recibe la lista",
-        stepResultTextPrices: "El enlace abrirá tu pedido con la lista exacta de productos y el importe total.",
+        stepChooseTitle: "Elegí los platos",
+        stepChooseText: "Abrí el menú, revisá los ingredientes y agregá los platos que quieras al carrito.",
+        stepOrderTitle: "Enviá el pedido",
+        stepOrderTextPrices: "Indicá tu nombre y teléfono. Verificaremos los precios y el contenido actual del pedido en el servidor.",
+        stepOrderTextNoPrices: "Indicá tu nombre y teléfono. Verificaremos el contenido del pedido y la disponibilidad de los platos en el servidor.",
+        stepResultTitle: "Recibí la lista",
+        stepResultTextPrices: "El enlace abrirá tu pedido con la lista exacta de productos y el monto total.",
         stepResultTextNoPrices: "El enlace abrirá tu pedido con la lista exacta de productos.",
         contactsEyebrow: "Contacto",
         contactsTitle: "Contactos",
-        contactsNote: "Pulsa un contacto para copiar su valor.",
-        footerTagline: "Cocina casera con ingredientes claros y una presentación cuidada.",
+        contactsNote: "Tocá un contacto para copiarlo.",
+        footerTagline: "Cocina casera con una composición clara y una presentación cuidada.",
         footerOrders: "Los pedidos se realizan en el sitio web.",
         footerMenu: "Ir al menú",
         cartGoMenu: "Ir al menú",
@@ -261,59 +265,59 @@ const STATIC_TEXT = {
         cartPricePerPortion: "por porción",
         cartTotalPortions: "Total de porciones",
         cartRemove: "Eliminar",
-        cartFootHintPrices: "Comprobaremos el precio y la disponibilidad al enviar el pedido.",
+        cartFootHintPrices: "Verificaremos el precio y la disponibilidad al enviar el pedido.",
         cartFootHint: "Confirmaremos la disponibilidad al enviar el pedido.",
-        portionOne: "ración",
-        portionFew: "raciones",
-        portionMany: "raciones",
+        portionOne: "porción",
+        portionFew: "porciones",
+        portionMany: "porciones",
         dishRecipeEmpty: "Ingredientes por confirmar",
         cartEmptyTitle: "El carrito está vacío",
-        cartEmptyText: "Elige platos del menú y aparecerán aquí.",
+        cartEmptyText: "Elegí platos del menú y aparecerán aquí.",
         checkoutEyebrow: "Pedido",
         checkoutTitle: "Enviar pedido",
-        checkoutClose: "Cerrar el pedido",
+        checkoutClose: "Cerrar",
         checkoutNameLabel: "Nombre *",
-        checkoutNamePlaceholder: "¿Cómo te llamas?",
+        checkoutNamePlaceholder: "¿Cómo te llamás?",
         checkoutPhoneLabel: "Teléfono / WhatsApp *",
         checkoutPhonePlaceholder: "+54 9 11 1234-5678",
         checkoutCountrySearch: "Buscar país o código",
         checkoutCountryPopular: "Países populares",
         checkoutCountryAll: "Todos los países",
         checkoutCountryNoResults: "No se encontró el país",
-        checkoutCountrySelect: "Elige un país",
+        checkoutCountrySelect: "Elegí un país",
         checkoutCommentLabel: "Comentario",
         checkoutCommentPlaceholder: "Indicaciones para el pedido (opcional)",
         checkoutBack: "Volver al carrito",
         checkoutSubmit: "Enviar pedido",
         checkoutSubmitting: "Enviando…",
-        checkoutHintPrices: "El importe y los ingredientes del pedido se comprueban en el servidor. Tras enviarlo, se abrirá una página con un enlace secreto al pedido.",
-        checkoutHintNoPrices: "Los ingredientes del pedido se comprueban en el servidor. Tras enviarlo, se abrirá una página con un enlace secreto al pedido.",
+        checkoutHintPrices: "El monto y el contenido del pedido se verifican en el servidor. Después de enviarlo, se abrirá una página con un enlace privado al pedido.",
+        checkoutHintNoPrices: "El contenido del pedido se verifica en el servidor. Después de enviarlo, se abrirá una página con un enlace privado al pedido.",
         checkoutEmpty: "El carrito está vacío",
         checkoutSummaryTitle: "Tu pedido",
         checkoutTotal: "Total",
         checkoutToastEmpty: "El carrito está vacío.",
-        checkoutErrorName: "Indica tu nombre.",
-        checkoutErrorPhone: "Indica tu teléfono o WhatsApp.",
-        checkoutErrorPhoneInvalid: "Introduce un número de teléfono válido para el país seleccionado.",
-        checkoutErrorCartEmpty: "El carrito está vacío. Vuelve al menú y elige platos.",
-        checkoutErrorDishUnavailable: "Uno de los platos ya no está disponible. Hemos actualizado el menú; revisa el carrito.",
-        checkoutErrorQuantity: "Comprueba la cantidad de platos del carrito.",
+        checkoutErrorName: "Indicá tu nombre.",
+        checkoutErrorPhone: "Indicá tu teléfono o WhatsApp.",
+        checkoutErrorPhoneInvalid: "Ingresá un número de teléfono válido para el país seleccionado.",
+        checkoutErrorCartEmpty: "El carrito está vacío. Volvé al menú y elegí platos.",
+        checkoutErrorDishUnavailable: "Uno de los platos ya no está disponible. Actualizamos el menú; revisá el carrito.",
+        checkoutErrorQuantity: "Revisá la cantidad de platos del carrito.",
         checkoutErrorNameTooLong: "El nombre no debe superar los 100 caracteres.",
-        checkoutErrorTooManyItems: "El pedido tiene demasiadas posiciones (máximo 500).",
-        checkoutErrorQuantityLimit: "La cantidad de porciones de una posición no debe superar 1000.",
-        checkoutErrorRequestTooLarge: "El pedido es demasiado grande. Reduce el número de posiciones o el comentario.",
-        checkoutErrorRateLimit: "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
-        checkoutErrorSubmit: "No se pudo enviar el pedido. Inténtalo de nuevo.",
-        checkoutErrorNetwork: "No se pudo conectar con el servidor. Comprueba la conexión e inténtalo de nuevo.",
+        checkoutErrorTooManyItems: "El pedido tiene demasiados artículos (máximo 500).",
+        checkoutErrorQuantityLimit: "La cantidad de porciones de un artículo no debe superar 1000.",
+        checkoutErrorRequestTooLarge: "El pedido es demasiado grande. Reducí el número de artículos o el comentario.",
+        checkoutErrorRateLimit: "Demasiados intentos. Esperá un minuto e intentá de nuevo.",
+        checkoutErrorSubmit: "No se pudo enviar el pedido. Intentá de nuevo.",
+        checkoutErrorNetwork: "No se pudo conectar con el servidor. Revisá la conexión e intentá de nuevo.",
         checkoutErrorMissingLink: "El servidor no devolvió el enlace del pedido.",
         pageTitle: "Tatiana al sabor — cocina casera",
-        pageDescription: "Cocina casera con ingredientes claros. Elige los platos, envía tu pedido y recibe un enlace con la lista de productos.",
+        pageDescription: "Cocina casera con una composición clara. Elegí los platos, enviá tu pedido y recibí un enlace con la lista de productos.",
         skipToMenu: "Ir al menú",
         navMain: "Navegación principal",
         languageGroup: "Idioma del sitio",
         langRussian: "Idioma ruso",
         langSpanish: "Español",
-        cartOpen: "Abrir la cesta",
+        cartOpen: "Abrir el carrito",
         navOpen: "Abrir menú de navegación",
         navClose: "Cerrar menú de navegación",
         mobileNavTitle: "Navegación",
@@ -321,33 +325,33 @@ const STATIC_TEXT = {
         mobileNav: "Navegación móvil",
         menuChoiceGroup: "Elección de menú",
         heroPoints: "Ventajas",
-        heroIllustration: "Ilustración de un plato en la mesa",
+        heroIllustration: "Ilustración de un plato servido",
         menuFilters: "Filtrar por categorías",
-        cartClose: "Cerrar la cesta",
-        noscript: "Activa JavaScript para usar el sitio.",
+        cartClose: "Cerrar el carrito",
+        noscript: "Activá JavaScript para usar el sitio.",
         backHome: "al inicio",
-        contactsEmpty: "Aún no se han indicado contactos.",
+        contactsEmpty: "Todavía no hay contactos.",
         contactCopy: "Copiar",
         contactCopyAria: "Copiar: {name}",
         copied: "Copiado",
-        copyFailed: "No se pudo copiar. Selecciona el valor manualmente.",
-        cartDishUnavailable: "Algunos platos ya no están disponibles y se han eliminado de la cesta.",
-        cartDishRemoved: "Plato eliminado de la cesta",
+        copyFailed: "No se pudo copiar. Seleccioná el valor manualmente.",
+        cartDishUnavailable: "Algunos platos ya no están disponibles y se eliminaron del carrito.",
+        cartDishRemoved: "Plato eliminado del carrito",
         dishFallback: "Plato",
         dishPhotoAlt: "Foto del plato «{name}»",
-        addToCart: "Añadir «{name}» a la cesta",
+        addToCart: "Agregar «{name}» al carrito",
         dishQuantityAria: "Cantidad del plato «{name}»",
         decreaseDishAria: "Reducir la cantidad de «{name}»",
         increaseDishAria: "Aumentar la cantidad de «{name}»",
         menuEmptyTitle: "El menú está vacío por ahora",
-        menuEmptyText: "Vuelve más tarde: actualizamos el menú y preparamos nuevos platos.",
+        menuEmptyText: "Volvé más tarde: actualizamos el menú y preparamos nuevos platos.",
         menuNoDishes: "Aún no hay platos disponibles.",
         categoryEmptyTitle: "Aún no hay platos en esta categoría",
-        categoryEmptyText: "Elige otra categoría o consulta todo el menú.",
+        categoryEmptyText: "Elegí otra categoría o consultá todo el menú.",
         showAll: "Mostrar todos",
         categoryNoDishes: "No hay platos disponibles en la categoría «{category}».",
         menuLoadErrorTitle: "No se pudo cargar el menú",
-        menuLoadErrorText: "Comprueba tu conexión a internet e inténtalo de nuevo.",
+        menuLoadErrorText: "Revisá tu conexión a internet e intentá de nuevo.",
         retry: "Reintentar",
         categoriesLoadError: "No se pudieron cargar las categorías",
         filtersLoadError: "No se pudieron cargar los filtros. Se muestran todos los platos.",
@@ -355,16 +359,16 @@ const STATIC_TEXT = {
         cartLoadingTitle: "Cargando el menú",
         cartLoadingText: "Tardará unos segundos.",
         cartUnavailableTitle: "Menú no disponible",
-        cartUnavailableText: "No se pudieron cargar los platos. Comprueba la conexión e inténtalo de nuevo.",
+        cartUnavailableText: "No se pudieron cargar los platos. Revisá la conexión e intentá de nuevo.",
         heroEyebrow: "Cocina casera · hecha con cariño",
         heroTitle: "Comida deliciosa,",
         heroTitleAccent: "como en casa",
-        heroLead: "Un sabor casero y sereno, ingredientes claros y una presentación cuidada. Elige los platos, envía tu pedido y nosotros prepararemos una lista exacta de productos para ti.",
+        heroLead: "Un sabor casero y equilibrado, una composición clara y una presentación cuidada. Elegí los platos, enviá tu pedido y nosotros prepararemos una lista exacta de productos para vos.",
         heroPoint1: "Productos frescos",
-        heroPoint2: "Ingredientes claros",
-        heroPoint3: "Cocinamos por encargo",
+        heroPoint2: "Composición clara",
+        heroPoint3: "Cocinamos a pedido",
         heroBadgeLabel: "Hoy",
-        heroBadgeText: "Cocinamos por encargo"
+        heroBadgeText: "Cocinamos a pedido"
     }
 };
 
@@ -598,11 +602,16 @@ function hasPrice(value) {
 }
 
 function formatMoney(value) {
-    return cartCore.formatMoney(value, state.settings.currency);
+    return cartCore.formatMoney(value, state.settings.currency, currentLanguage);
 }
 
 function formatPrice(value) {
-    return cartCore.formatPrice(value, state.settings.currency, staticText("priceOnRequest"));
+    return cartCore.formatPrice(
+        value,
+        state.settings.currency,
+        staticText("priceOnRequest"),
+        currentLanguage
+    );
 }
 
 function showPrices() {
@@ -812,6 +821,7 @@ function applyStaticCopy() {
         ["#menu", staticText("navMenu")],
         ["/gallery", staticText("navGallery")],
         ["#contacts", staticText("navContacts")],
+        ["/coverage", staticText("navCoverage")],
         ["#how-it-works", staticText("navHowItWorks")]
     ];
 
@@ -824,7 +834,7 @@ function applyStaticCopy() {
     }
 
     document.querySelectorAll(
-        ".site-nav [data-open-cart] > span:first-child, .mobile-nav [data-open-cart] > span:first-child"
+        ".site-nav [data-open-cart] .nav-cart-label, .mobile-nav [data-open-cart] .nav-cart-label"
     ).forEach((label) => {
         label.textContent = staticText("navCart");
     });
@@ -871,6 +881,10 @@ function applyStaticCopy() {
     document.querySelectorAll('.dish-details-button[data-action="details"]').forEach((button) => {
         const expanded = button.getAttribute("aria-expanded") === "true";
         button.textContent = staticText(expanded ? "dishCollapse" : "dishDetails");
+    });
+
+    document.querySelectorAll("[data-dish-add-label]").forEach((element) => {
+        element.textContent = staticText("dishAdd");
     });
 
     // The recipe heading is static interface copy, not dish content. Update it
@@ -1184,7 +1198,7 @@ async function writeClipboard(text) {
 
 function formatQuantity(value) {
     return (Number(value) || 0).toLocaleString(
-        currentLanguage === "es" ? "es-ES" : "ru-RU",
+        currentLanguage === "es" ? "es-AR" : "ru-RU",
         { maximumFractionDigits: 3 }
     );
 }
@@ -1415,7 +1429,10 @@ function dishAddButtonHtml(dish) {
             data-action="add"
             data-dish-id="${dish.id}"
             aria-label="${escapeHtml(textWith("addToCart", { name: dish.name }))}"
-        >+</button>
+        >
+            <span class="dish-add-icon" aria-hidden="true">+</span>
+            <span class="dish-add-label" data-dish-add-label>${escapeHtml(staticText("dishAdd"))}</span>
+        </button>
     `;
 }
 
@@ -1512,9 +1529,6 @@ function dishCardHtml(dish) {
     const price = dish.price;
     const pricesVisible = showPrices();
     const priceKnown = hasPrice(price);
-    // The weight is the only value in the price block when prices are hidden or
-    // the dish has no price yet, so it gets a more prominent badge in that case.
-    const hasVisibleNumericPrice = pricesVisible && priceKnown;
 
     const previewChips = ingredients.slice(0, 4).map((ingredient) => `
         <span class="recipe-chip">${escapeHtml(ingredient.name)}</span>
@@ -1576,7 +1590,7 @@ function dishCardHtml(dish) {
                 <div class="dish-footer">
                     <div class="dish-price-block">
                         ${pricesVisible ? `<span class="dish-price${priceKnown ? "" : " dish-price-unknown"}">${formatPrice(price)}</span>` : ""}
-                        ${weight ? `<span class="dish-weight${hasVisibleNumericPrice ? "" : " dish-weight--prominent"}">${weight}</span>` : ""}
+                        ${weight ? `<span class="dish-weight">${weight}</span>` : ""}
                     </div>
 
                     <div class="dish-actions">

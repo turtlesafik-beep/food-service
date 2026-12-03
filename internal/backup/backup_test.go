@@ -1098,6 +1098,7 @@ func TestRecoverAfterCommitBeforeJournalCleanup(t *testing.T) {
 		session.Manifest.Contacts,
 		session.Manifest.HeroCopy,
 		session.Manifest.GalleryCopy,
+		session.Manifest.CoverageCopy,
 	); err != nil {
 		t.Fatalf("commit database: %v", err)
 	}
@@ -2077,5 +2078,149 @@ func TestBackupAndRestorePreservesOrderSnapshot(t *testing.T) {
 	}
 	if description != "Историческое описание" || !lineTotal.Valid || lineTotal.Int64 != 600 {
 		t.Fatalf("restored item snapshot = description %q, line total %v", description, lineTotal)
+	}
+}
+
+func coverageCopyText(value string) *string {
+	return &value
+}
+
+func saveTestCoverageCopy(t *testing.T, db *sql.DB, overrides settings.CoverageCopyOverrides) {
+	t.Helper()
+
+	encoded, err := settings.MarshalCoverageCopyOverrides(overrides)
+	if err != nil {
+		t.Fatalf("encode coverage copy: %v", err)
+	}
+	if _, err := db.Exec(
+		`UPDATE site_settings SET coverage_copy_json = ? WHERE id = 1`,
+		encoded,
+	); err != nil {
+		t.Fatalf("save coverage copy: %v", err)
+	}
+}
+
+func readTestCoverageCopy(t *testing.T, db *sql.DB) settings.CoverageCopyOverrides {
+	t.Helper()
+
+	var raw string
+	if err := db.QueryRow(
+		`SELECT coverage_copy_json FROM site_settings WHERE id = 1`,
+	).Scan(&raw); err != nil {
+		t.Fatalf("read coverage copy: %v", err)
+	}
+	return settings.ParseCoverageCopyOverrides(raw)
+}
+
+func TestBackupAndRestoreIncludesCoverageCopyOverrides(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	overrides := settings.CoverageCopyOverrides{
+		Eyebrow:     coverageCopyText(""),
+		Title:       coverageCopyText("Работаем в этих районах"),
+		Lead:        coverageCopyText("Новый текст страницы зон работы."),
+		OutsideNote: coverageCopyText("Выезд по договорённости."),
+	}
+	saveTestCoverageCopy(t, env.db, overrides)
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if archived.CoverageCopy == nil || !reflect.DeepEqual(*archived.CoverageCopy, overrides) {
+		t.Fatalf("manifest coverage copy = %#v, want %#v", archived.CoverageCopy, overrides)
+	}
+	if archived.CoverageCopy.Eyebrow == nil || *archived.CoverageCopy.Eyebrow != "" {
+		t.Fatalf("manifest should keep the explicitly hidden eyebrow: %#v", archived.CoverageCopy)
+	}
+
+	// Replace the live overrides before restoring the archive.
+	saveTestCoverageCopy(t, env.db, settings.CoverageCopyOverrides{
+		Title: coverageCopyText("Текущий заголовок"),
+	})
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	restored := readTestCoverageCopy(t, env.db)
+	if !reflect.DeepEqual(restored, overrides) {
+		t.Fatalf("restored coverage copy = %#v, want %#v", restored, overrides)
+	}
+
+	value := settings.ResolveCoverageCopy(restored)
+	if value.Eyebrow != "" {
+		t.Fatalf("restored eyebrow = %q, want hidden", value.Eyebrow)
+	}
+	if value.Title != "Работаем в этих районах" || value.Lead != "Новый текст страницы зон работы." {
+		t.Fatalf("restored coverage copy = %#v, want the archived values", value)
+	}
+}
+
+func TestRestoreOldArchiveWithoutCoverageCopyUsesCodeDefaults(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	archive := buildArchive(t, env.service)
+
+	// Simulate an archive created before the coverage heading was editable.
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.CoverageCopy = nil
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{"manifest.json": manifestData}, nil)
+
+	saveTestCoverageCopy(t, env.db, settings.CoverageCopyOverrides{
+		Title: coverageCopyText("Текущий заголовок"),
+	})
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply old restore: %v", err)
+	}
+
+	restored := readTestCoverageCopy(t, env.db)
+	if !restored.IsZero() {
+		t.Fatalf("old archive left overrides %#v, want defaults", restored)
+	}
+	if value := settings.ResolveCoverageCopy(restored); value != settings.DefaultCoverageCopy {
+		t.Fatalf("old archive effective copy = %#v, want %#v", value, settings.DefaultCoverageCopy)
 	}
 }

@@ -23,7 +23,7 @@ const ORDER_TEXT = {
         totalColumn: "Сумма",
         total: "Итого",
         productsTitle: "Продукты, которые нужно купить",
-        productsNote: "Отмечайте купленные продукты — галочки сохранятся в этом браузере.",
+        productsNote: "Отмечайте купленные продукты — галочки сохранятся и будут видны на всех устройствах.",
         noProducts: "Для этого заказа продукты не требуются.",
         linkTitle: "Ссылка на заказ",
         copy: "Копировать",
@@ -62,30 +62,30 @@ const ORDER_TEXT = {
         quantityColumn: "Cant.",
         totalColumn: "Importe",
         total: "Total",
-        productsTitle: "Productos que debes comprar",
-        productsNote: "Marca los productos que hayas comprado; las casillas se guardarán en este navegador.",
+        productsTitle: "Productos que tenés que comprar",
+        productsNote: "Marcá los productos que hayas comprado; las casillas se guardarán y se verán en todos los dispositivos.",
         noProducts: "Este pedido no requiere productos.",
         linkTitle: "Enlace del pedido",
         copy: "Copiar",
-        linkNote: "Guarda este enlace para volver a abrir el pedido.",
+        linkNote: "Guardá este enlace para volver a abrir el pedido.",
         printPdf: "Imprimir / Guardar PDF",
         copyLink: "Copiar enlace",
         copied: "Copiado",
         linkCopied: "Enlace copiado",
-        copyPrompt: "Copia el enlace manualmente:",
+        copyPrompt: "Copiá el enlace manualmente:",
         retry: "Actualizar",
         priceOnRequest: "Precio a consultar",
         weightGrams: "g",
         unitG: "g",
         unitMl: "ml",
-        unitPcs: "ud.",
+        unitPcs: "u.",
         errorIncompleteTitle: "Enlace incompleto",
-        errorIncompleteText: "Abre el enlace del pedido desde el mensaje o cópialo por completo.",
+        errorIncompleteText: "Abrí el enlace del pedido desde el mensaje o copiá el enlace completo.",
         errorNotFoundTitle: "Pedido no encontrado",
-        errorNotFoundText: "Comprueba el enlace. Es posible que no se haya copiado por completo.",
+        errorNotFoundText: "Revisá el enlace. Es posible que no se haya copiado por completo.",
         errorLoadTitle: "No se pudo cargar el pedido",
-        errorLoadStatus: "El servidor devolvió el error {status}. Intenta actualizar la página.",
-        errorLoadNetwork: "Comprueba tu conexión a internet y actualiza la página."
+        errorLoadStatus: "El servidor devolvió el error {status}. Intentá actualizar la página.",
+        errorLoadNetwork: "Revisá tu conexión a internet y actualizá la página."
     }
 };
 
@@ -103,7 +103,7 @@ function orderText(key, replacements = {}) {
 }
 
 function currentLocale() {
-    return currentLanguage === "es" ? "es-ES" : "ru-RU";
+    return currentLanguage === "es" ? "es-AR" : "ru-RU";
 }
 
 function hasCyrillic(value) {
@@ -377,20 +377,34 @@ function renderOrder(order, token) {
                 ${item.description ? `<div class="order-item-description">${escapeHtml(localizeStoredText(item.description))}</div>` : ""}
                 ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} ${escapeHtml(orderText("weightGrams"))}</div>` : ""}
             </td>
-            ${pricesVisible ? `<td class="num">${formatPrice(item.unit_price, currency)}</td>` : ""}
-            <td class="num">${item.quantity}</td>
-            ${pricesVisible ? `<td class="num">${formatPrice(item.line_total, currency)}</td>` : ""}
+            ${pricesVisible ? `<td class="num" data-label="${escapeHtml(orderText("priceColumn"))}">${formatPrice(item.unit_price, currency)}</td>` : ""}
+            <td class="num" data-label="${escapeHtml(orderText("quantityColumn"))}">${item.quantity}</td>
+            ${pricesVisible ? `<td class="num" data-label="${escapeHtml(orderText("totalColumn"))}">${formatPrice(item.line_total, currency)}</td>` : ""}
         </tr>
     `).join("");
 
-    const storageKey = `food-order-${token}-checked`;
-    let checked = new Set();
+    // Older versions kept the marks only in this browser. Migrate them to the
+    // shared server state once, so a device that was used before the update
+    // does not lose its already placed checkmarks.
+    const legacyStorageKey = `food-order-${token}-checked`;
+    let legacyChecked = [];
 
     try {
-        checked = new Set(JSON.parse(localStorage.getItem(storageKey) || "[]"));
+        const parsed = JSON.parse(localStorage.getItem(legacyStorageKey) || "[]");
+        if (Array.isArray(parsed)) {
+            legacyChecked = parsed.filter((key) => typeof key === "string");
+        }
     } catch (error) {
-        checked = new Set();
+        legacyChecked = [];
     }
+
+    const serverChecked = new Set(
+        order.ingredients
+            .filter((ingredient) => ingredient.checked)
+            .map((ingredient) => `${ingredient.name}|${ingredient.unit}`)
+    );
+    const legacyPending = legacyChecked.filter((key) => !serverChecked.has(key));
+    const legacyPendingSet = new Set(legacyPending);
 
     const sortedIngredients = [...order.ingredients].sort((a, b) =>
         localizeStoredText(a.name).localeCompare(localizeStoredText(b.name), currentLocale())
@@ -398,12 +412,12 @@ function renderOrder(order, token) {
 
     const ingredients = sortedIngredients.map((ingredient) => {
         const key = `${ingredient.name}|${ingredient.unit}`;
-        const isChecked = checked.has(key) ? "checked" : "";
+        const isChecked = ingredient.checked || legacyPendingSet.has(key);
 
         return `
             <li class="shopping-item">
                 <label>
-                    <input type="checkbox" data-key="${escapeHtml(key)}" ${isChecked}>
+                    <input type="checkbox" data-name="${escapeHtml(ingredient.name)}" data-unit="${escapeHtml(ingredient.unit)}" ${isChecked ? "checked" : ""}>
                     <span class="shopping-name">${escapeHtml(localizeStoredText(ingredient.name))}</span>
                     <span class="shopping-quantity">${formatQuantity(ingredient.quantity)} ${unitLabel(ingredient.unit)}</span>
                 </label>
@@ -506,43 +520,84 @@ function renderOrder(order, token) {
 
     const checkboxes = root.querySelectorAll(".shopping-item input[type='checkbox']");
 
-    checkboxes.forEach((checkbox) => {
-        checkbox.addEventListener("change", () => {
-            const current = new Set();
+    async function saveIngredientCheck(name, unit, checked) {
+        const response = await fetch(
+            `/api/orders/${encodeURIComponent(token)}/ingredients/checked`,
+            {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, unit, checked }),
+                cache: "no-store"
+            }
+        );
 
-            checkboxes.forEach((item) => {
-                if (item.checked) {
-                    current.add(item.dataset.key);
+        if (!response.ok) {
+            const error = new Error(`status ${response.status}`);
+            error.status = response.status;
+            throw error;
+        }
+    }
+
+    checkboxes.forEach((checkbox) => {
+        let pending = Promise.resolve();
+
+        checkbox.addEventListener("change", () => {
+            const checked = checkbox.checked;
+            const name = checkbox.dataset.name;
+            const unit = checkbox.dataset.unit;
+
+            // Serialize requests for one checkbox so fast toggling cannot let
+            // an older request overwrite the latest state on the server.
+            pending = pending
+                .catch(() => {})
+                .then(() => saveIngredientCheck(name, unit, checked))
+                .catch(() => {
+                    // Сервер не принял отметку — возвращаем галочку в
+                    // известное состояние, чтобы она не выглядела сохранённой.
+                    if (checkbox.checked === checked) {
+                        checkbox.checked = !checked;
+                    }
+                });
+        });
+    });
+
+    if (legacyPending.length > 0) {
+        Promise.allSettled(legacyPending.map((key) => {
+            const separator = key.lastIndexOf("|");
+            if (separator <= 0) {
+                return Promise.resolve();
+            }
+
+            const name = key.slice(0, separator);
+            const unit = key.slice(separator + 1);
+            if (!name || !unit) {
+                return Promise.resolve();
+            }
+
+            return saveIngredientCheck(name, unit, true).catch((error) => {
+                // Ингредиент мог исчезнуть из старого локального списка —
+                // такую отметку переносить некуда.
+                if (error.status !== 404) {
+                    throw error;
                 }
             });
-
-            try {
-                localStorage.setItem(storageKey, JSON.stringify([...current]));
-            } catch (error) {
-                // Приватный режим или переполнение хранилища — галочки просто не сохранятся.
+        })).then((results) => {
+            if (results.every((result) => result.status === "fulfilled")) {
+                try {
+                    localStorage.removeItem(legacyStorageKey);
+                } catch (error) {
+                    // Приватный режим — старые локальные отметки просто
+                    // останутся до следующего открытия.
+                }
             }
         });
-    });
-
-    // Keep shopping marks in sync if the same order is open in another tab.
-    // The marks are operational state and deliberately live outside the
-    // immutable order snapshot.
-    window.addEventListener("storage", (event) => {
-        if (event.key !== storageKey) {
-            return;
-        }
-
-        let next = new Set();
+    } else {
         try {
-            next = new Set(JSON.parse(event.newValue || "[]"));
+            localStorage.removeItem(legacyStorageKey);
         } catch (error) {
-            next = new Set();
+            // Хранилище недоступно — удалять нечего.
         }
-
-        checkboxes.forEach((checkbox) => {
-            checkbox.checked = next.has(checkbox.dataset.key);
-        });
-    });
+    }
 }
 
 async function main() {

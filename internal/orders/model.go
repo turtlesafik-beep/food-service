@@ -54,6 +54,15 @@ type OrderIngredient struct {
 	Name     string  `json:"name"`
 	Unit     string  `json:"unit"`
 	Quantity float64 `json:"quantity"`
+	// Checked is shared shopping state stored separately from the immutable
+	// order snapshot. Everyone opening the order link sees the same marks.
+	Checked bool `json:"checked"`
+}
+
+type UpdateIngredientCheckRequest struct {
+	Name    string `json:"name"`
+	Unit    string `json:"unit"`
+	Checked bool   `json:"checked"`
 }
 
 type AdminOrder struct {

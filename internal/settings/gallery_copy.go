@@ -29,8 +29,8 @@ const (
 	DefaultGalleryTitleAccent = "воспоминания | recuerdos"
 	DefaultGalleryLead        = "Свадьбы, дни рождения и юбилеи, для которых мы готовили и накрывали столы. " +
 		"Нажмите на фотографию, чтобы рассмотреть её крупнее. | " +
-		"Bodas, cumpleaños y aniversarios para los que preparamos la comida y montamos las mesas. " +
-		"Elige una fotografía para verla más de cerca."
+		"Bodas, cumpleaños y aniversarios para los que preparamos la comida y armamos las mesas. " +
+		"Elegí una fotografía para verla más de cerca."
 
 	// MaxGalleryCopyFieldLength keeps a single text field reasonably small. The
 	// gallery heading is a short title block, not a content page.

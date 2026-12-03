@@ -78,6 +78,46 @@ func (h *Handler) GetOrder(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(order)
 }
 
+func (h *Handler) UpdateIngredientCheck(w http.ResponseWriter, r *http.Request) {
+	token := r.PathValue("token")
+	if token == "" {
+		http.Error(w, "Order token is required", http.StatusBadRequest)
+		return
+	}
+
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	var request UpdateIngredientCheckRequest
+	if err := json.Unmarshal(body, &request); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	err = h.Service.SetIngredientChecked(token, request.Name, request.Unit, request.Checked)
+	if err != nil {
+		if errors.Is(err, ErrOrderNotFound) || errors.Is(err, ErrIngredientNotFound) {
+			http.Error(w, "Order ingredient not found", http.StatusNotFound)
+			return
+		}
+
+		log.Printf("orders API: update ingredient check: %v", err)
+		http.Error(w, "Failed to update ingredient check", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) GetOrders(w http.ResponseWriter, r *http.Request) {
 	limit := 10
 	offset := 0

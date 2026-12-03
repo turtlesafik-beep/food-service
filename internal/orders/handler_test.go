@@ -190,3 +190,51 @@ func TestCreateOrderStillAcceptsValidRequest(t *testing.T) {
 		t.Fatalf("orders after valid request = %d, want 1", got)
 	}
 }
+
+func TestUpdateIngredientCheckMarksSharedOrderState(t *testing.T) {
+	handler, service := newTestHandler(t)
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/orders/"+result.Token+"/ingredients/checked",
+		strings.NewReader(`{"name":"Ингредиент Борщ","unit":"g","checked":true}`),
+	)
+	request.SetPathValue("token", result.Token)
+	recorder := httptest.NewRecorder()
+
+	handler.UpdateIngredientCheck(recorder, request)
+
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d; body = %q", recorder.Code, http.StatusNoContent, recorder.Body.String())
+	}
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if len(order.Ingredients) != 1 || !order.Ingredients[0].Checked {
+		t.Fatalf("ingredients after API update = %#v, want checked ingredient", order.Ingredients)
+	}
+}
+
+func TestUpdateIngredientCheckRejectsUnknownIngredient(t *testing.T) {
+	handler, service := newTestHandler(t)
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/orders/"+result.Token+"/ingredients/checked",
+		strings.NewReader(`{"name":"Нет такого","unit":"g","checked":true}`),
+	)
+	request.SetPathValue("token", result.Token)
+	recorder := httptest.NewRecorder()
+
+	handler.UpdateIngredientCheck(recorder, request)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d; body = %q", recorder.Code, http.StatusNotFound, recorder.Body.String())
+	}
+}

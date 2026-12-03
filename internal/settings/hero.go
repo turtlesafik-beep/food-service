@@ -28,13 +28,13 @@ const (
 	DefaultHeroTitleAccent = "как дома | como en casa"
 	DefaultHeroLead        = "Спокойный домашний вкус, понятный состав и аккуратная подача. " +
 		"Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов. | " +
-		"Un sabor casero y sereno, ingredientes claros y una presentación cuidada. " +
-		"Elige los platos, envía tu pedido y nosotros prepararemos una lista exacta de productos para ti."
+		"Un sabor casero y equilibrado, una composición clara y una presentación cuidada. " +
+		"Elegí los platos, enviá tu pedido y nosotros prepararemos una lista exacta de productos para vos."
 	DefaultHeroPoint1     = "Свежие продукты | Productos frescos"
-	DefaultHeroPoint2     = "Понятный состав | Ingredientes claros"
-	DefaultHeroPoint3     = "Готовим под заказ | Cocinamos por encargo"
+	DefaultHeroPoint2     = "Понятный состав | Composición clara"
+	DefaultHeroPoint3     = "Готовим под заказ | Cocinamos a pedido"
 	DefaultHeroBadgeLabel = "Сегодня | Hoy"
-	DefaultHeroBadgeText  = "Готовим под заказ | Cocinamos por encargo"
+	DefaultHeroBadgeText  = "Готовим под заказ | Cocinamos a pedido"
 
 	// MaxHeroCopyFieldLength keeps a single text field reasonably small. The
 	// public block is a short welcome section, not a content page.

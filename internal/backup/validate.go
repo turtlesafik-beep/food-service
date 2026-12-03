@@ -302,6 +302,9 @@ func (s *Service) extractAndValidate(
 	if err := validateGalleryCopy(archiveManifest.GalleryCopy); err != nil {
 		return nil, err
 	}
+	if err := validateCoverageCopy(archiveManifest.CoverageCopy); err != nil {
+		return nil, err
+	}
 
 	if err := s.validateDatabaseFile(ctx, dbPath, photos, galleryPhotos, archiveManifest); err != nil {
 		return nil, err
@@ -499,6 +502,20 @@ func validateGalleryCopy(galleryCopy *settings.GalleryCopyOverrides) error {
 	return nil
 }
 
+// validateCoverageCopy accepts a missing object for archives created before the
+// coverage heading block became editable. When overrides are present, the same
+// limits as the admin editor apply so a hand-edited archive cannot inject
+// oversized data.
+func validateCoverageCopy(coverageCopy *settings.CoverageCopyOverrides) error {
+	if coverageCopy == nil {
+		return nil
+	}
+	if err := settings.ValidateCoverageCopyOverrides(*coverageCopy); err != nil {
+		return fmt.Errorf("%w: некорректный текст приветственного блока страницы зон работы: %v", ErrBadArchive, err)
+	}
+	return nil
+}
+
 func comparePhotos(expected []photoInfo, actual map[string]photoInfo, valid func(string) bool) error {
 	if len(expected) != len(actual) {
 		return fmt.Errorf("%w: количество файлов не совпадает", ErrBadArchive)
@@ -554,8 +571,8 @@ func (s *Service) validateDatabaseFile(
 	}
 
 	// Project both schemas to the feature set the archive was created with.
-	// Additive gallery and order-snapshot columns must not make older archives
-	// impossible to restore.
+	// Additive gallery, order-snapshot columns and the ingredient-check table
+	// must not make older archives impossible to restore.
 	hasOrderSnapshot, err := archiveHasOrderSnapshot(ctx, db)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)
@@ -563,6 +580,12 @@ func (s *Service) validateDatabaseFile(
 	profile := schemaProfile{
 		excludeOrderSnapshot: !hasOrderSnapshot,
 	}
+
+	archiveHasIngredientChecks, err := tableExists(ctx, db, "order_ingredient_checks")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	profile.excludeIngredientChecks = !archiveHasIngredientChecks
 
 	archiveHasGallery, err := tableExists(ctx, db, "gallery_photos")
 	if err != nil {

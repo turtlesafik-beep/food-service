@@ -809,3 +809,50 @@ func TestReadingOrdersKeepsLegacyPhoneUnchanged(t *testing.T) {
 		t.Fatalf("stored legacy phone = %q, want unchanged %q", stored, legacyPhone)
 	}
 }
+
+func TestIngredientChecksAreSharedThroughOrderToken(t *testing.T) {
+	service := newTestService(t)
+
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if len(order.Ingredients) != 1 || order.Ingredients[0].Checked {
+		t.Fatalf("initial ingredients = %#v, want one unchecked ingredient", order.Ingredients)
+	}
+
+	ingredient := order.Ingredients[0]
+	if err := service.SetIngredientChecked(result.Token, ingredient.Name, ingredient.Unit, true); err != nil {
+		t.Fatalf("check ingredient: %v", err)
+	}
+
+	// A fresh lookup simulates another device opening the same order link.
+	order, err = service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order after check: %v", err)
+	}
+	if len(order.Ingredients) != 1 || !order.Ingredients[0].Checked {
+		t.Fatalf("ingredients after check = %#v, want checked ingredient", order.Ingredients)
+	}
+
+	if err := service.SetIngredientChecked(result.Token, ingredient.Name, ingredient.Unit, false); err != nil {
+		t.Fatalf("uncheck ingredient: %v", err)
+	}
+	order, err = service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order after uncheck: %v", err)
+	}
+	if order.Ingredients[0].Checked {
+		t.Fatalf("ingredient stayed checked after uncheck: %#v", order.Ingredients)
+	}
+
+	if err := service.SetIngredientChecked(result.Token, "Нет такого", "g", true); !errors.Is(err, ErrIngredientNotFound) {
+		t.Fatalf("unknown ingredient error = %v, want ErrIngredientNotFound", err)
+	}
+	if err := service.SetIngredientChecked("missing-token", ingredient.Name, ingredient.Unit, true); !errors.Is(err, ErrOrderNotFound) {
+		t.Fatalf("unknown order error = %v, want ErrOrderNotFound", err)
+	}
+}

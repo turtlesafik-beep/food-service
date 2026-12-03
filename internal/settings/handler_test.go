@@ -485,3 +485,44 @@ func TestUpdateHandlerRejectsIncompleteContact(t *testing.T) {
 		t.Errorf("invalid request stored contacts: %#v", value.Contacts)
 	}
 }
+
+func TestUpdateHandlerSavesCoverageZonesAndPublicHandlerReturnsThem(t *testing.T) {
+	service := newTestService(t)
+	handler := &Handler{Service: service}
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/admin/settings",
+		strings.NewReader(`{"coverage_zones":["palermo","recoleta","palermo"]}`),
+	)
+	handler.Update(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body: %s", recorder.Code, recorder.Body.String())
+	}
+
+	var updated SiteSettings
+	if err := json.NewDecoder(recorder.Body).Decode(&updated); err != nil {
+		t.Fatalf("decode update response: %v", err)
+	}
+	if len(updated.CoverageZones) != 2 ||
+		updated.CoverageZones[0] != "palermo" ||
+		updated.CoverageZones[1] != "recoleta" {
+		t.Fatalf("updated coverage zones = %#v", updated.CoverageZones)
+	}
+
+	publicRecorder := httptest.NewRecorder()
+	handler.GetPublic(publicRecorder, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+	if publicRecorder.Code != http.StatusOK {
+		t.Fatalf("public status = %d, want 200", publicRecorder.Code)
+	}
+
+	var public SiteSettings
+	if err := json.NewDecoder(publicRecorder.Body).Decode(&public); err != nil {
+		t.Fatalf("decode public response: %v", err)
+	}
+	if len(public.CoverageZones) != 2 || public.CoverageZones[0] != "palermo" {
+		t.Fatalf("public coverage zones = %#v", public.CoverageZones)
+	}
+}

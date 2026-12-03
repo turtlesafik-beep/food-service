@@ -70,12 +70,20 @@ server {
         try_files $uri $uri/ =404;
     }
 
+    # HTML, JS и CSS должны перепроверяться после деплоя. Иначе браузер может
+    # продолжать выполнять старый order.js по тому же URL без обращения к серверу.
+    location ~* \.(?:html?|css|js)$ {
+        add_header Cache-Control "no-cache" always;
+        try_files $uri =404;
+    }
+
     # Админ-панель: /admin/ -> web/admin/index.html.
     location = /admin {
         return 301 /admin/;
     }
 
     location = /admin/ {
+        add_header Cache-Control "no-cache" always;
         try_files /admin/index.html =404;
     }
 
@@ -86,16 +94,30 @@ server {
 
     # Красивые ссылки на заказ: /order/{token} отдаёт статическую страницу.
     location /order/ {
+        add_header Cache-Control "no-cache" always;
         try_files $uri /order.html;
     }
 
     # Публичная фотогалерея мероприятий.
     location = /gallery {
+        add_header Cache-Control "no-cache" always;
         try_files /gallery.html =404;
     }
 
     location = /gallery/ {
+        add_header Cache-Control "no-cache" always;
         try_files /gallery.html =404;
+    }
+
+    # Публичная страница зон обслуживания.
+    location = /coverage {
+        add_header Cache-Control "no-cache" always;
+        try_files /coverage.html =404;
+    }
+
+    location = /coverage/ {
+        add_header Cache-Control "no-cache" always;
+        try_files /coverage.html =404;
     }
 
     # ZIP-архив с фотографиями может быть значительно больше обычного

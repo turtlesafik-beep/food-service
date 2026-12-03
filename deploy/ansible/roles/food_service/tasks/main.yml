@@ -215,6 +215,16 @@
     argv: "{{ food_service_compose_args + ['up', '-d', 'nginx'] }}"
   when: not (food_service_bootstrap_needed | bool)
 
+# runtime/default.conf подключён в контейнер как отдельный файл bind mount.
+# Ansible.template заменяет файл через rename, поэтому работающий контейнер
+# продолжает видеть старый inode. Пересоздание подхватывает новый конфиг.
+- name: Recreate Nginx when configuration changed
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['up', '-d', '--force-recreate', 'nginx'] }}"
+  when:
+    - not (food_service_bootstrap_needed | bool)
+    - food_service_nginx_templates.changed | bool
+
 - name: Validate Nginx configuration after template update
   ansible.builtin.command:
     argv: "{{ food_service_compose_args + ['exec', '-T', 'nginx', 'nginx', '-t'] }}"

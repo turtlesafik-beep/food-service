@@ -51,7 +51,11 @@ func writeSettingsError(w http.ResponseWriter, err error) {
 		errors.Is(err, ErrInvalidHeroCopy) ||
 		errors.Is(err, ErrHeroTextTooLong) ||
 		errors.Is(err, ErrInvalidGalleryCopy) ||
-		errors.Is(err, ErrGalleryTextTooLong) {
+		errors.Is(err, ErrGalleryTextTooLong) ||
+		errors.Is(err, ErrInvalidCoverageCopy) ||
+		errors.Is(err, ErrCoverageTextTooLong) ||
+		errors.Is(err, ErrInvalidCoverageZone) ||
+		errors.Is(err, ErrTooManyCoverageZones) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -227,13 +231,15 @@ func (h *Handler) GetPublic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Only the public home page welcome block and the gallery title block are
-	// localized. The stored values stay untouched, and the admin endpoints keep
-	// returning the full "Russian | Spanish" strings.
+	// Only the public home page welcome block, the gallery title block and the
+	// coverage heading block are localized. The stored values stay untouched,
+	// and the admin endpoints keep returning the full "Russian | Spanish"
+	// strings.
 	value = h.sanitizeAssets(value)
 	language := RequestLanguage(r)
 	value.HeroCopy = LocalizeHeroCopy(value.HeroCopy, language)
 	value.GalleryCopy = LocalizeGalleryCopy(value.GalleryCopy, language)
+	value.CoverageCopy = LocalizeCoverageCopy(value.CoverageCopy, language)
 
 	// The language can come from Accept-Language when no explicit "lang"
 	// parameter is present, so shared caches must split the response by it.

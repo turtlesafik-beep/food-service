@@ -3,22 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f6f1e8">
-    <link rel="icon" href="/favicon.ico?v=20261203-favicon-fix" sizes="16x16 32x32 48x48">
-    <link rel="icon" href="/favicon.svg?v=20261203-favicon-fix" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261203-favicon-fix">
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=20261203-favicon-fix">
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203-favicon-fix">
-    <link rel="manifest" href="/manifest.webmanifest?v=20261203-favicon-fix">
+    <meta name="theme-color" content="#f8f2e8">
+    <link rel="icon" href="/favicon.ico?v=20261203-header-logo-favicon" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="/favicon.svg?v=20261203-header-logo-favicon" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261203-header-logo-favicon">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=20261203-header-logo-favicon">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203-header-logo-favicon">
+    <link rel="manifest" href="/manifest.webmanifest?v=20261203-header-logo-favicon">
     <title>Tatiana al sabor — домашняя кухня</title>
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
-    <link rel="stylesheet" href="/menu.css?v=20261202-phone-input">
+    <link rel="preload" href="/fonts/manrope-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/cormorant-garamond-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/menu.css?v=20261203-coverage">
     <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
     <script src="/vendor/libphonenumber-js.min.js?v=20261202-phone" defer></script>
-    <script src="/phone-input.js?v=20261202-phone" defer></script>
-    <script src="/cart-core.js?v=20261130-price-i18n" defer></script>
-    <script src="/menu.js?v=20261203-brand-title" defer></script>
+    <script src="/phone-input.js?v=20261203-es-ar" defer></script>
+    <script src="/cart-core.js?v=20261203-es-ar" defer></script>
+    <script src="/menu.js?v=20261203-zones" defer></script>
 </head>
 <body>
     <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
@@ -37,6 +39,7 @@
                 <a class="nav-link" href="#menu">Меню</a>
                 <a class="nav-link nav-gallery" href="/gallery">Галерея</a>
                 <a class="nav-link" href="#contacts">Контакты</a>
+                <a class="nav-link" href="/coverage">Зоны работы</a>
                 <a class="nav-link" href="#how-it-works">Как это работает</a>
                 <div class="lang-switch" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
                     <button
@@ -56,8 +59,11 @@
                         aria-pressed="false"
                     >ES</button>
                 </div>
-                <button class="nav-cart" type="button" data-open-cart>
-                    <span>Корзина</span>
+                <button class="nav-cart" type="button" data-open-cart aria-label="Открыть корзину" data-i18n-aria-label="cartOpen">
+                    <span class="nav-cart-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M5 8h14l-1.2 11H6.2L5 8Z"></path><path d="M8.5 9V6.8a3.5 3.5 0 0 1 7 0V9"></path></svg>
+                    </span>
+                    <span class="nav-cart-label">Корзина</span>
                     <span class="nav-cart-count" data-cart-count>0</span>
                 </button>
             </nav>
@@ -94,6 +100,8 @@
                     <a class="mobile-nav-link" href="#menu" data-mobile-nav-link>Меню</a>
                     <a class="mobile-nav-link" href="/gallery" data-mobile-nav-link>Галерея</a>
                     <a class="mobile-nav-link" href="#contacts" data-mobile-nav-link>Контакты</a>
+                    <a class="mobile-nav-link" href="/coverage" data-mobile-nav-link>Зоны работы</a>
+                    <a class="mobile-nav-link" href="#how-it-works" data-mobile-nav-link>Как это работает</a>
                     <div class="lang-switch mobile-nav-lang" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
                         <button
                             class="lang-option"
@@ -113,7 +121,7 @@
                         >ES</button>
                     </div>
                     <button class="mobile-nav-link" type="button" data-open-cart data-mobile-nav-link>
-                        <span>Корзина</span>
+                        <span class="nav-cart-label">Корзина</span>
                         <span class="nav-cart-count" data-cart-count>0</span>
                     </button>
                 </nav>
