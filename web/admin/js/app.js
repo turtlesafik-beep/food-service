@@ -5,6 +5,75 @@ const pageContent = document.querySelector("#page-content");
 const navButtons = document.querySelectorAll(".nav-button");
 const modalRoot = document.querySelector("#modal-root");
 const toastRoot = document.querySelector("#toast-root");
+const themeToggle = document.querySelector("[data-theme-toggle]");
+const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+
+const THEME_STORAGE_KEY = "tatiana-admin-theme";
+
+function currentTheme() {
+    return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+function applyTheme(theme, persist = true) {
+    const normalized = theme === "light" ? "light" : "dark";
+    const isLight = normalized === "light";
+
+    document.documentElement.dataset.theme = normalized;
+
+    if (themeColorMeta) {
+        themeColorMeta.setAttribute("content", isLight ? "#f6f1e8" : "#0e1116");
+    }
+
+    if (themeToggle) {
+        themeToggle.setAttribute("aria-pressed", String(isLight));
+        themeToggle.setAttribute("aria-label", isLight ? "Включить тёмную тему" : "Включить светлую тему");
+
+        const icon = themeToggle.querySelector(".theme-toggle-icon");
+        const label = themeToggle.querySelector(".theme-toggle-label");
+
+        if (icon) {
+            icon.textContent = isLight ? "☾" : "☀";
+        }
+
+        if (label) {
+            label.textContent = isLight ? "Тёмная тема" : "Светлая тема";
+        }
+    }
+
+    if (persist) {
+        try {
+            localStorage.setItem(THEME_STORAGE_KEY, normalized);
+        } catch (error) {
+            // localStorage может быть недоступен в приватном режиме.
+        }
+    }
+}
+
+function initTheme() {
+    let storedTheme = "";
+
+    try {
+        storedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "";
+    } catch (error) {
+        storedTheme = "";
+    }
+
+    applyTheme(storedTheme === "light" ? "light" : "dark", false);
+}
+
+initTheme();
+
+if (themeToggle) {
+    themeToggle.addEventListener("click", () => {
+        applyTheme(currentTheme() === "light" ? "dark" : "light");
+    });
+}
+
+window.addEventListener("storage", (event) => {
+    if (event.key === THEME_STORAGE_KEY) {
+        applyTheme(event.newValue === "light" ? "light" : "dark", false);
+    }
+});
 
 const UNIT_LABELS = {
     g: "г",
