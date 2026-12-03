@@ -377,9 +377,9 @@ function renderOrder(order, token) {
                 ${item.description ? `<div class="order-item-description">${escapeHtml(localizeStoredText(item.description))}</div>` : ""}
                 ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} ${escapeHtml(orderText("weightGrams"))}</div>` : ""}
             </td>
-            ${pricesVisible ? `<td class="num">${formatPrice(item.unit_price, currency)}</td>` : ""}
-            <td class="num">${item.quantity}</td>
-            ${pricesVisible ? `<td class="num">${formatPrice(item.line_total, currency)}</td>` : ""}
+            ${pricesVisible ? `<td class="num" data-label="${escapeHtml(orderText("priceColumn"))}">${formatPrice(item.unit_price, currency)}</td>` : ""}
+            <td class="num" data-label="${escapeHtml(orderText("quantityColumn"))}">${item.quantity}</td>
+            ${pricesVisible ? `<td class="num" data-label="${escapeHtml(orderText("totalColumn"))}">${formatPrice(item.line_total, currency)}</td>` : ""}
         </tr>
     `).join("");
 

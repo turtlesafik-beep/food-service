@@ -3,20 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f6f1e8">
+    <meta name="theme-color" content="#f8f2e8">
     <link rel="icon" href="/favicon.ico?v=20261203-favicon-fix" sizes="16x16 32x32 48x48">
     <link rel="icon" href="/favicon.svg?v=20261203-favicon-fix" type="image/svg+xml">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261203-favicon-fix">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=20261203-favicon-fix">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203-favicon-fix">
-    <link rel="manifest" href="/manifest.webmanifest?v=20261203-favicon-fix">
+    <link rel="manifest" href="/manifest.webmanifest?v=20261203-redesign">
     <title>Галерея мероприятий — Tatiana al sabor</title>
     <meta name="description" content="Фотографии банкетов, свадеб и праздников, которые мы оформили. Галерея мероприятий Tatiana al sabor.">
-    <link rel="stylesheet" href="/menu.css?v=20261202-weight-badge">
-    <link rel="stylesheet" href="/gallery.css?v=20261130-gallery-video">
+    <link rel="preload" href="/fonts/manrope-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/cormorant-garamond-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/menu.css?v=20261203-menu-empty-icon">
+    <link rel="stylesheet" href="/gallery.css?v=20261203-redesign">
     <script src="/lang-core.js?v=20261130-i18n"></script>
+    <script src="/vendor/libphonenumber-js.min.js?v=20261202-phone" defer></script>
+    <script src="/phone-input.js?v=20261202-phone" defer></script>
     <script src="/cart-core.js?v=20261130-price-i18n" defer></script>
-    <script src="/gallery.js?v=20261202-gallery-i18n-fouc" defer></script>
+    <script src="/gallery.js?v=20261203-checkout" defer></script>
 </head>
 <body>
     <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
@@ -55,7 +59,10 @@
                     >ES</button>
                 </div>
                 <button class="nav-cart" type="button" data-open-cart aria-label="Открыть корзину" data-i18n-aria-label="cartOpen">
-                    <span>Корзина</span>
+                    <span class="nav-cart-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M5 8h14l-1.2 11H6.2L5 8Z"></path><path d="M8.5 9V6.8a3.5 3.5 0 0 1 7 0V9"></path></svg>
+                    </span>
+                    <span class="nav-cart-label">Корзина</span>
                     <span class="nav-cart-count" data-cart-count>0</span>
                 </button>
             </nav>
@@ -112,7 +119,7 @@
                         >ES</button>
                     </div>
                     <button class="mobile-nav-link" type="button" data-open-cart data-mobile-nav-link aria-label="Открыть корзину" data-i18n-aria-label="cartOpen">
-                        <span>Корзина</span>
+                        <span class="nav-cart-label">Корзина</span>
                         <span class="nav-cart-count" data-cart-count>0</span>
                     </button>
                 </nav>
@@ -124,8 +131,10 @@
         <section class="gallery-section" id="gallery">
             <div class="container">
                 <div class="gallery-head" data-gallery-head>
-                    <p class="eyebrow" data-gallery-eyebrow>Наши мероприятия</p>
-                    <h1 data-gallery-title>Вкусные <em>воспоминания</em></h1>
+                    <div class="gallery-head-copy">
+                        <p class="eyebrow" data-gallery-eyebrow>Наши мероприятия</p>
+                        <h1 data-gallery-title>Вкусные <em>воспоминания</em></h1>
+                    </div>
                     <p class="gallery-lead" data-gallery-lead>
                         Свадьбы, дни рождения и юбилеи, для которых мы готовили и накрывали столы.
                         Нажмите на фотографию, чтобы рассмотреть её крупнее.
@@ -197,6 +206,61 @@
 
         <div class="cart-foot" id="cart-foot"></div>
     </aside>
+
+    <div class="backdrop" id="checkout-backdrop" hidden></div>
+    <section class="checkout-modal" id="checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" hidden>
+        <div class="checkout-head">
+            <div>
+                <p class="eyebrow">Оформление</p>
+                <h2 id="checkout-title">Отправить заказ</h2>
+            </div>
+            <button class="icon-button" id="checkout-close" type="button" aria-label="Закрыть оформление">×</button>
+        </div>
+
+        <div class="checkout-body">
+            <div class="checkout-summary" id="checkout-summary"></div>
+
+            <form class="checkout-form" id="checkout-form" novalidate>
+                <div class="field">
+                    <label for="customer-name">Имя *</label>
+                    <input id="customer-name" name="name" type="text" maxlength="100" autocomplete="name" placeholder="Как к вам обращаться" required>
+                    <p class="field-error" id="name-error" hidden></p>
+                </div>
+
+                <div class="field phone-field">
+                    <label for="customer-phone">Телефон / WhatsApp *</label>
+                    <div class="phone-input-group">
+                        <button class="phone-country-button" id="phone-country-button" type="button" aria-haspopup="listbox" aria-expanded="false">
+                            <span class="phone-country-flag" id="phone-country-flag" aria-hidden="true">🇦🇷</span>
+                            <span class="phone-country-name" id="phone-country-name">Аргентина</span>
+                            <span class="phone-country-code" id="phone-country-code">+54</span>
+                            <span class="phone-country-chevron" aria-hidden="true">▾</span>
+                        </button>
+                        <input id="customer-phone" name="phone" type="tel" inputmode="tel" maxlength="40" autocomplete="tel" placeholder="+54 9 11 1234-5678" required>
+                    </div>
+                    <p class="field-error" id="phone-error" hidden></p>
+                </div>
+
+                <div class="field">
+                    <label for="customer-comment">Комментарий</label>
+                    <textarea id="customer-comment" name="comment" rows="3" maxlength="1000" placeholder="Пожелания к заказу — необязательно"></textarea>
+                </div>
+
+                <p class="form-error" id="checkout-error" role="alert" hidden></p>
+
+                <div class="checkout-actions">
+                    <button class="button button-ghost" id="checkout-back" type="button">Вернуться в корзину</button>
+                    <button class="button button-primary" id="checkout-submit" type="submit">Отправить заказ</button>
+                </div>
+
+                <p class="form-hint" id="checkout-hint">
+                    Сумма и состав заказа проверяются на сервере. После отправки откроется страница с секретной ссылкой на заказ.
+                </p>
+            </form>
+        </div>
+    </section>
+
+    <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="false"></div>
 
     <div class="gallery-lightbox" id="gallery-lightbox" role="dialog" aria-modal="true" aria-label="Просмотр галереи" data-i18n-aria-label="galleryLightbox" hidden>
         <button class="gallery-lightbox-close" type="button" data-lightbox-close aria-label="Закрыть просмотр" data-i18n-aria-label="lightboxClose">×</button>

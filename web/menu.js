@@ -81,6 +81,7 @@ const STATIC_TEXT = {
         filterAll: "Все",
         dishDetails: "Подробнее",
         dishCollapse: "Свернуть",
+        dishAdd: "Добавить",
         dishRecipe: "Состав",
         unitG: "г",
         unitMl: "мл",
@@ -232,6 +233,7 @@ const STATIC_TEXT = {
         filterAll: "Todos",
         dishDetails: "Más información",
         dishCollapse: "Ocultar",
+        dishAdd: "Añadir",
         dishRecipe: "Ingredientes",
         unitG: "g",
         unitMl: "ml",
@@ -824,7 +826,7 @@ function applyStaticCopy() {
     }
 
     document.querySelectorAll(
-        ".site-nav [data-open-cart] > span:first-child, .mobile-nav [data-open-cart] > span:first-child"
+        ".site-nav [data-open-cart] .nav-cart-label, .mobile-nav [data-open-cart] .nav-cart-label"
     ).forEach((label) => {
         label.textContent = staticText("navCart");
     });
@@ -871,6 +873,10 @@ function applyStaticCopy() {
     document.querySelectorAll('.dish-details-button[data-action="details"]').forEach((button) => {
         const expanded = button.getAttribute("aria-expanded") === "true";
         button.textContent = staticText(expanded ? "dishCollapse" : "dishDetails");
+    });
+
+    document.querySelectorAll("[data-dish-add-label]").forEach((element) => {
+        element.textContent = staticText("dishAdd");
     });
 
     // The recipe heading is static interface copy, not dish content. Update it
@@ -1415,7 +1421,10 @@ function dishAddButtonHtml(dish) {
             data-action="add"
             data-dish-id="${dish.id}"
             aria-label="${escapeHtml(textWith("addToCart", { name: dish.name }))}"
-        >+</button>
+        >
+            <span class="dish-add-icon" aria-hidden="true">+</span>
+            <span class="dish-add-label" data-dish-add-label>${escapeHtml(staticText("dishAdd"))}</span>
+        </button>
     `;
 }
 
@@ -1512,9 +1521,6 @@ function dishCardHtml(dish) {
     const price = dish.price;
     const pricesVisible = showPrices();
     const priceKnown = hasPrice(price);
-    // The weight is the only value in the price block when prices are hidden or
-    // the dish has no price yet, so it gets a more prominent badge in that case.
-    const hasVisibleNumericPrice = pricesVisible && priceKnown;
 
     const previewChips = ingredients.slice(0, 4).map((ingredient) => `
         <span class="recipe-chip">${escapeHtml(ingredient.name)}</span>
@@ -1576,7 +1582,7 @@ function dishCardHtml(dish) {
                 <div class="dish-footer">
                     <div class="dish-price-block">
                         ${pricesVisible ? `<span class="dish-price${priceKnown ? "" : " dish-price-unknown"}">${formatPrice(price)}</span>` : ""}
-                        ${weight ? `<span class="dish-weight${hasVisibleNumericPrice ? "" : " dish-weight--prominent"}">${weight}</span>` : ""}
+                        ${weight ? `<span class="dish-weight">${weight}</span>` : ""}
                     </div>
 
                     <div class="dish-actions">

@@ -4,6 +4,7 @@ const DEFAULT_BRAND_NAME = "Tatiana al sabor";
 const cartCore = window.FoodServiceCart;
 const CART_STORAGE_KEY = cartCore.key;
 const langCore = window.FoodServiceLang;
+const CHECKOUT_NAME_MAX_LENGTH = 100;
 
 // Static gallery chrome only. The wording mirrors the home page labels in
 // menu.js so navigation and footer stay identical on both pages. The selected
@@ -29,11 +30,51 @@ const GALLERY_TEXT = {
         cartTitle: "Корзина",
         cartPricePerPortion: "за порцию",
         cartTotalPortions: "Всего порций",
+        portionOne: "порция",
+        portionFew: "порции",
+        portionMany: "порций",
         cartRemove: "Удалить",
-        cartFootHintPrices: "Стоимость и наличие проверим при отправке на главной странице.",
-        cartFootHint: "Наличие проверим при отправке на главной странице.",
+        cartFootHintPrices: "Стоимость и наличие проверим при отправке заказа.",
+        cartFootHint: "Наличие проверим при отправке заказа.",
         cartEmptyTitle: "В корзине пока пусто",
         cartEmptyText: "Выберите блюда из меню — они появятся здесь.",
+        checkoutEyebrow: "Оформление",
+        checkoutTitle: "Отправить заказ",
+        checkoutClose: "Закрыть оформление",
+        checkoutNameLabel: "Имя *",
+        checkoutNamePlaceholder: "Как к вам обращаться",
+        checkoutPhoneLabel: "Телефон / WhatsApp *",
+        checkoutPhonePlaceholder: "+54 9 11 1234-5678",
+        checkoutCountrySearch: "Поиск страны или кода",
+        checkoutCountryPopular: "Популярные страны",
+        checkoutCountryAll: "Все страны",
+        checkoutCountryNoResults: "Страна не найдена",
+        checkoutCountrySelect: "Выберите страну",
+        checkoutCommentLabel: "Комментарий",
+        checkoutCommentPlaceholder: "Пожелания к заказу — необязательно",
+        checkoutBack: "Вернуться в корзину",
+        checkoutSubmit: "Отправить заказ",
+        checkoutSubmitting: "Отправляем…",
+        checkoutHintPrices: "Сумма и состав заказа проверяются на сервере. После отправки откроется страница с секретной ссылкой на заказ.",
+        checkoutHintNoPrices: "Состав заказа проверяется на сервере. После отправки откроется страница с секретной ссылкой на заказ.",
+        checkoutEmpty: "Корзина пуста",
+        checkoutSummaryTitle: "Ваш заказ",
+        checkoutTotal: "Итого",
+        checkoutToastEmpty: "Корзина пуста.",
+        checkoutErrorName: "Укажите имя.",
+        checkoutErrorPhone: "Укажите телефон или WhatsApp.",
+        checkoutErrorPhoneInvalid: "Введите корректный номер телефона для выбранной страны.",
+        checkoutErrorCartEmpty: "Корзина пуста. Вернитесь в меню и выберите блюда.",
+        checkoutErrorDishUnavailable: "Одно из блюд стало недоступно. Мы обновили меню — проверьте корзину.",
+        checkoutErrorQuantity: "Проверьте количество блюд в корзине.",
+        checkoutErrorNameTooLong: "Имя не должно быть длиннее 100 символов.",
+        checkoutErrorTooManyItems: "В заказе слишком много позиций (максимум 500).",
+        checkoutErrorQuantityLimit: "Количество порций одной позиции не должно превышать 1000.",
+        checkoutErrorRequestTooLarge: "Заказ слишком большой. Сократите количество позиций или комментарий.",
+        checkoutErrorRateLimit: "Слишком много попыток. Подождите минуту и попробуйте снова.",
+        checkoutErrorSubmit: "Не удалось отправить заказ. Попробуйте ещё раз.",
+        checkoutErrorNetwork: "Не удалось связаться с сервером. Проверьте соединение и попробуйте снова.",
+        checkoutErrorMissingLink: "Сервер не вернул ссылку на заказ.",
         pageTitle: "Галерея мероприятий — Tatiana al sabor",
         pageDescription: "Фотографии банкетов, свадеб и праздников, которые мы оформили. Галерея мероприятий Tatiana al sabor.",
         skipToGallery: "Перейти к галерее",
@@ -99,11 +140,51 @@ const GALLERY_TEXT = {
         cartTitle: "Carrito",
         cartPricePerPortion: "por porción",
         cartTotalPortions: "Total de porciones",
+        portionOne: "ración",
+        portionFew: "raciones",
+        portionMany: "raciones",
         cartRemove: "Eliminar",
-        cartFootHintPrices: "Comprobaremos el precio y la disponibilidad al enviar el pedido en la página principal.",
-        cartFootHint: "Confirmaremos la disponibilidad al enviar el pedido en la página principal.",
+        cartFootHintPrices: "Comprobaremos el precio y la disponibilidad al enviar el pedido.",
+        cartFootHint: "Confirmaremos la disponibilidad al enviar el pedido.",
         cartEmptyTitle: "El carrito está vacío",
         cartEmptyText: "Elige platos del menú y aparecerán aquí.",
+        checkoutEyebrow: "Pedido",
+        checkoutTitle: "Enviar pedido",
+        checkoutClose: "Cerrar el pedido",
+        checkoutNameLabel: "Nombre *",
+        checkoutNamePlaceholder: "¿Cómo te llamas?",
+        checkoutPhoneLabel: "Teléfono / WhatsApp *",
+        checkoutPhonePlaceholder: "+54 9 11 1234-5678",
+        checkoutCountrySearch: "Buscar país o código",
+        checkoutCountryPopular: "Países populares",
+        checkoutCountryAll: "Todos los países",
+        checkoutCountryNoResults: "No se encontró el país",
+        checkoutCountrySelect: "Elige un país",
+        checkoutCommentLabel: "Comentario",
+        checkoutCommentPlaceholder: "Indicaciones para el pedido (opcional)",
+        checkoutBack: "Volver al carrito",
+        checkoutSubmit: "Enviar pedido",
+        checkoutSubmitting: "Enviando…",
+        checkoutHintPrices: "El importe y los ingredientes del pedido se comprueban en el servidor. Tras enviarlo, se abrirá una página con un enlace secreto al pedido.",
+        checkoutHintNoPrices: "Los ingredientes del pedido se comprueban en el servidor. Tras enviarlo, se abrirá una página con un enlace secreto al pedido.",
+        checkoutEmpty: "El carrito está vacío",
+        checkoutSummaryTitle: "Tu pedido",
+        checkoutTotal: "Total",
+        checkoutToastEmpty: "El carrito está vacío.",
+        checkoutErrorName: "Indica tu nombre.",
+        checkoutErrorPhone: "Indica tu teléfono o WhatsApp.",
+        checkoutErrorPhoneInvalid: "Introduce un número de teléfono válido para el país seleccionado.",
+        checkoutErrorCartEmpty: "El carrito está vacío. Vuelve al menú y elige platos.",
+        checkoutErrorDishUnavailable: "Uno de los platos ya no está disponible. Hemos actualizado el menú; revisa el carrito.",
+        checkoutErrorQuantity: "Comprueba la cantidad de platos del carrito.",
+        checkoutErrorNameTooLong: "El nombre no debe superar los 100 caracteres.",
+        checkoutErrorTooManyItems: "El pedido tiene demasiadas posiciones (máximo 500).",
+        checkoutErrorQuantityLimit: "La cantidad de porciones de una posición no debe superar 1000.",
+        checkoutErrorRequestTooLarge: "El pedido es demasiado grande. Reduce el número de posiciones o el comentario.",
+        checkoutErrorRateLimit: "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
+        checkoutErrorSubmit: "No se pudo enviar el pedido. Inténtalo de nuevo.",
+        checkoutErrorNetwork: "No se pudo conectar con el servidor. Comprueba la conexión e inténtalo de nuevo.",
+        checkoutErrorMissingLink: "El servidor no devolvió el enlace del pedido.",
         pageTitle: "Galería de eventos — Tatiana al sabor",
         pageDescription: "Fotografías de banquetes, bodas y celebraciones que hemos organizado. Galería de eventos de Tatiana al sabor.",
         skipToGallery: "Ir a la galería",
@@ -175,6 +256,39 @@ function defaultGalleryCopy() {
     };
 }
 
+function phoneLabels() {
+    return {
+        search: galleryText("checkoutCountrySearch"),
+        popular: galleryText("checkoutCountryPopular"),
+        all: galleryText("checkoutCountryAll"),
+        noResults: galleryText("checkoutCountryNoResults"),
+        selectCountry: galleryText("checkoutCountrySelect")
+    };
+}
+
+// The international phone component keeps its own country list and formatting
+// state. It is created once so closing the checkout does not lose the selected
+// country or the typed draft.
+function initPhoneInput() {
+    if (!window.FoodServicePhone || !customerPhone || !phoneCountryButton) {
+        return;
+    }
+
+    phoneInput = window.FoodServicePhone.create({
+        input: customerPhone,
+        button: phoneCountryButton,
+        flag: phoneCountryFlag,
+        name: phoneCountryName,
+        code: phoneCountryCode,
+        language: currentLanguage,
+        labels: phoneLabels(),
+        onChange: (value) => {
+            state.checkoutDraft.phone = value;
+            clearFieldError(customerPhone, phoneError);
+        }
+    });
+}
+
 const galleryGrid = document.querySelector("#gallery-grid");
 const galleryStatus = document.querySelector("#gallery-status");
 const galleryViewButtons = document.querySelectorAll("[data-gallery-view]");
@@ -193,6 +307,30 @@ const cartBackdrop = document.querySelector("#cart-backdrop");
 const cartBody = document.querySelector("#cart-body");
 const cartFoot = document.querySelector("#cart-foot");
 const cartClose = document.querySelector("#cart-close");
+const checkoutModal = document.querySelector("#checkout-modal");
+const checkoutBackdrop = document.querySelector("#checkout-backdrop");
+const checkoutSummary = document.querySelector("#checkout-summary");
+const checkoutForm = document.querySelector("#checkout-form");
+const checkoutError = document.querySelector("#checkout-error");
+const checkoutSubmit = document.querySelector("#checkout-submit");
+const checkoutBack = document.querySelector("#checkout-back");
+const checkoutClose = document.querySelector("#checkout-close");
+const checkoutEyebrow = document.querySelector("#checkout-modal .checkout-head .eyebrow");
+const checkoutTitle = document.querySelector("#checkout-title");
+const checkoutHint = document.querySelector("#checkout-hint");
+const customerName = document.querySelector("#customer-name");
+const customerPhone = document.querySelector("#customer-phone");
+const phoneCountryButton = document.querySelector("#phone-country-button");
+const phoneCountryFlag = document.querySelector("#phone-country-flag");
+const phoneCountryName = document.querySelector("#phone-country-name");
+const phoneCountryCode = document.querySelector("#phone-country-code");
+const customerComment = document.querySelector("#customer-comment");
+const customerNameLabel = document.querySelector('label[for="customer-name"]');
+const customerPhoneLabel = document.querySelector('label[for="customer-phone"]');
+const customerCommentLabel = document.querySelector('label[for="customer-comment"]');
+const nameError = document.querySelector("#name-error");
+const phoneError = document.querySelector("#phone-error");
+const toastStack = document.querySelector("#toast-stack");
 const cartOpenButtons = document.querySelectorAll("[data-open-cart]");
 const mobileNav = document.querySelector("#mobile-nav");
 const mobileNavToggle = document.querySelector("[data-mobile-nav-toggle]");
@@ -212,11 +350,20 @@ const state = {
     catalogLoading: false,
     catalogError: null,
     isCartOpen: false,
+    isCheckoutOpen: false,
+    isSubmitting: false,
+    checkoutDraft: {
+        name: "",
+        phone: "",
+        comment: ""
+    },
     showPrices: true,
     currency: "RUB"
 };
 
+let phoneInput = null;
 let lastCartTrigger = null;
+let lastCheckoutTrigger = null;
 let brandingRequestId = 0;
 let catalogRequestId = 0;
 
@@ -231,6 +378,23 @@ function escapeHtml(value) {
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#39;");
+}
+
+function toast(message, type = "info") {
+    if (!toastStack) {
+        return;
+    }
+
+    const element = document.createElement("div");
+    element.className = `toast toast-${type}`;
+    element.textContent = message;
+    toastStack.appendChild(element);
+
+    window.setTimeout(() => {
+        element.style.opacity = "0";
+        element.style.transform = "translateY(6px)";
+        window.setTimeout(() => element.remove(), 220);
+    }, 3200);
 }
 
 function normalizeBrandName(value) {
@@ -302,6 +466,68 @@ function applyGalleryCopy(value) {
     }
 }
 
+// The checkout modal lives in gallery.html, so its labels, placeholders and
+// the hint are updated here instead of being re-rendered. Form values are never
+// touched, which keeps the visitor's draft while the language changes.
+function applyCheckoutCopy() {
+    if (checkoutEyebrow) {
+        checkoutEyebrow.textContent = galleryText("checkoutEyebrow");
+    }
+    if (checkoutTitle) {
+        checkoutTitle.textContent = galleryText("checkoutTitle");
+    }
+    if (checkoutClose) {
+        checkoutClose.setAttribute("aria-label", galleryText("checkoutClose"));
+    }
+    if (customerNameLabel) {
+        customerNameLabel.textContent = galleryText("checkoutNameLabel");
+    }
+    if (customerName) {
+        customerName.placeholder = galleryText("checkoutNamePlaceholder");
+    }
+    if (customerPhoneLabel) {
+        customerPhoneLabel.textContent = galleryText("checkoutPhoneLabel");
+    }
+    if (customerPhone) {
+        customerPhone.placeholder = galleryText("checkoutPhonePlaceholder");
+    }
+    if (phoneInput) {
+        phoneInput.setLanguage(currentLanguage);
+        phoneInput.setLabels(phoneLabels());
+    }
+    if (customerCommentLabel) {
+        customerCommentLabel.textContent = galleryText("checkoutCommentLabel");
+    }
+    if (customerComment) {
+        customerComment.placeholder = galleryText("checkoutCommentPlaceholder");
+    }
+    if (checkoutBack) {
+        checkoutBack.textContent = galleryText("checkoutBack");
+    }
+    if (checkoutSubmit) {
+        checkoutSubmit.textContent = galleryText(
+            state.isSubmitting ? "checkoutSubmitting" : "checkoutSubmit"
+        );
+    }
+    if (checkoutHint) {
+        checkoutHint.textContent = galleryText(
+            showPrices() ? "checkoutHintPrices" : "checkoutHintNoPrices"
+        );
+    }
+
+    // Re-translate visible checkout errors in place; the entered form values
+    // stay untouched.
+    [nameError, phoneError, checkoutError].forEach((element) => {
+        if (element && !element.hidden && element.dataset.textKey) {
+            element.textContent = galleryText(element.dataset.textKey);
+        }
+    });
+
+    if (state.isCheckoutOpen) {
+        renderCheckoutSummary();
+    }
+}
+
 // Localizes only fixed interface labels. Gallery photos, videos and their
 // descriptions are user content and are never touched here.
 function applyStaticCopy() {
@@ -327,7 +553,7 @@ function applyStaticCopy() {
     }
 
     document.querySelectorAll(
-        ".site-nav [data-open-cart] > span:first-child, .mobile-nav [data-open-cart] > span:first-child"
+        ".site-nav [data-open-cart] .nav-cart-label, .mobile-nav [data-open-cart] .nav-cart-label"
     ).forEach((label) => {
         label.textContent = galleryText("navCart");
     });
@@ -341,6 +567,8 @@ function applyStaticCopy() {
     if (cartTitle) {
         cartTitle.textContent = galleryText("cartTitle");
     }
+
+    applyCheckoutCopy();
 
     const viewLabels = {
         grid: galleryText("viewGrid"),
@@ -638,13 +866,315 @@ function renderCartDrawer() {
             <span class="cart-total-label">${galleryText("cartTotalPortions")}: ${details.totalQuantity}</span>
             ${showPrices() ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
         </div>
-        <a class="button button-primary" href="/#menu">${galleryText("cartSubmit")}</a>
+        <button class="button button-primary" type="button" data-cart-action="checkout">
+            ${galleryText("cartSubmit")}
+        </button>
         <p class="cart-foot-hint">${
             showPrices()
                 ? galleryText("cartFootHintPrices")
                 : galleryText("cartFootHint")
         }</p>
     `;
+}
+
+function plural(count, one, few, many) {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+
+    if (mod10 === 1 && mod100 !== 11) {
+        return one;
+    }
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+        return few;
+    }
+    return many;
+}
+
+function portionCountLabel(count) {
+    const noun = currentLanguage === "es"
+        ? galleryText(count === 1 ? "portionOne" : "portionMany")
+        : plural(count, galleryText("portionOne"), galleryText("portionFew"), galleryText("portionMany"));
+
+    return `${count} ${noun}`;
+}
+
+function renderCheckoutSummary() {
+    const details = getCartDetails();
+
+    if (details.items.length === 0) {
+        checkoutSummary.innerHTML = `<p class="checkout-summary-title">${escapeHtml(galleryText("checkoutEmpty"))}</p>`;
+        return;
+    }
+
+    const portionLabel = portionCountLabel(details.totalQuantity);
+
+    checkoutSummary.innerHTML = `
+        <p class="checkout-summary-title">
+            ${escapeHtml(galleryText("checkoutSummaryTitle"))} · ${portionLabel}
+        </p>
+        <ul class="checkout-summary-list">
+            ${details.items.map((item) => `
+                <li class="checkout-summary-row">
+                    <span>${escapeHtml(item.dish.name)} × ${item.quantity}</span>
+                    ${showPrices() ? `<strong>${formatPrice(item.lineTotal)}</strong>` : ""}
+                </li>
+            `).join("")}
+        </ul>
+        ${showPrices() ? `
+            <div class="checkout-summary-total">
+                <span>${escapeHtml(galleryText("checkoutTotal"))}</span>
+                <span>${formatPrice(details.total)}</span>
+            </div>
+        ` : ""}
+    `;
+}
+
+function clearFieldError(input, errorElement) {
+    if (errorElement) {
+        errorElement.hidden = true;
+        errorElement.textContent = "";
+        delete errorElement.dataset.textKey;
+    }
+    if (input) {
+        input.removeAttribute("aria-invalid");
+    }
+}
+
+function setFieldError(input, errorElement, textKey) {
+    if (errorElement) {
+        errorElement.hidden = false;
+        errorElement.dataset.textKey = textKey;
+        errorElement.textContent = galleryText(textKey);
+    }
+    if (input) {
+        input.setAttribute("aria-invalid", "true");
+    }
+}
+
+function setCheckoutError(textKey) {
+    checkoutError.hidden = false;
+    checkoutError.dataset.textKey = textKey;
+    checkoutError.textContent = galleryText(textKey);
+}
+
+function clearCheckoutErrors() {
+    checkoutError.hidden = true;
+    checkoutError.textContent = "";
+    delete checkoutError.dataset.textKey;
+    clearFieldError(customerName, nameError);
+    clearFieldError(customerPhone, phoneError);
+}
+
+function fillCheckoutDraft() {
+    customerName.value = state.checkoutDraft.name;
+    customerPhone.value = state.checkoutDraft.phone;
+    customerComment.value = state.checkoutDraft.comment;
+}
+
+function setSubmitting(submitting) {
+    state.isSubmitting = submitting;
+    checkoutSubmit.disabled = submitting;
+    checkoutSubmit.textContent = galleryText(
+        submitting ? "checkoutSubmitting" : "checkoutSubmit"
+    );
+}
+
+function syncScrollLock() {
+    document.body.classList.toggle(
+        "no-scroll",
+        state.isCartOpen || state.isCheckoutOpen || !lightbox.hidden
+    );
+}
+
+function openCheckout() {
+    if (state.cart.length === 0) {
+        toast(galleryText("checkoutToastEmpty"), "error");
+        renderCartDrawer();
+        return;
+    }
+
+    lastCheckoutTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    closeCart({ restoreFocus: false });
+
+    state.isCheckoutOpen = true;
+    checkoutModal.hidden = false;
+    checkoutBackdrop.hidden = false;
+
+    renderCheckoutSummary();
+    fillCheckoutDraft();
+    clearCheckoutErrors();
+    setSubmitting(false);
+
+    syncScrollLock();
+    customerName.focus();
+}
+
+function closeCheckout({ restoreFocus = true } = {}) {
+    state.isCheckoutOpen = false;
+    checkoutModal.hidden = true;
+    checkoutBackdrop.hidden = true;
+    syncScrollLock();
+
+    if (restoreFocus) {
+        const target = lastCheckoutTrigger && lastCheckoutTrigger.isConnected
+            ? lastCheckoutTrigger
+            : document.querySelector(".site-nav [data-open-cart]");
+        target?.focus();
+    }
+}
+
+function orderErrorMessage(message, status) {
+    if (status === 429) {
+        return "checkoutErrorRateLimit";
+    }
+    if (status === 413) {
+        return "checkoutErrorRequestTooLarge";
+    }
+    if (message === "customer name is required") {
+        return "checkoutErrorName";
+    }
+    if (message === "customer name is too long") {
+        return "checkoutErrorNameTooLong";
+    }
+    if (message === "order contains too many items") {
+        return "checkoutErrorTooManyItems";
+    }
+    if (message === "quantity exceeds maximum") {
+        return "checkoutErrorQuantityLimit";
+    }
+    if (message === "customer phone is required") {
+        return "checkoutErrorPhone";
+    }
+    if (message === "customer phone is invalid") {
+        return "checkoutErrorPhoneInvalid";
+    }
+    if (message === "order must contain at least one item") {
+        return "checkoutErrorCartEmpty";
+    }
+    if (/^dish (is unavailable|not found|has no ingredients):/.test(message)) {
+        return "checkoutErrorDishUnavailable";
+    }
+    if (/^duplicate dish ID:/.test(message) || message === "quantity must be positive") {
+        return "checkoutErrorQuantity";
+    }
+    return "checkoutErrorSubmit";
+}
+
+async function handleCheckoutSubmit(event) {
+    event.preventDefault();
+
+    if (state.isSubmitting) {
+        return;
+    }
+
+    clearCheckoutErrors();
+
+    const name = customerName.value.trim();
+    const phone = customerPhone.value.trim();
+    const comment = customerComment.value.trim();
+
+    let firstInvalid = null;
+    let phoneValue = phone;
+
+    if (!name) {
+        setFieldError(customerName, nameError, "checkoutErrorName");
+        firstInvalid = firstInvalid || customerName;
+    } else if (Array.from(name).length > CHECKOUT_NAME_MAX_LENGTH) {
+        setFieldError(customerName, nameError, "checkoutErrorNameTooLong");
+        firstInvalid = firstInvalid || customerName;
+    }
+
+    if (!phone) {
+        setFieldError(customerPhone, phoneError, "checkoutErrorPhone");
+        firstInvalid = firstInvalid || customerPhone;
+    } else {
+        const validation = phoneInput ? phoneInput.validate() : null;
+
+        if (validation && !validation.valid) {
+            setFieldError(customerPhone, phoneError, "checkoutErrorPhoneInvalid");
+            firstInvalid = firstInvalid || customerPhone;
+        } else if (validation && validation.valid) {
+            // Send the canonical E.164 form. The server validates it again and
+            // is the only authority for what reaches the database.
+            phoneValue = validation.e164;
+        }
+    }
+
+    if (firstInvalid) {
+        firstInvalid.focus();
+        return;
+    }
+
+    if (state.cart.length === 0) {
+        setCheckoutError("checkoutErrorCartEmpty");
+        return;
+    }
+
+    setSubmitting(true);
+
+    const payload = {
+        customer_name: name,
+        customer_phone: phoneValue,
+        comment,
+        items: state.cart.map((item) => ({
+            dish_id: item.dishId,
+            quantity: item.quantity
+        }))
+    };
+
+    try {
+        const response = await fetch("/api/orders", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(payload),
+            cache: "no-store"
+        });
+
+        if (!response.ok) {
+            const rawMessage = (await response.text()).trim();
+            const errorKey = orderErrorMessage(rawMessage, response.status);
+
+            setCheckoutError(errorKey);
+
+            if (/^dish (is unavailable|not found|has no ingredients):/.test(rawMessage)) {
+                await loadCartCatalog();
+                renderCheckoutSummary();
+
+                if (state.cart.length === 0) {
+                    closeCheckout({ restoreFocus: false });
+                    openCart();
+                }
+            }
+
+            setSubmitting(false);
+            return;
+        }
+
+        const result = await response.json();
+
+        if (!result || !result.token) {
+            const error = new Error("missing order link");
+            error.translationKey = "checkoutErrorMissingLink";
+            throw error;
+        }
+
+        state.cart = [];
+        state.checkoutDraft = { name: "", phone: "", comment: "" };
+        persistCart();
+        updateCartCounters();
+        setSubmitting(false);
+        closeCheckout({ restoreFocus: false });
+
+        window.location.assign(`/order/${encodeURIComponent(result.token)}`);
+    } catch (error) {
+        setCheckoutError(
+            error && error.translationKey ? error.translationKey : "checkoutErrorNetwork"
+        );
+        setSubmitting(false);
+    }
 }
 
 function changeQuantity(dishId, delta) {
@@ -690,7 +1220,7 @@ function openCart() {
     }
 
     renderCartDrawer();
-    document.body.classList.add("no-scroll");
+    syncScrollLock();
     cartClose.focus();
 }
 
@@ -702,7 +1232,7 @@ function closeCart({ restoreFocus = true } = {}) {
     state.isCartOpen = false;
     cartDrawer.hidden = true;
     cartBackdrop.hidden = true;
-    document.body.classList.toggle("no-scroll", !lightbox.hidden);
+    syncScrollLock();
 
     if (restoreFocus && lastCartTrigger && lastCartTrigger.isConnected) {
         lastCartTrigger.focus();
@@ -779,6 +1309,8 @@ async function loadBranding(language = currentLanguage) {
     } catch (error) {
         // The gallery still works with the default brand if settings fail.
     }
+
+    applyCheckoutCopy();
 
     document.querySelectorAll("[data-brand-name]").forEach((element) => {
         element.textContent = brandName;
@@ -997,7 +1529,7 @@ function openLightbox(index, { playVideo = false } = {}) {
     state.lastFocus = document.activeElement;
     updateLightbox();
     lightbox.hidden = false;
-    document.body.classList.add("no-scroll");
+    syncScrollLock();
     if (playVideo && isVideoItem(state.photos[index])) {
         startLightboxVideo();
     }
@@ -1012,7 +1544,7 @@ function closeLightbox() {
     stopLightboxVideo();
     lightbox.hidden = true;
     lightboxImage.removeAttribute("src");
-    document.body.classList.toggle("no-scroll", state.isCartOpen);
+    syncScrollLock();
     state.index = -1;
 
     if (state.lastFocus && typeof state.lastFocus.focus === "function") {
@@ -1094,6 +1626,54 @@ if (cartBody) {
         );
 
         (nextButton || cartClose).focus();
+    });
+}
+
+if (cartFoot) {
+    cartFoot.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-cart-action]");
+        if (button && button.dataset.cartAction === "checkout") {
+            openCheckout();
+        }
+    });
+}
+
+if (checkoutBackdrop) {
+    checkoutBackdrop.addEventListener("click", () => closeCheckout());
+}
+
+if (checkoutClose) {
+    checkoutClose.addEventListener("click", () => closeCheckout());
+}
+
+if (checkoutBack) {
+    checkoutBack.addEventListener("click", () => {
+        closeCheckout({ restoreFocus: false });
+        openCart();
+    });
+}
+
+if (checkoutForm) {
+    checkoutForm.addEventListener("submit", handleCheckoutSubmit);
+}
+
+if (customerName) {
+    customerName.addEventListener("input", () => {
+        state.checkoutDraft.name = customerName.value;
+        clearFieldError(customerName, nameError);
+    });
+}
+
+if (customerPhone) {
+    customerPhone.addEventListener("input", () => {
+        state.checkoutDraft.phone = customerPhone.value;
+        clearFieldError(customerPhone, phoneError);
+    });
+}
+
+if (customerComment) {
+    customerComment.addEventListener("input", () => {
+        state.checkoutDraft.comment = customerComment.value;
     });
 }
 
@@ -1213,6 +1793,9 @@ document.addEventListener("keydown", (event) => {
             if (isMobileNavOpen()) {
                 event.preventDefault();
                 closeMobileNav();
+            } else if (state.isCheckoutOpen) {
+                event.preventDefault();
+                closeCheckout();
             } else if (state.isCartOpen) {
                 event.preventDefault();
                 closeCart();
@@ -1260,6 +1843,7 @@ langCore.bind("[data-lang-option]", (language) => {
 });
 
 state.cart = cartCore.readCart();
+initPhoneInput();
 applyStaticCopy();
 // The title block is normally replaced by /api/settings. Apply the built-in
 // copy first so a Spanish visitor never sees the Russian fallback while that
