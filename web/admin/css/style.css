@@ -1145,6 +1145,7 @@ body.modal-open {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
     color: var(--text-secondary);
     font-size: 12px;
     font-weight: 600;
@@ -1153,6 +1154,10 @@ body.modal-open {
 
 .export-field input {
     width: 180px;
+    max-width: 100%;
+    /* iOS Safari считает дату заменяемым элементом со своей минимальной
+       шириной и не даёт ей сузиться внутри flex-контейнера. */
+    min-width: 0;
     padding: 10px 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
