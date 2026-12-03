@@ -188,6 +188,8 @@ func InitSchema(db *sql.DB) error {
 		ON notification_outbox(status, next_attempt_at);
 	CREATE INDEX IF NOT EXISTS idx_orders_customer_phone
 		ON orders(customer_phone);
+	CREATE INDEX IF NOT EXISTS idx_orders_created_at
+		ON orders(created_at);
 	CREATE INDEX IF NOT EXISTS idx_categories_menu_type
 		ON categories(menu_type);
 	CREATE INDEX IF NOT EXISTS idx_dish_categories_dish_id

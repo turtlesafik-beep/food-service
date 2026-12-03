@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"food-service/internal/analytics"
 	"food-service/internal/backup"
 	"food-service/internal/database"
 	"food-service/internal/gallery"
@@ -91,6 +92,10 @@ func main() {
 
 	orderHandler := &orders.Handler{
 		Service: orderService,
+	}
+
+	analyticsHandler := &analytics.Handler{
+		Service: &analytics.Service{DB: db},
 	}
 
 	mux := http.NewServeMux()
@@ -180,6 +185,8 @@ func main() {
 	mux.HandleFunc("PATCH /api/admin/gallery/{id}", adminAuth(galleryHandler.UpdateDescription))
 	mux.HandleFunc("DELETE /api/admin/gallery/{id}", adminAuth(galleryHandler.Delete))
 	mux.HandleFunc("POST /api/admin/gallery/{id}/move", adminAuth(galleryHandler.Move))
+
+	mux.HandleFunc("GET /api/admin/analytics/overview", adminAuth(analyticsHandler.Overview))
 
 	mux.HandleFunc("GET /api/admin/orders", adminAuth(orderHandler.GetOrders))
 	mux.HandleFunc("GET /api/admin/orders/export", adminAuth(orderHandler.ExportOrders))

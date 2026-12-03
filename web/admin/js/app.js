@@ -275,6 +275,15 @@ const state = {
         limit: 20,
         q: ""
     },
+    overview: {
+        days: 30,
+        data: null,
+        requestId: 0,
+        chartSeries: {
+            orders: true,
+            total: true
+        }
+    },
     gallery: {
         photos: [],
         pending: []
@@ -324,6 +333,34 @@ function formatAmount(value) {
 
 function formatPrice(value) {
     return hasPrice(value) ? formatAmount(value) : "Стоимость уточняется";
+}
+
+function formatMoney(value, currency) {
+    if (!hasPrice(value)) {
+        return "—";
+    }
+
+    const symbol = currency === "RUB"
+        ? "₽"
+        : currency === "USD"
+            ? "$"
+            : currency || "";
+    const suffix = symbol ? `\u00A0${symbol}` : "";
+
+    return `${formatAmount(value)}${suffix}`;
+}
+
+function formatCompactAmount(value) {
+    const number = Number(value) || 0;
+    const absolute = Math.abs(number);
+
+    if (absolute >= 1000000) {
+        return `${(number / 1000000).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}\u00A0млн`;
+    }
+    if (absolute >= 1000) {
+        return `${(number / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}\u00A0тыс.`;
+    }
+    return formatAmount(number);
 }
 
 function formatQuantity(value) {
@@ -383,6 +420,8 @@ function humanizeError(message) {
         "Invalid order ID": "Некорректный идентификатор заказа.",
         "Failed to delete order": "Не удалось удалить заказ. Попробуйте ещё раз.",
         "Failed to export orders": "Не удалось сформировать Excel-файл. Попробуйте ещё раз.",
+        "Failed to get analytics overview": "Не удалось загрузить аналитику. Попробуйте ещё раз.",
+        "invalid days, expected 7, 30 or 90": "Некорректный период аналитики.",
         "start_date and end_date are required": "Укажите дату начала и дату окончания периода.",
         "invalid start_date, expected YYYY-MM-DD": "Некорректная дата начала периода.",
         "invalid end_date, expected YYYY-MM-DD": "Некорректная дата окончания периода.",
@@ -2564,6 +2603,773 @@ async function renderOrdersPage() {
     await loadOrders();
 }
 
+const OVERVIEW_PERIODS = [7, 30, 90];
+
+function overviewPeriodLabel(days) {
+    return `Последние ${days} ${russianPlural(days, "день", "дня", "дней")}`;
+}
+
+function russianPlural(count, one, few, many) {
+    const value = Math.abs(Number(count) || 0) % 100;
+    const last = value % 10;
+
+    if (value > 10 && value < 20) {
+        return many;
+    }
+    if (last > 1 && last < 5) {
+        return few;
+    }
+    if (last === 1) {
+        return one;
+    }
+    return many;
+}
+
+function parseOverviewDate(value) {
+    const parts = String(value || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) {
+        return null;
+    }
+
+    const [year, month, day] = parts;
+    const date = new Date(year, month - 1, day);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatOverviewRange(period) {
+    const start = parseOverviewDate(period && period.start);
+    const end = parseOverviewDate(period && period.end);
+
+    if (!start || !end) {
+        return "—";
+    }
+
+    const sameYear = start.getFullYear() === end.getFullYear();
+    const sameMonth = sameYear && start.getMonth() === end.getMonth();
+    const startText = start.toLocaleDateString("ru-RU", {
+        day: "numeric",
+        month: "long",
+        ...(sameYear ? {} : { year: "numeric" })
+    });
+    const endText = end.toLocaleDateString("ru-RU", {
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+    });
+
+    if (sameMonth) {
+        return `${start.getDate()}–${endText}`;
+    }
+    return `${startText} — ${endText}`;
+}
+
+function formatOverviewDateLong(value) {
+    const date = parseOverviewDate(value);
+    if (!date) {
+        return "—";
+    }
+
+    return date.toLocaleDateString("ru-RU", {
+        weekday: "short",
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+    });
+}
+
+function formatOverviewDay(value) {
+    const date = parseOverviewDate(value);
+    if (!date) {
+        return value || "";
+    }
+
+    return date.toLocaleDateString("ru-RU", {
+        day: "numeric",
+        month: "short"
+    });
+}
+
+function niceCeil(value) {
+    const number = Number(value) || 0;
+    if (number <= 0) {
+        return 1;
+    }
+
+    const power = Math.pow(10, Math.floor(Math.log10(number)));
+    const normalized = number / power;
+    const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+
+    return step * power;
+}
+
+function smoothPath(points) {
+    if (points.length === 0) {
+        return "";
+    }
+    if (points.length === 1) {
+        return `M ${points[0].x} ${points[0].y}`;
+    }
+
+    let path = `M ${points[0].x} ${points[0].y}`;
+
+    for (let index = 0; index < points.length - 1; index += 1) {
+        const previous = points[index - 1] || points[index];
+        const current = points[index];
+        const next = points[index + 1];
+        const afterNext = points[index + 2] || next;
+
+        const control1X = current.x + (next.x - previous.x) / 6;
+        const control1Y = current.y + (next.y - previous.y) / 6;
+        const control2X = next.x - (afterNext.x - current.x) / 6;
+        const control2Y = next.y - (afterNext.y - current.y) / 6;
+
+        path += ` C ${control1X} ${control1Y}, ${control2X} ${control2Y}, ${next.x} ${next.y}`;
+    }
+
+    return path;
+}
+
+function overviewDelta(current, previous) {
+    const currentValue = current === null || current === undefined ? null : Number(current);
+    const previousValue = previous === null || previous === undefined ? null : Number(previous);
+
+    if (
+        currentValue === null ||
+        previousValue === null ||
+        !Number.isFinite(currentValue) ||
+        !Number.isFinite(previousValue)
+    ) {
+        return null;
+    }
+
+    if (previousValue === 0) {
+        if (currentValue === 0) {
+            return { text: "0%", tone: "flat", title: "Без изменений" };
+        }
+        return { text: "—", tone: "flat", title: "Нет базы для сравнения" };
+    }
+
+    const percent = ((currentValue - previousValue) / previousValue) * 100;
+    if (Math.abs(percent) < 0.05) {
+        return { text: "0%", tone: "flat", title: "Без изменений" };
+    }
+
+    const rounded = Math.abs(percent) >= 100
+        ? Math.round(percent)
+        : Math.round(percent * 10) / 10;
+    const sign = rounded > 0 ? "+" : "−";
+    const text = `${sign}${Math.abs(rounded).toLocaleString("ru-RU", {
+        maximumFractionDigits: 1
+    })}%`;
+
+    return {
+        text,
+        tone: rounded > 0 ? "up" : "down",
+        title: "По сравнению с предыдущим периодом"
+    };
+}
+
+function overviewDeltaHtml(delta) {
+    if (!delta) {
+        return "";
+    }
+
+    return `<span class="metric-delta is-${delta.tone}" title="${escapeHtml(delta.title || "")}">${escapeHtml(delta.text)}</span>`;
+}
+
+function overviewMetricCard(label, value, sub, delta) {
+    return `
+        <article class="metric-card">
+            <div class="metric-card-top">
+                <span class="metric-label">${escapeHtml(label)}</span>
+                ${overviewDeltaHtml(delta)}
+            </div>
+            <div class="metric-value">${escapeHtml(value)}</div>
+            <div class="metric-sub">${escapeHtml(sub)}</div>
+        </article>
+    `;
+}
+
+function overviewTopDishesHtml(dishes) {
+    if (!dishes.length) {
+        return `<div class="overview-empty">За выбранный период ещё нет заказанных блюд.</div>`;
+    }
+
+    const maxPortions = Math.max(...dishes.map((dish) => Number(dish.portions) || 0), 1);
+
+    return `
+        <ol class="dish-ranking">
+            ${dishes.map((dish, index) => {
+                const portions = Number(dish.portions) || 0;
+                const width = Math.max(5, Math.round((portions / maxPortions) * 100));
+                return `
+                    <li class="dish-ranking-item">
+                        <span class="dish-rank ${index < 3 ? "is-top" : ""}">${index + 1}</span>
+                        <div class="dish-ranking-body">
+                            <div class="dish-ranking-line">
+                                <span class="dish-ranking-name" title="${escapeHtml(dish.dish_name)}">${escapeHtml(dish.dish_name)}</span>
+                                <span class="dish-ranking-value">${formatQuantity(portions)} ${russianPlural(portions, "порция", "порции", "порций")}</span>
+                            </div>
+                            <div class="dish-bar-track">
+                                <span class="dish-bar-fill" style="--bar:${width}%"></span>
+                            </div>
+                        </div>
+                    </li>
+                `;
+            }).join("")}
+        </ol>
+    `;
+}
+
+function overviewRecentOrdersHtml(orders) {
+    if (!orders.length) {
+        return `<div class="overview-empty">За выбранный период заказов пока нет.</div>`;
+    }
+
+    return `
+        <div class="overview-recent-list">
+            ${orders.map((order) => {
+                const total = hasPrice(order.total)
+                    ? formatMoney(order.total, order.currency)
+                    : "Стоимость уточняется";
+                const phone = order.customer_phone
+                    ? `<a href="tel:${escapeHtml(order.customer_phone)}">${escapeHtml(order.customer_phone)}</a>`
+                    : "";
+
+                return `
+                    <article class="recent-order">
+                        <div class="recent-order-main">
+                            <div class="recent-order-head">
+                                <span class="order-number">#${order.order_id}</span>
+                                <span class="recent-order-date">${formatDate(order.created_at)}</span>
+                            </div>
+                            <div class="recent-order-customer">
+                                ${escapeHtml(order.customer_name || "Без имени")}
+                                ${phone ? `<span class="recent-order-phone">· ${phone}</span>` : ""}
+                            </div>
+                            <div class="recent-order-meta">
+                                ${order.item_count} ${russianPlural(order.item_count, "позиция", "позиции", "позиций")}
+                                · ${formatQuantity(order.portion_count)} ${russianPlural(order.portion_count, "порция", "порции", "порций")}
+                            </div>
+                        </div>
+                        <div class="recent-order-side">
+                            <span class="recent-order-total">${total}</span>
+                            <button class="action-button" type="button" data-overview-order="${order.order_id}">
+                                Подробнее
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join("")}
+        </div>
+    `;
+}
+
+function overviewNotesHtml(data) {
+    const current = data.current;
+    const otherCurrencies = (current.currency_breakdown || [])
+        .filter((item) => item.currency !== data.currency && item.orders > 0);
+    const notes = [];
+
+    if (otherCurrencies.length > 0) {
+        const list = otherCurrencies.map((item) => {
+            const orders = `${item.orders} ${russianPlural(item.orders, "заказ", "заказа", "заказов")}`;
+            return `${escapeHtml(item.currency)} — ${formatMoney(item.total, item.currency)} (${orders})`;
+        }).join(", ");
+
+        notes.push(`
+            <div class="overview-note">
+                Сумма и средний чек показаны в ${escapeHtml(data.currency)}.
+                Заказы в других валютах: ${list}.
+            </div>
+        `);
+    }
+
+    if (current.unknown_total_orders > 0) {
+        const count = current.unknown_total_orders;
+        notes.push(`
+            <div class="overview-note">
+                ${count} ${russianPlural(count, "заказ", "заказа", "заказов")}
+                без известной суммы не ${russianPlural(count, "включён", "включены", "включены")}
+                в сумму и средний чек.
+            </div>
+        `);
+    }
+
+    return notes.length > 0
+        ? `<div class="overview-notes">${notes.join("")}</div>`
+        : "";
+}
+
+function overviewLoadingHtml() {
+    return `
+        <div class="overview-skeleton-page" role="status" aria-label="Загрузка аналитики">
+            <div class="metric-grid">
+                ${Array.from({ length: 4 }).map(() => `
+                    <div class="overview-skeleton overview-skeleton-card"></div>
+                `).join("")}
+            </div>
+            <div class="overview-skeleton overview-skeleton-chart"></div>
+            <div class="overview-skeleton overview-skeleton-list"></div>
+        </div>
+    `;
+}
+
+function updateOverviewPeriodButtons() {
+    pageContent.querySelectorAll("[data-overview-days]").forEach((button) => {
+        const days = Number(button.dataset.overviewDays);
+        const active = days === state.overview.days;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+    });
+}
+
+function setOverviewRangeLabels(data) {
+    const value = pageContent.querySelector("#overview-range-value");
+    const previous = pageContent.querySelector("#overview-range-previous");
+
+    if (!value || !previous) {
+        return;
+    }
+
+    if (!data) {
+        value.textContent = overviewPeriodLabel(state.overview.days);
+        previous.textContent = "Сравнение с предыдущим периодом";
+        return;
+    }
+
+    value.textContent = formatOverviewRange(data.period);
+    previous.textContent = `Сравнение с ${formatOverviewRange(data.previous_period)}`;
+}
+
+function renderOverviewChart() {
+    const data = state.overview.data;
+    const shell = pageContent.querySelector("#overview-chart-shell");
+
+    if (!data || !shell) {
+        return;
+    }
+
+    const canvas = shell.querySelector(".overview-chart-canvas");
+    if (!canvas) {
+        return;
+    }
+
+    const width = Math.max(Math.round(shell.getBoundingClientRect().width || shell.clientWidth || 0), 260);
+    const compact = width < 560;
+    const height = compact ? 250 : 300;
+    const padding = {
+        top: 18,
+        right: compact ? 44 : 64,
+        bottom: 30,
+        left: compact ? 38 : 52
+    };
+    const plotWidth = Math.max(width - padding.left - padding.right, 10);
+    const plotHeight = Math.max(height - padding.top - padding.bottom, 10);
+    const series = Array.isArray(data.series) ? data.series : [];
+    const count = series.length;
+    const visible = state.overview.chartSeries;
+    const maxOrdersRaw = series.reduce((max, point) => Math.max(max, Number(point.orders) || 0), 0);
+    const maxTotalRaw = series.reduce((max, point) => Math.max(max, Number(point.total) || 0), 0);
+    const maxOrders = Math.max(4, Math.ceil(maxOrdersRaw / 4) * 4);
+    const maxTotal = niceCeil(maxTotalRaw);
+    const baseY = padding.top + plotHeight;
+
+    const xAt = (index) => {
+        if (count <= 1) {
+            return padding.left + plotWidth / 2;
+        }
+        return padding.left + (index / (count - 1)) * plotWidth;
+    };
+    const yOrders = (value) => padding.top + plotHeight - ((Number(value) || 0) / maxOrders) * plotHeight;
+    const yTotal = (value) => padding.top + plotHeight - ((Number(value) || 0) / maxTotal) * plotHeight;
+
+    const orderPoints = series.map((point, index) => ({
+        x: xAt(index),
+        y: yOrders(point.orders)
+    }));
+    const totalPoints = series.map((point, index) => ({
+        x: xAt(index),
+        y: yTotal(point.total)
+    }));
+
+    const gridCount = 4;
+    let svg = `
+        <svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img"
+             aria-label="Динамика заказов и суммы оформленных заказов">
+            <defs>
+                <linearGradient id="overview-orders-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" class="chart-gradient-start"></stop>
+                    <stop offset="100%" class="chart-gradient-end"></stop>
+                </linearGradient>
+            </defs>
+    `;
+
+    for (let step = 0; step <= gridCount; step += 1) {
+        const ratio = step / gridCount;
+        const y = padding.top + plotHeight * ratio;
+
+        svg += `<line class="chart-grid-line" x1="${padding.left}" x2="${padding.left + plotWidth}" y1="${y}" y2="${y}"></line>`;
+
+        if (visible.orders && (maxOrdersRaw > 0 || step === gridCount)) {
+            const label = maxOrders * (1 - ratio);
+            svg += `<text class="chart-axis-label" x="${padding.left - 8}" y="${y + 4}" text-anchor="end">${escapeHtml(formatAmount(Math.round(label)))}</text>`;
+        }
+        if (visible.total && (maxTotalRaw > 0 || step === gridCount)) {
+            const label = maxTotal * (1 - ratio);
+            svg += `<text class="chart-axis-label chart-axis-total" x="${padding.left + plotWidth + 8}" y="${y + 4}" text-anchor="start">${escapeHtml(formatCompactAmount(Math.round(label)))}</text>`;
+        }
+    }
+
+    const labelCount = compact ? 4 : 6;
+    const labelIndices = new Set();
+    if (count <= 1) {
+        labelIndices.add(0);
+    } else {
+        const totalLabels = Math.min(labelCount, count);
+        for (let index = 0; index < totalLabels; index += 1) {
+            labelIndices.add(Math.round((index * (count - 1)) / (totalLabels - 1)));
+        }
+    }
+
+    labelIndices.forEach((index) => {
+        const point = series[index];
+        if (!point) {
+            return;
+        }
+        const x = xAt(index);
+        svg += `<text class="chart-axis-label" x="${x}" y="${height - 8}" text-anchor="middle">${escapeHtml(formatOverviewDay(point.date))}</text>`;
+    });
+
+    if (visible.orders && count > 0) {
+        const area = `${smoothPath(orderPoints)} L ${orderPoints[orderPoints.length - 1].x} ${baseY} L ${orderPoints[0].x} ${baseY} Z`;
+        svg += `<path class="chart-area-orders" d="${area}"></path>`;
+        svg += `<path class="chart-line-orders" d="${smoothPath(orderPoints)}"></path>`;
+
+        if (count <= 14) {
+            orderPoints.forEach((point) => {
+                svg += `<circle class="chart-dot-orders" cx="${point.x}" cy="${point.y}" r="3"></circle>`;
+            });
+        }
+    }
+
+    if (visible.total && count > 0) {
+        svg += `<path class="chart-line-total" d="${smoothPath(totalPoints)}"></path>`;
+
+        if (count <= 14) {
+            totalPoints.forEach((point) => {
+                svg += `<circle class="chart-dot-total" cx="${point.x}" cy="${point.y}" r="2.6"></circle>`;
+            });
+        }
+    }
+
+    svg += `
+            <g class="chart-hover" opacity="0">
+                <line class="chart-hover-line" x1="0" x2="0" y1="${padding.top}" y2="${baseY}"></line>
+                <circle class="chart-hover-dot chart-dot-orders" cx="0" cy="0" r="4"></circle>
+                <circle class="chart-hover-dot chart-dot-total" cx="0" cy="0" r="4"></circle>
+            </g>
+        </svg>
+    `;
+
+    canvas.innerHTML = svg;
+
+    shell.querySelectorAll(".overview-chart-empty").forEach((element) => element.remove());
+    if (!series.some((point) => Number(point.orders) > 0)) {
+        const empty = document.createElement("div");
+        empty.className = "overview-chart-empty";
+        empty.textContent = "За выбранный период заказов нет";
+        shell.appendChild(empty);
+    }
+
+    const svgElement = canvas.querySelector("svg");
+    const tooltip = shell.querySelector(".overview-chart-tooltip");
+    const hoverGroup = svgElement.querySelector(".chart-hover");
+    const hoverLine = svgElement.querySelector(".chart-hover-line");
+    const hoverOrderDot = hoverGroup.querySelector(".chart-dot-orders");
+    const hoverTotalDot = hoverGroup.querySelector(".chart-dot-total");
+
+    const hideTooltip = () => {
+        hoverGroup.setAttribute("opacity", "0");
+        if (tooltip) {
+            tooltip.hidden = true;
+        }
+    };
+
+    const showTooltip = (event) => {
+        if (count === 0) {
+            return;
+        }
+
+        const rect = svgElement.getBoundingClientRect();
+        if (!rect.width || !rect.height) {
+            return;
+        }
+
+        const viewX = (event.clientX - rect.left) * (width / rect.width);
+        const ratio = count <= 1 ? 0 : (viewX - padding.left) / plotWidth;
+        const index = Math.min(Math.max(Math.round(ratio * (count - 1)), 0), count - 1);
+        const point = series[index];
+        const x = xAt(index);
+
+        hoverLine.setAttribute("x1", x);
+        hoverLine.setAttribute("x2", x);
+        hoverGroup.setAttribute("opacity", "1");
+
+        hoverOrderDot.style.display = visible.orders ? "" : "none";
+        hoverTotalDot.style.display = visible.total ? "" : "none";
+        hoverOrderDot.setAttribute("cx", x);
+        hoverOrderDot.setAttribute("cy", yOrders(point.orders));
+        hoverTotalDot.setAttribute("cx", x);
+        hoverTotalDot.setAttribute("cy", yTotal(point.total));
+
+        if (tooltip) {
+            tooltip.innerHTML = `
+                <div class="chart-tooltip-date">${escapeHtml(formatOverviewDateLong(point.date))}</div>
+                <div class="chart-tooltip-row">
+                    <span><i class="chart-tooltip-dot is-orders"></i>Заказы</span>
+                    <strong>${formatAmount(point.orders)}</strong>
+                </div>
+                <div class="chart-tooltip-row">
+                    <span><i class="chart-tooltip-dot is-total"></i>Сумма</span>
+                    <strong>${escapeHtml(formatMoney(point.total, data.currency))}</strong>
+                </div>
+            `;
+            tooltip.hidden = false;
+
+            const scaleX = rect.width / width;
+            const left = x * scaleX;
+            tooltip.style.left = `${Math.max(8, Math.min(left, rect.width - 8))}px`;
+            tooltip.style.top = `${Math.max(8, padding.top * (rect.height / height))}px`;
+            tooltip.classList.toggle("is-right", left > rect.width * 0.62);
+        }
+    };
+
+    svgElement.addEventListener("pointermove", showTooltip);
+    svgElement.addEventListener("pointerdown", showTooltip);
+    svgElement.addEventListener("pointerleave", hideTooltip);
+    svgElement.addEventListener("pointercancel", hideTooltip);
+}
+
+function renderOverviewBody(data) {
+    const body = pageContent.querySelector("#overview-body");
+    if (!body) {
+        return;
+    }
+
+    setOverviewRangeLabels(data);
+
+    const current = data.current;
+    const previous = data.previous;
+    const currency = data.currency;
+    const hasOrders = current.orders > 0;
+    const hasKnownTotal = current.orders_with_total > 0;
+    const totalValue = hasKnownTotal ? formatMoney(current.total, currency) : "—";
+    const totalSub = hasKnownTotal
+        ? `По ${current.orders_with_total} ${russianPlural(current.orders_with_total, "заказу", "заказам", "заказам")} с известной суммой`
+        : "Нет заказов с известной суммой";
+    const avgValue = current.average_check === null
+        ? "—"
+        : formatMoney(current.average_check, currency);
+    const avgSub = current.average_check === null
+        ? "Нет заказов с известной суммой"
+        : `По ${current.orders_with_total} ${russianPlural(current.orders_with_total, "заказу", "заказам", "заказам")} с известной суммой`;
+
+    const cards = [
+        overviewMetricCard(
+            "Заказы",
+            formatAmount(current.orders),
+            "За выбранный период",
+            overviewDelta(current.orders, previous.orders)
+        ),
+        overviewMetricCard(
+            "Сумма оформленных заказов",
+            totalValue,
+            totalSub,
+            overviewDelta(hasKnownTotal ? current.total : null, previous.orders_with_total > 0 ? previous.total : null)
+        ),
+        overviewMetricCard(
+            "Средний чек",
+            avgValue,
+            avgSub,
+            overviewDelta(current.average_check, previous.average_check)
+        ),
+        overviewMetricCard(
+            "Заказанные порции",
+            formatQuantity(current.portions),
+            `В ${current.orders} ${russianPlural(current.orders, "заказе", "заказах", "заказах")} за период`,
+            overviewDelta(current.portions, previous.portions)
+        )
+    ].join("");
+
+    const chartSeriesClass = (name) => state.overview.chartSeries[name] ? "is-active" : "";
+
+    body.innerHTML = `
+        ${hasOrders ? "" : `
+            <div class="overview-empty-banner">
+                За выбранный период заказов нет. Показатели появятся после первого оформленного заказа.
+            </div>
+        `}
+
+        <div class="metric-grid">${cards}</div>
+
+        ${overviewNotesHtml(data)}
+
+        <section class="overview-panel overview-chart-panel">
+            <div class="overview-chart-head">
+                <div>
+                    <h2>Динамика заказов и суммы</h2>
+                    <p class="overview-panel-sub">Сумма оформленных заказов в ${escapeHtml(currency)} по дням</p>
+                </div>
+                <div class="chart-legend" role="group" aria-label="Серии графика">
+                    <button class="chart-legend-button ${chartSeriesClass("orders")}" type="button"
+                            data-chart-series="orders" aria-pressed="${state.overview.chartSeries.orders}">
+                        <span class="chart-legend-dot is-orders"></span>Заказы
+                    </button>
+                    <button class="chart-legend-button ${chartSeriesClass("total")}" type="button"
+                            data-chart-series="total" aria-pressed="${state.overview.chartSeries.total}">
+                        <span class="chart-legend-dot is-total"></span>Сумма
+                    </button>
+                </div>
+            </div>
+            <div class="overview-chart-shell" id="overview-chart-shell">
+                <div class="overview-chart-canvas"></div>
+                <div class="overview-chart-tooltip" hidden></div>
+            </div>
+        </section>
+
+        <div class="overview-columns">
+            <section class="overview-panel">
+                <div class="overview-panel-head">
+                    <div>
+                        <h2>Популярные блюда</h2>
+                        <p class="overview-panel-sub">По количеству заказанных порций</p>
+                    </div>
+                </div>
+                ${overviewTopDishesHtml(data.top_dishes || [])}
+            </section>
+
+            <section class="overview-panel">
+                <div class="overview-panel-head">
+                    <div>
+                        <h2>Последние заказы</h2>
+                        <p class="overview-panel-sub">Самые новые заказы выбранного периода</p>
+                    </div>
+                </div>
+                ${overviewRecentOrdersHtml(data.recent_orders || [])}
+            </section>
+        </div>
+
+        <p class="overview-disclaimer">
+            Сумма оформленных заказов отражает стоимость заказов в истории и не является подтверждённой оплатой.
+        </p>
+    `;
+
+    body.querySelectorAll("[data-chart-series]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const seriesName = button.dataset.chartSeries;
+            const visibleCount = Object.values(state.overview.chartSeries).filter(Boolean).length;
+
+            if (state.overview.chartSeries[seriesName] && visibleCount <= 1) {
+                return;
+            }
+
+            state.overview.chartSeries[seriesName] = !state.overview.chartSeries[seriesName];
+            button.classList.toggle("is-active", state.overview.chartSeries[seriesName]);
+            button.setAttribute("aria-pressed", String(state.overview.chartSeries[seriesName]));
+            renderOverviewChart();
+        });
+    });
+
+    body.querySelectorAll("[data-overview-order]").forEach((button) => {
+        button.addEventListener("click", () => {
+            openOrderDetails(Number(button.dataset.overviewOrder));
+        });
+    });
+
+    renderOverviewChart();
+}
+
+async function loadOverview() {
+    const body = pageContent.querySelector("#overview-body");
+    if (!body) {
+        return;
+    }
+
+    state.overview.requestId += 1;
+    const requestId = state.overview.requestId;
+
+    updateOverviewPeriodButtons();
+    setOverviewRangeLabels(null);
+    body.innerHTML = overviewLoadingHtml();
+
+    try {
+        const data = await api(`/api/admin/analytics/overview?days=${state.overview.days}`);
+
+        if (requestId !== state.overview.requestId || state.page !== "overview") {
+            return;
+        }
+
+        state.overview.data = data;
+        renderOverviewBody(data);
+    } catch (error) {
+        if (requestId !== state.overview.requestId || state.page !== "overview") {
+            return;
+        }
+
+        body.innerHTML = `
+            <div class="overview-state is-error">
+                <strong>Не удалось загрузить аналитику.</strong>
+                <span>${escapeHtml(humanizeError(error.message))}</span>
+                <button class="secondary-button" type="button" data-overview-retry>Повторить</button>
+            </div>
+        `;
+        body.querySelector("[data-overview-retry]")?.addEventListener("click", loadOverview);
+    }
+}
+
+async function renderOverviewPage() {
+    pageContent.innerHTML = `
+        <div class="overview-page">
+            <div class="overview-toolbar">
+                <div class="overview-range-block">
+                    <span class="overview-eyebrow">Период</span>
+                    <strong class="overview-range-value" id="overview-range-value">
+                        ${overviewPeriodLabel(state.overview.days)}
+                    </strong>
+                    <span class="overview-range-previous" id="overview-range-previous">
+                        Сравнение с предыдущим периодом
+                    </span>
+                </div>
+                <div class="period-switch" role="group" aria-label="Период аналитики">
+                    ${OVERVIEW_PERIODS.map((days) => `
+                        <button class="period-button ${days === state.overview.days ? "active" : ""}"
+                                type="button" data-overview-days="${days}"
+                                aria-pressed="${days === state.overview.days}">
+                            ${days} ${russianPlural(days, "день", "дня", "дней")}
+                        </button>
+                    `).join("")}
+                </div>
+            </div>
+            <div id="overview-body">${overviewLoadingHtml()}</div>
+        </div>
+    `;
+
+    pageContent.querySelectorAll("[data-overview-days]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const days = Number(button.dataset.overviewDays);
+            if (days === state.overview.days) {
+                return;
+            }
+
+            state.overview.days = days;
+            loadOverview();
+        });
+    });
+
+    await loadOverview();
+}
+
 function galleryPhotoCard(photo, index, total) {
     const description = photo.description || "";
     const video = photo.kind === "video";
@@ -4269,6 +5075,10 @@ async function renderSettingsPage() {
 }
 
 const pages = {
+    overview: {
+        title: "Обзор",
+        render: renderOverviewPage
+    },
     dishes: {
         title: "Блюда",
         render: renderDishesPage
@@ -4341,6 +5151,21 @@ window.addEventListener("hashchange", () => {
     if (pages[pageName] && pageName !== currentPage) {
         navigate(pageName, false);
     }
+});
+
+let overviewResizeTimer = null;
+
+window.addEventListener("resize", () => {
+    if (state.page !== "overview") {
+        return;
+    }
+
+    window.clearTimeout(overviewResizeTimer);
+    overviewResizeTimer = window.setTimeout(() => {
+        if (state.page === "overview" && state.overview.data) {
+            renderOverviewChart();
+        }
+    }, 120);
 });
 
 document.addEventListener("click", (event) => {
