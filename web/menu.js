@@ -68,6 +68,7 @@ const STATIC_TEXT = {
         navMenu: "Меню",
         navGallery: "Галерея",
         navContacts: "Контакты",
+        navCoverage: "Зоны работы",
         navHowItWorks: "Как это работает",
         navCart: "Корзина",
         menuEyebrow: "Меню",
@@ -220,6 +221,7 @@ const STATIC_TEXT = {
         navMenu: "Menú",
         navGallery: "Galería",
         navContacts: "Contactos",
+        navCoverage: "Zonas de cobertura",
         navHowItWorks: "Cómo funciona",
         navCart: "Carrito",
         menuEyebrow: "Menú",
@@ -819,6 +821,7 @@ function applyStaticCopy() {
         ["#menu", staticText("navMenu")],
         ["/gallery", staticText("navGallery")],
         ["#contacts", staticText("navContacts")],
+        ["/coverage", staticText("navCoverage")],
         ["#how-it-works", staticText("navHowItWorks")]
     ];
 

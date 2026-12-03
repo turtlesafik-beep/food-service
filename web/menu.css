@@ -1,8 +1,8 @@
 /* ==========================================================================
    Tatiana al sabor — public storefront
    Warm minimalism · Italian elegance · modern editorial
-   This file styles the public pages only: home, gallery and the shared
-   header/cart/checkout blocks used by the order page.
+   This file styles the public pages only: home, gallery, coverage and the
+   shared header/cart/checkout blocks used by the order page.
    ========================================================================== */
 
 /* ---------- Fonts ---------- */
@@ -2621,7 +2621,7 @@ body.has-floating-cart {
 
 /* ---------- Responsive: compact header for tablet ---------- */
 
-@media (max-width: 1020px) {
+@media (max-width: 1100px) {
     .header-inner {
         gap: 10px;
     }

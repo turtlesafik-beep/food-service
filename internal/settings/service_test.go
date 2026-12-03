@@ -691,3 +691,73 @@ func TestLegacyContactsJSONWithoutShowQRLoadsAsHidden(t *testing.T) {
 		t.Fatalf("resaved legacy contacts = %#v, want unchanged hidden QR", value.Contacts)
 	}
 }
+
+func TestCoverageZonesDefaultToUnsetAndPersistExplicitSelection(t *testing.T) {
+	service := newTestService(t)
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get default settings: %v", err)
+	}
+	if value.CoverageZones != nil {
+		t.Fatalf("default coverage zones = %#v, want nil (all zones)", value.CoverageZones)
+	}
+
+	zones := []string{" Palermo ", "RECOLETA", "palermo"}
+	value, err = service.Update(UpdateInput{CoverageZones: &zones})
+	if err != nil {
+		t.Fatalf("update coverage zones: %v", err)
+	}
+	if len(value.CoverageZones) != 2 ||
+		value.CoverageZones[0] != "palermo" ||
+		value.CoverageZones[1] != "recoleta" {
+		t.Fatalf("coverage zones = %#v, want normalized palermo and recoleta", value.CoverageZones)
+	}
+
+	// An unrelated update must keep the saved selection.
+	brandName := "Casa Tatiana"
+	value, err = service.Update(UpdateInput{BrandName: &brandName})
+	if err != nil {
+		t.Fatalf("update brand name: %v", err)
+	}
+	if len(value.CoverageZones) != 2 {
+		t.Fatalf("coverage zones after unrelated update = %#v", value.CoverageZones)
+	}
+
+	// Explicitly removing every zone is persisted as an empty list, distinct
+	// from the unset nil state.
+	empty := []string{}
+	value, err = service.Update(UpdateInput{CoverageZones: &empty})
+	if err != nil {
+		t.Fatalf("clear coverage zones: %v", err)
+	}
+	if value.CoverageZones == nil || len(value.CoverageZones) != 0 {
+		t.Fatalf("cleared coverage zones = %#v, want explicit empty list", value.CoverageZones)
+	}
+
+	invalid := []string{"Palermo Norte"}
+	if _, err := service.Update(UpdateInput{CoverageZones: &invalid}); !errors.Is(err, ErrInvalidCoverageZone) {
+		t.Fatalf("invalid coverage zone error = %v, want ErrInvalidCoverageZone", err)
+	}
+}
+
+func TestCoverageZonesParseIgnoresInvalidStoredValues(t *testing.T) {
+	service := newTestService(t)
+
+	if _, err := service.DB.Exec(
+		`UPDATE site_settings SET coverage_json = ? WHERE id = 1`,
+		`["palermo","PALERMO","bad value","recoleta"]`,
+	); err != nil {
+		t.Fatalf("store legacy coverage: %v", err)
+	}
+
+	value, err := service.Get()
+	if err != nil {
+		t.Fatalf("get stored coverage: %v", err)
+	}
+	if len(value.CoverageZones) != 2 ||
+		value.CoverageZones[0] != "palermo" ||
+		value.CoverageZones[1] != "recoleta" {
+		t.Fatalf("parsed coverage zones = %#v", value.CoverageZones)
+	}
+}

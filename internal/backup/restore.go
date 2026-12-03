@@ -270,6 +270,7 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		session.Manifest.Contacts,
 		session.Manifest.HeroCopy,
 		session.Manifest.GalleryCopy,
+		session.Manifest.CoverageCopy,
 	); err != nil {
 		if errors.Is(err, errRestoreCommitUnknown) {
 			gateHeld = false
@@ -383,6 +384,7 @@ func (s *Service) replaceDatabase(
 	contacts []settings.Contact,
 	heroCopy *settings.HeroCopyOverrides,
 	galleryCopy *settings.GalleryCopyOverrides,
+	coverageCopy *settings.CoverageCopyOverrides,
 ) error {
 	db, err := sql.Open("sqlite", database.DSN(s.cfg.DBPath))
 	if err != nil {
@@ -488,6 +490,10 @@ func (s *Service) replaceDatabase(
 	}
 
 	if err := s.restoreGalleryCopy(ctx, conn, galleryCopy); err != nil {
+		return err
+	}
+
+	if err := s.restoreCoverageCopy(ctx, conn, coverageCopy); err != nil {
 		return err
 	}
 
@@ -658,6 +664,35 @@ func (s *Service) restoreGalleryCopy(ctx context.Context, conn *sql.Conn, galler
 		WHERE id = 1
 	`, encoded); err != nil {
 		return fmt.Errorf("restore gallery copy: %w", err)
+	}
+	return nil
+}
+
+// restoreCoverageCopy replaces only the administrator overrides of the coverage
+// page heading block. Missing data (including every archive created before this
+// feature) clears the overrides, so the public page immediately uses the
+// original texts from settings.DefaultCoverageCopy. Explicitly empty fields in
+// the archive stay empty and keep their elements hidden. The original constants
+// are never part of the archive.
+func (s *Service) restoreCoverageCopy(ctx context.Context, conn *sql.Conn, coverageCopy *settings.CoverageCopyOverrides) error {
+	encoded := ""
+	if coverageCopy != nil {
+		normalized, err := settings.NormalizeCoverageCopyOverrides(*coverageCopy)
+		if err != nil {
+			return fmt.Errorf("normalize restored coverage copy: %w", err)
+		}
+		encoded, err = settings.MarshalCoverageCopyOverrides(normalized)
+		if err != nil {
+			return fmt.Errorf("encode restored coverage copy: %w", err)
+		}
+	}
+
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE main.site_settings
+		SET coverage_copy_json = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, encoded); err != nil {
+		return fmt.Errorf("restore coverage copy: %w", err)
 	}
 	return nil
 }

@@ -109,6 +109,17 @@ server {
         try_files /gallery.html =404;
     }
 
+    # Публичная страница зон обслуживания.
+    location = /coverage {
+        add_header Cache-Control "no-cache" always;
+        try_files /coverage.html =404;
+    }
+
+    location = /coverage/ {
+        add_header Cache-Control "no-cache" always;
+        try_files /coverage.html =404;
+    }
+
     # ZIP-архив с фотографиями может быть значительно больше обычного
     # лимита 21 МБ. Принимаем тело потоком, чтобы nginx не сохранял его
     # во временный файл.

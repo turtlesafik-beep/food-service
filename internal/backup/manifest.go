@@ -40,6 +40,13 @@ type manifest struct {
 	// A nil value (including archives created before this field existed)
 	// restores the code defaults.
 	GalleryCopy *settings.GalleryCopyOverrides `json:"gallery_copy,omitempty"`
+	// CoverageCopy carries only administrator overrides of the public coverage
+	// page heading block. Original texts are code constants in
+	// settings.DefaultCoverageCopy and never travel in the archive. Explicitly
+	// empty fields are archived as empty strings so hidden elements stay hidden.
+	// A nil value (including archives created before this field existed)
+	// restores the code defaults.
+	CoverageCopy *settings.CoverageCopyOverrides `json:"coverage_copy,omitempty"`
 }
 
 // brandingInfo carries the site logo and home page photo settings with their

@@ -2898,13 +2898,15 @@ body.modal-open {
 /* The welcome block editor uses the full settings width because it contains
    several short fields plus a multi-line lead. */
 .settings-hero-copy,
-.settings-gallery-copy {
+.settings-gallery-copy,
+.settings-coverage-copy {
     flex-direction: column;
     align-items: stretch;
 }
 
 .hero-copy-editor,
-.gallery-copy-editor {
+.gallery-copy-editor,
+.coverage-copy-editor {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
@@ -2912,7 +2914,8 @@ body.modal-open {
 }
 
 .hero-copy-reset-row,
-.gallery-copy-reset-row {
+.gallery-copy-reset-row,
+.coverage-copy-reset-row {
     display: flex;
     justify-content: flex-start;
 }
@@ -2976,6 +2979,172 @@ body.modal-open {
     margin: 0;
 }
 
+/* Coverage editor: the local barrio list and the live map preview share the
+   same asset, so the preview always mirrors the checkboxes. */
+.settings-coverage {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.coverage-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 310px);
+    gap: 18px;
+    align-items: start;
+    width: 100%;
+}
+
+.coverage-editor-panel {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+
+.coverage-editor-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.coverage-editor-count {
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.coverage-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.coverage-editor-actions .secondary-button {
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 12px;
+}
+
+.coverage-editor-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 7px;
+    max-height: 420px;
+    padding: 2px 4px 2px 2px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.coverage-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--surface-tint-soft);
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.coverage-option:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-tint);
+    color: var(--text);
+}
+
+.coverage-option:has(input:checked) {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+}
+
+.coverage-option input {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    accent-color: var(--accent);
+}
+
+.coverage-option span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.coverage-editor-preview {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    background: var(--bg-soft);
+}
+
+.coverage-preview-title {
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.coverage-preview-map {
+    display: grid;
+    place-items: center;
+    min-height: 220px;
+    padding: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--input-bg);
+}
+
+.coverage-preview-map svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 360px;
+}
+
+.coverage-preview-map .coverage-zone {
+    fill: var(--surface-3);
+    stroke: var(--border-strong);
+    stroke-linejoin: round;
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+    transition: fill 0.15s ease, stroke 0.15s ease;
+}
+
+.coverage-preview-map .coverage-zone.is-covered {
+    fill: #b45a3c;
+    stroke: #7f3924;
+}
+
+.coverage-editor-preview .hint {
+    margin: 0;
+}
+
+@media (max-width: 900px) {
+    .coverage-editor {
+        grid-template-columns: 1fr;
+    }
+
+    .coverage-editor-list {
+        max-height: 340px;
+    }
+
+    .coverage-editor-preview {
+        max-width: 360px;
+    }
+}
+
 @media (max-width: 720px) {
     .settings-row {
         flex-direction: column;
@@ -2995,7 +3164,8 @@ body.modal-open {
     }
 
     .hero-copy-editor,
-    .gallery-copy-editor {
+    .gallery-copy-editor,
+    .coverage-copy-editor {
         grid-template-columns: 1fr;
     }
 

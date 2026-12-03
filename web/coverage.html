@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f8f2e8">
+    <link rel="icon" href="/favicon.ico?v=20261203-header-logo-favicon" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="/favicon.svg?v=20261203-header-logo-favicon" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261203-header-logo-favicon">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=20261203-header-logo-favicon">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203-header-logo-favicon">
+    <link rel="manifest" href="/manifest.webmanifest?v=20261203-header-logo-favicon">
+    <title>Зоны работы — Tatiana al sabor</title>
+    <meta name="description" content="Районы Буэнос-Айреса, в которые мы доставляем домашнюю кухню Tatiana al sabor.">
+    <link rel="preload" href="/fonts/manrope-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/cormorant-garamond-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/menu.css?v=20261203-zones">
+    <link rel="stylesheet" href="/coverage.css?v=20261203-zone-labels">
+    <script src="/lang-core.js?v=20261130-i18n"></script>
+    <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
+    <script src="/cart-core.js?v=20261203-es-ar" defer></script>
+    <script src="/coverage-map.js?v=20261203-zone-labels" defer></script>
+    <script src="/coverage.js?v=20261203-zone-labels" defer></script>
+</head>
+<body>
+    <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
+    <a class="skip-link" href="#coverage" data-i18n="skipToCoverage">Перейти к зонам работы</a>
+
+    <header class="site-header has-mobile-nav">
+        <div class="container header-inner">
+            <a class="brand" href="/" aria-label="Tatiana al sabor — на главную" data-brand-link>
+                <span class="brand-mark" aria-hidden="true" data-brand-mark hidden>
+                    <img class="brand-logo" data-brand-logo alt="" hidden>
+                </span>
+                <span class="brand-name" data-brand-name>Tatiana al sabor</span>
+            </a>
+
+            <nav class="site-nav" aria-label="Основная навигация" data-i18n-aria-label="navMain">
+                <a class="nav-link" href="/#menu" data-i18n="navMenu">Меню</a>
+                <a class="nav-link nav-gallery" href="/gallery" data-i18n="navGallery">Галерея</a>
+                <a class="nav-link" href="/#contacts" data-i18n="navContacts">Контакты</a>
+                <a class="nav-link" href="/coverage" aria-current="page" data-i18n="navCoverage">Зоны работы</a>
+                <a class="nav-link" href="/#how-it-works" data-i18n="navHowItWorks">Как это работает</a>
+                <div class="lang-switch" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
+                    <button
+                        class="lang-option"
+                        type="button"
+                        data-lang-option="ru"
+                        aria-label="Русский язык"
+                        data-i18n-aria-label="langRussian"
+                        aria-pressed="true"
+                    >RU</button>
+                    <button
+                        class="lang-option"
+                        type="button"
+                        data-lang-option="es"
+                        aria-label="Español"
+                        data-i18n-aria-label="langSpanish"
+                        aria-pressed="false"
+                    >ES</button>
+                </div>
+                <a class="nav-cart" href="/#menu" aria-label="Открыть меню и корзину" data-i18n-aria-label="cartOpen">
+                    <span class="nav-cart-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M5 8h14l-1.2 11H6.2L5 8Z"></path><path d="M8.5 9V6.8a3.5 3.5 0 0 1 7 0V9"></path></svg>
+                    </span>
+                    <span class="nav-cart-label" data-i18n="navCart">Корзина</span>
+                    <span class="nav-cart-count" data-cart-count>0</span>
+                </a>
+            </nav>
+
+            <button
+                class="nav-burger"
+                type="button"
+                data-mobile-nav-toggle
+                aria-controls="mobile-nav"
+                aria-expanded="false"
+                aria-label="Открыть меню навигации"
+                data-i18n-aria-label="navOpen"
+            >
+                <span class="nav-burger-box" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </span>
+            </button>
+
+            <div class="mobile-nav" id="mobile-nav" hidden>
+                <div class="mobile-nav-head">
+                    <p class="mobile-nav-title" data-i18n="mobileNavTitle">Навигация</p>
+                    <button
+                        class="mobile-nav-close"
+                        type="button"
+                        data-mobile-nav-close
+                        aria-label="Закрыть меню навигации"
+                        data-i18n-aria-label="mobileNavClose"
+                    >×</button>
+                </div>
+
+                <nav class="mobile-nav-list" aria-label="Мобильная навигация" data-i18n-aria-label="mobileNav">
+                    <a class="mobile-nav-link" href="/#menu" data-mobile-nav-link data-i18n="navMenu">Меню</a>
+                    <a class="mobile-nav-link" href="/gallery" data-mobile-nav-link data-i18n="navGallery">Галерея</a>
+                    <a class="mobile-nav-link" href="/#contacts" data-mobile-nav-link data-i18n="navContacts">Контакты</a>
+                    <a class="mobile-nav-link" href="/coverage" data-mobile-nav-link aria-current="page" data-i18n="navCoverage">Зоны работы</a>
+                    <a class="mobile-nav-link" href="/#how-it-works" data-mobile-nav-link data-i18n="navHowItWorks">Как это работает</a>
+                    <div class="lang-switch mobile-nav-lang" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
+                        <button
+                            class="lang-option"
+                            type="button"
+                            data-lang-option="ru"
+                            aria-label="Русский язык"
+                            data-i18n-aria-label="langRussian"
+                            aria-pressed="true"
+                        >RU</button>
+                        <button
+                            class="lang-option"
+                            type="button"
+                            data-lang-option="es"
+                            aria-label="Español"
+                            data-i18n-aria-label="langSpanish"
+                            aria-pressed="false"
+                        >ES</button>
+                    </div>
+                    <a class="mobile-nav-link" href="/#menu" data-mobile-nav-link aria-label="Открыть меню и корзину" data-i18n-aria-label="cartOpen">
+                        <span class="nav-cart-label" data-i18n="navCart">Корзина</span>
+                        <span class="nav-cart-count" data-cart-count>0</span>
+                    </a>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <main id="top">
+        <section class="coverage-section" id="coverage">
+            <div class="container coverage-layout">
+                <div class="coverage-copy">
+                    <p class="eyebrow" data-i18n="coverageEyebrow" data-coverage-copy="eyebrow">Зоны работы</p>
+                    <h1 data-i18n="coverageTitle" data-coverage-copy="title">Мы работаем в этих районах</h1>
+                    <p class="coverage-lead" data-i18n="coverageLead" data-coverage-copy="lead">
+                        Готовим и доставляем домашнюю кухню в выбранные районы Буэнос-Айреса.
+                        Проверьте свой район в списке — карта показывает те же зоны.
+                    </p>
+
+                    <p class="coverage-note" data-i18n="coverageOutsideNote" data-coverage-copy="outside-note">
+                        Выезд за пределы зоны обслуживания возможен по предварительному
+                        согласованию — напишите или позвоните нам.
+                    </p>
+                </div>
+
+                <figure class="coverage-map-card">
+                    <div class="coverage-map" id="coverage-map" aria-busy="true"></div>
+                    <p class="coverage-map-hint" data-i18n="coverageMapHint">Нажмите на район, чтобы увидеть название</p>
+                    <figcaption class="coverage-map-caption">
+                        <span class="coverage-legend">
+                            <span class="coverage-legend-item">
+                                <span class="coverage-swatch coverage-swatch-served" aria-hidden="true"></span>
+                                <span data-i18n="coverageLegendServed">Обслуживаем</span>
+                            </span>
+                            <span class="coverage-legend-item">
+                                <span class="coverage-swatch coverage-swatch-neutral" aria-hidden="true"></span>
+                                <span data-i18n="coverageLegendNeutral">Вне зоны обслуживания</span>
+                            </span>
+                        </span>
+                        <span class="coverage-source" data-i18n="coverageSource">
+                            Границы районов: Buenos Aires Data (GCBA)
+                        </span>
+                    </figcaption>
+                </figure>
+
+                <div class="coverage-areas">
+                    <p class="coverage-summary" id="coverage-summary" aria-live="polite"></p>
+                    <div class="coverage-status" id="coverage-status" role="status" aria-live="polite"></div>
+
+                    <ul class="coverage-list" id="coverage-list" aria-busy="true"></ul>
+                    <p class="coverage-empty" id="coverage-empty" hidden data-i18n="coverageEmpty">
+                        Сейчас зоны обслуживания не выбраны. Свяжитесь с нами, чтобы уточнить доставку.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section class="contacts-section coverage-contacts" id="contacts">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <p class="eyebrow" data-i18n="contactsEyebrow">Связь</p>
+                        <h2 data-i18n="contactsTitle">Контакты</h2>
+                    </div>
+                    <p class="section-note" id="coverage-contacts-note" data-i18n="contactsNote">
+                        Нажмите на контакт, чтобы скопировать его значение.
+                    </p>
+                </div>
+
+                <div class="contacts-list" id="coverage-contacts-list" aria-busy="true"></div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div class="footer-brand">
+                <div>
+                    <div class="brand-name" data-brand-name>Tatiana al sabor</div>
+                    <p data-i18n="footerTagline">Домашняя кухня с понятным составом и аккуратной подачей.</p>
+                </div>
+            </div>
+            <div class="footer-meta">
+                <p data-i18n="footerOrders">Заказы принимаются на сайте.</p>
+                <a href="/#menu" data-i18n="footerMenu">К меню</a>
+            </div>
+        </div>
+    </footer>
+
+    <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+    <noscript>
+        <div class="noscript" data-i18n="noscript">Для работы сайта включите JavaScript.</div>
+    </noscript>
+</body>
+</html>

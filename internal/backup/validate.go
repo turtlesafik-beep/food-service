@@ -302,6 +302,9 @@ func (s *Service) extractAndValidate(
 	if err := validateGalleryCopy(archiveManifest.GalleryCopy); err != nil {
 		return nil, err
 	}
+	if err := validateCoverageCopy(archiveManifest.CoverageCopy); err != nil {
+		return nil, err
+	}
 
 	if err := s.validateDatabaseFile(ctx, dbPath, photos, galleryPhotos, archiveManifest); err != nil {
 		return nil, err
@@ -495,6 +498,20 @@ func validateGalleryCopy(galleryCopy *settings.GalleryCopyOverrides) error {
 	}
 	if err := settings.ValidateGalleryCopyOverrides(*galleryCopy); err != nil {
 		return fmt.Errorf("%w: некорректный текст приветственного блока галереи: %v", ErrBadArchive, err)
+	}
+	return nil
+}
+
+// validateCoverageCopy accepts a missing object for archives created before the
+// coverage heading block became editable. When overrides are present, the same
+// limits as the admin editor apply so a hand-edited archive cannot inject
+// oversized data.
+func validateCoverageCopy(coverageCopy *settings.CoverageCopyOverrides) error {
+	if coverageCopy == nil {
+		return nil
+	}
+	if err := settings.ValidateCoverageCopyOverrides(*coverageCopy); err != nil {
+		return fmt.Errorf("%w: некорректный текст приветственного блока страницы зон работы: %v", ErrBadArchive, err)
 	}
 	return nil
 }

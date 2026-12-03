@@ -134,6 +134,19 @@ func LocalizeGalleryCopy(value GalleryCopy, language string) GalleryCopy {
 	}
 }
 
+// LocalizeCoverageCopy produces the public coverage page heading for the
+// requested language. The built-in defaults and the administrator overrides
+// both use the same "Russian | Spanish" format, so the shared LocalizeText
+// primitive handles every field. The stored settings are never modified.
+func LocalizeCoverageCopy(value CoverageCopy, language string) CoverageCopy {
+	return CoverageCopy{
+		Eyebrow:     LocalizeText(value.Eyebrow, language),
+		Title:       LocalizeText(value.Title, language),
+		Lead:        LocalizeText(value.Lead, language),
+		OutsideNote: LocalizeText(value.OutsideNote, language),
+	}
+}
+
 // LocalizeHeroCopy produces the public welcome block for the requested
 // language. The stored settings are never modified: this only builds the
 // response body of the public settings endpoint.

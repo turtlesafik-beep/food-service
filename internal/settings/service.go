@@ -15,25 +15,29 @@ type Service struct {
 // every installation; the fallback keeps a manually prepared database usable.
 func (s *Service) Get() (SiteSettings, error) {
 	var (
-		showPrices      int
-		currency        string
-		brandName       string
-		logoURL         string
-		showLogo        int
-		heroPhotoURL    string
-		contactsJSON    string
-		heroCopyJSON    string
-		galleryCopyJSON string
+		showPrices       int
+		currency         string
+		brandName        string
+		logoURL          string
+		showLogo         int
+		heroPhotoURL     string
+		contactsJSON     string
+		heroCopyJSON     string
+		galleryCopyJSON  string
+		coverageCopyJSON string
+		coverageJSON     string
 	)
 
 	err := s.DB.QueryRow(`
 		SELECT show_prices, currency, brand_name, logo_url, show_logo,
-		       hero_photo_url, contacts_json, hero_copy_json, gallery_copy_json
+		       hero_photo_url, contacts_json, hero_copy_json, gallery_copy_json,
+		       coverage_copy_json, coverage_json
 		FROM site_settings
 		WHERE id = 1
 	`).Scan(
 		&showPrices, &currency, &brandName, &logoURL, &showLogo,
 		&heroPhotoURL, &contactsJSON, &heroCopyJSON, &galleryCopyJSON,
+		&coverageCopyJSON, &coverageJSON,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -45,11 +49,12 @@ func (s *Service) Get() (SiteSettings, error) {
 		}
 
 		return SiteSettings{
-			ShowPrices:  true,
-			Currency:    DefaultCurrency,
-			BrandName:   DefaultBrandName,
-			HeroCopy:    DefaultHeroCopy,
-			GalleryCopy: DefaultGalleryCopy,
+			ShowPrices:   true,
+			Currency:     DefaultCurrency,
+			BrandName:    DefaultBrandName,
+			HeroCopy:     DefaultHeroCopy,
+			GalleryCopy:  DefaultGalleryCopy,
+			CoverageCopy: DefaultCoverageCopy,
 		}, nil
 	}
 	if err != nil {
@@ -70,11 +75,13 @@ func (s *Service) Get() (SiteSettings, error) {
 		LogoURL:    logoURL,
 		// A logo cannot be shown when no file is configured. The handler also
 		// verifies that the referenced file still exists.
-		ShowLogo:     showLogo != 0 && logoURL != "",
-		HeroPhotoURL: heroPhotoURL,
-		Contacts:     ParseContacts(contactsJSON),
-		HeroCopy:     ResolveHeroCopy(ParseHeroCopyOverrides(heroCopyJSON)),
-		GalleryCopy:  ResolveGalleryCopy(ParseGalleryCopyOverrides(galleryCopyJSON)),
+		ShowLogo:      showLogo != 0 && logoURL != "",
+		HeroPhotoURL:  heroPhotoURL,
+		Contacts:      ParseContacts(contactsJSON),
+		HeroCopy:      ResolveHeroCopy(ParseHeroCopyOverrides(heroCopyJSON)),
+		GalleryCopy:   ResolveGalleryCopy(ParseGalleryCopyOverrides(galleryCopyJSON)),
+		CoverageCopy:  ResolveCoverageCopy(ParseCoverageCopyOverrides(coverageCopyJSON)),
+		CoverageZones: ParseCoverageZones(coverageJSON),
 	}, nil
 }
 
@@ -115,6 +122,25 @@ func (s *Service) galleryCopyOverrides() (GalleryCopyOverrides, error) {
 	return ParseGalleryCopyOverrides(raw), nil
 }
 
+// coverageCopyOverrides reads only the administrator layer of the coverage page
+// heading. The original texts are code constants and are never read from or
+// written to the database.
+func (s *Service) coverageCopyOverrides() (CoverageCopyOverrides, error) {
+	var raw string
+	err := s.DB.QueryRow(`
+		SELECT coverage_copy_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return CoverageCopyOverrides{}, nil
+	}
+	if err != nil {
+		return CoverageCopyOverrides{}, fmt.Errorf("read coverage copy overrides: %w", err)
+	}
+	return ParseCoverageCopyOverrides(raw), nil
+}
+
 func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 	current, err := s.Get()
 	if err != nil {
@@ -122,13 +148,15 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 	}
 
 	var (
-		showPrices      any
-		currency        any
-		brandName       any
-		showLogo        any
-		contactsJSON    any
-		heroCopyJSON    any
-		galleryCopyJSON any
+		showPrices       any
+		currency         any
+		brandName        any
+		showLogo         any
+		contactsJSON     any
+		heroCopyJSON     any
+		galleryCopyJSON  any
+		coverageCopyJSON any
+		coverageJSON     any
 	)
 
 	if input.ShowPrices != nil {
@@ -214,6 +242,38 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		galleryCopyJSON = encoded
 	}
 
+	if input.ResetCoverageCopy != nil && *input.ResetCoverageCopy {
+		// Clearing the override column restores every original coverage text at
+		// once. DefaultCoverageCopy itself is never modified.
+		coverageCopyJSON = ""
+	} else if input.CoverageCopy != nil {
+		currentOverrides, err := s.coverageCopyOverrides()
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		merged, err := ApplyCoverageCopyInput(currentOverrides, *input.CoverageCopy)
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		encoded, err := MarshalCoverageCopyOverrides(merged)
+		if err != nil {
+			return SiteSettings{}, fmt.Errorf("encode coverage copy: %w", err)
+		}
+		coverageCopyJSON = encoded
+	}
+
+	if input.CoverageZones != nil {
+		zones, err := NormalizeCoverageZones(*input.CoverageZones)
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		encoded, err := MarshalCoverageZones(zones)
+		if err != nil {
+			return SiteSettings{}, fmt.Errorf("encode coverage zones: %w", err)
+		}
+		coverageJSON = encoded
+	}
+
 	_, err = s.DB.Exec(`
 		UPDATE site_settings
 		SET show_prices = COALESCE(?, show_prices),
@@ -223,9 +283,11 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		    contacts_json = COALESCE(?, contacts_json),
 		    hero_copy_json = COALESCE(?, hero_copy_json),
 		    gallery_copy_json = COALESCE(?, gallery_copy_json),
+		    coverage_copy_json = COALESCE(?, coverage_copy_json),
+		    coverage_json = COALESCE(?, coverage_json),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1
-	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON, galleryCopyJSON)
+	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON, galleryCopyJSON, coverageCopyJSON, coverageJSON)
 	if err != nil {
 		return SiteSettings{}, fmt.Errorf("update site settings: %w", err)
 	}

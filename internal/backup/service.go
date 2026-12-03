@@ -545,6 +545,11 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		return nil, err
 	}
 
+	coverageCopy, err := s.coverageCopyForBackup(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	counts, fingerprint, version, err := s.inspectSnapshot(ctx, dbPath)
 	if err != nil {
 		return nil, err
@@ -583,13 +588,14 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 			Size:   dbInfo.Size(),
 			SHA256: dbInfo.hash,
 		},
-		Counts:      counts,
-		Photos:      photos,
-		Gallery:     galleryPhotos,
-		Branding:    branding,
-		Contacts:    contacts,
-		HeroCopy:    heroCopy,
-		GalleryCopy: galleryCopy,
+		Counts:       counts,
+		Photos:       photos,
+		Gallery:      galleryPhotos,
+		Branding:     branding,
+		Contacts:     contacts,
+		HeroCopy:     heroCopy,
+		GalleryCopy:  galleryCopy,
+		CoverageCopy: coverageCopy,
 	}
 
 	success = true
@@ -718,6 +724,31 @@ func (s *Service) galleryCopyForBackup(ctx context.Context) (*settings.GalleryCo
 	}
 
 	overrides := settings.ParseGalleryCopyOverrides(raw)
+	if overrides.IsZero() {
+		return nil, nil
+	}
+	return &overrides, nil
+}
+
+// coverageCopyForBackup archives only the administrator layer of the coverage
+// page heading block. DefaultCoverageCopy is application code and must not
+// depend on the archive contents. A site without overrides produces nil, which
+// the manifest omits.
+func (s *Service) coverageCopyForBackup(ctx context.Context) (*settings.CoverageCopyOverrides, error) {
+	var raw string
+	err := s.cfg.DB.QueryRowContext(ctx, `
+		SELECT coverage_copy_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read coverage copy overrides: %w", err)
+	}
+
+	overrides := settings.ParseCoverageCopyOverrides(raw)
 	if overrides.IsZero() {
 		return nil, nil
 	}

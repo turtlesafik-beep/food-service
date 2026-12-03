@@ -4574,6 +4574,103 @@ function renderSettingsPageContent(settings) {
                     </div>
                 </div>
 
+                <div class="settings-row settings-coverage-copy">
+                    <div class="settings-row-copy">
+                        <h2>Тексты страницы «Зоны работы»</h2>
+                        <p class="backup-description">
+                            Приветственный блок страницы «Зоны работы»: подпись над
+                            заголовком, сам заголовок, вступительный текст и
+                            примечание о выезде за пределы зоны. Исходные тексты
+                            всегда сохраняются в приложении. Если оставить поле
+                            пустым, соответствующий элемент будет полностью скрыт.
+                            Кнопка восстановления возвращает все исходные тексты.
+                            Чтобы добавить испанский перевод, введите его после
+                            символа <code>|</code>: «Русский текст | Texto en español».
+                        </p>
+                    </div>
+                    <div class="coverage-copy-editor">
+                        <div class="form-field form-field-wide">
+                            <label for="setting-coverage-eyebrow">Подпись над заголовком</label>
+                            <input
+                                type="text"
+                                id="setting-coverage-eyebrow"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.coverage_copy?.eyebrow ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field form-field-wide">
+                            <label for="setting-coverage-title">Заголовок</label>
+                            <input
+                                type="text"
+                                id="setting-coverage-title"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.coverage_copy?.title ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field form-field-wide">
+                            <label for="setting-coverage-lead">Вступительный текст</label>
+                            <textarea
+                                id="setting-coverage-lead"
+                                rows="3"
+                                maxlength="2000"
+                            >${escapeHtml(settings.coverage_copy?.lead ?? "")}</textarea>
+                        </div>
+                        <div class="form-field form-field-wide">
+                            <label for="setting-coverage-outside-note">Примечание о выезде за пределы зоны</label>
+                            <textarea
+                                id="setting-coverage-outside-note"
+                                rows="2"
+                                maxlength="2000"
+                            >${escapeHtml(settings.coverage_copy?.outside_note ?? "")}</textarea>
+                        </div>
+                        <div class="form-field-wide coverage-copy-reset-row">
+                            <button type="button" class="secondary-button" id="settings-coverage-copy-reset">
+                                Восстановить исходные тексты
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-row settings-coverage">
+                    <div class="settings-row-copy">
+                        <h2>Зоны работы</h2>
+                        <p class="backup-description">
+                            Выберите районы Буэнос-Айреса, в которые вы доставляете заказы.
+                            Отмеченные районы выделяются на карте фирменным терракотовым
+                            цветом и публикуются на странице «Зоны работы».
+                            Список и карта используют одни и те же данные, поэтому всегда
+                            совпадают. Изменения появятся на сайте после сохранения настроек.
+                            Пока настройка не сохранена, включены все районы.
+                        </p>
+                    </div>
+                    <div class="coverage-editor">
+                        <div class="coverage-editor-panel">
+                            <div class="coverage-editor-toolbar">
+                                <p class="coverage-editor-count" id="settings-coverage-count">Загружаем районы…</p>
+                                <div class="coverage-editor-actions">
+                                    <button type="button" class="secondary-button" id="settings-coverage-all">
+                                        Выбрать все
+                                    </button>
+                                    <button type="button" class="secondary-button" id="settings-coverage-none">
+                                        Снять все
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="coverage-editor-list" id="settings-coverage-list" aria-busy="true"></div>
+                        </div>
+                        <div class="coverage-editor-preview">
+                            <p class="coverage-preview-title">Предпросмотр карты</p>
+                            <div class="coverage-preview-map" id="settings-coverage-preview" aria-busy="true"></div>
+                            <p class="hint">
+                                Предпросмотр показывает текущий выбор. Он обновляется сразу,
+                                но публикуется только после нажатия «Сохранить настройки».
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="settings-actions">
                     <button class="primary-button" type="submit" id="settings-save-button">
                         Сохранить настройки
@@ -4615,6 +4712,13 @@ function renderSettingsPageContent(settings) {
         lead: pageContent.querySelector("#setting-gallery-lead")
     };
     const galleryCopyResetButton = pageContent.querySelector("#settings-gallery-copy-reset");
+    const coverageCopyFields = {
+        eyebrow: pageContent.querySelector("#setting-coverage-eyebrow"),
+        title: pageContent.querySelector("#setting-coverage-title"),
+        lead: pageContent.querySelector("#setting-coverage-lead"),
+        outsideNote: pageContent.querySelector("#setting-coverage-outside-note")
+    };
+    const coverageCopyResetButton = pageContent.querySelector("#settings-coverage-copy-reset");
     const saveButton = pageContent.querySelector("#settings-save-button");
     let hasLogo = Boolean(settings.logo_url);
     let hasHeroPhoto = Boolean(settings.hero_photo_url);
@@ -4793,6 +4897,145 @@ function renderSettingsPageContent(settings) {
 
     renderContactsEditor();
 
+    const coverageListEditor = pageContent.querySelector("#settings-coverage-list");
+    const coverageCount = pageContent.querySelector("#settings-coverage-count");
+    const coverageAllButton = pageContent.querySelector("#settings-coverage-all");
+    const coverageNoneButton = pageContent.querySelector("#settings-coverage-none");
+    const coveragePreview = pageContent.querySelector("#settings-coverage-preview");
+    const coverageMapCore = window.FoodServiceCoverageMap;
+    let coverageData = null;
+    let coverageCatalog = [];
+    let coverageSelected = new Set();
+    let coverageReady = false;
+
+    function coverageDraft() {
+        return coverageCatalog
+            .map((zone) => zone.id)
+            .filter((id) => coverageSelected.has(id));
+    }
+
+    function updateCoverageCount() {
+        if (!coverageCount) {
+            return;
+        }
+        coverageCount.textContent = coverageReady
+            ? `Выбрано: ${coverageSelected.size} из ${coverageCatalog.length}`
+            : "Загружаем районы…";
+    }
+
+    function syncCoverageControls() {
+        if (!coverageListEditor) {
+            return;
+        }
+
+        coverageListEditor.querySelectorAll("[data-coverage-zone]").forEach((input) => {
+            input.checked = coverageSelected.has(input.dataset.coverageZone);
+        });
+        updateCoverageCount();
+
+        if (coverageMapCore && coverageData && coveragePreview) {
+            coverageMapCore.setSelected(coveragePreview, coverageDraft(), coverageData);
+        }
+    }
+
+    function renderCoverageEditor() {
+        if (!coverageListEditor) {
+            return;
+        }
+
+        coverageListEditor.setAttribute("aria-busy", "false");
+        coverageListEditor.innerHTML = coverageCatalog.map((zone) => `
+            <label class="coverage-option">
+                <input
+                    type="checkbox"
+                    data-coverage-zone="${escapeHtml(zone.id)}"
+                    ${coverageSelected.has(zone.id) ? "checked" : ""}
+                >
+                <span>${escapeHtml(zone.name)}</span>
+            </label>
+        `).join("");
+        updateCoverageCount();
+    }
+
+    function setCoverageControls(value) {
+        if (!coverageMapCore || !coverageData) {
+            return;
+        }
+
+        coverageSelected = coverageMapCore.selectedFrom(
+            Array.isArray(value?.coverage_zones) ? value.coverage_zones : null,
+            coverageData
+        );
+        syncCoverageControls();
+    }
+
+    const coverageReadyPromise = (async () => {
+        if (!coverageMapCore || !coveragePreview || !coverageListEditor) {
+            if (coverageCount) {
+                coverageCount.textContent = "Не удалось загрузить карту районов.";
+            }
+            return;
+        }
+
+        try {
+            coverageData = await coverageMapCore.load();
+            coverageCatalog = coverageData.zones;
+            coverageSelected = coverageMapCore.selectedFrom(
+                Array.isArray(settings.coverage_zones) ? settings.coverage_zones : null,
+                coverageData
+            );
+            coverageReady = true;
+            renderCoverageEditor();
+            coveragePreview.setAttribute("aria-busy", "false");
+            await coverageMapCore.render(coveragePreview, coverageDraft(), {
+                label: "Предпросмотр зон обслуживания Буэнос-Айреса",
+                interactive: false
+            });
+        } catch (error) {
+            coverageReady = false;
+            if (coverageCount) {
+                coverageCount.textContent = "Не удалось загрузить карту районов.";
+            }
+            coverageListEditor.innerHTML = `
+                <p class="hint">Проверьте соединение и обновите страницу.</p>
+            `;
+        }
+    })();
+
+    coverageListEditor.addEventListener("change", (event) => {
+        const input = event.target.closest("[data-coverage-zone]");
+        if (!input || !coverageReady) {
+            return;
+        }
+
+        if (input.checked) {
+            coverageSelected.add(input.dataset.coverageZone);
+        } else {
+            coverageSelected.delete(input.dataset.coverageZone);
+        }
+        updateCoverageCount();
+
+        if (coverageMapCore && coverageData && coveragePreview) {
+            coverageMapCore.setSelected(coveragePreview, coverageDraft(), coverageData);
+        }
+    });
+
+    coverageAllButton.addEventListener("click", () => {
+        if (!coverageReady) {
+            return;
+        }
+        coverageSelected = new Set(coverageCatalog.map((zone) => zone.id));
+        syncCoverageControls();
+    });
+
+    coverageNoneButton.addEventListener("click", () => {
+        if (!coverageReady) {
+            return;
+        }
+        coverageSelected = new Set();
+        syncCoverageControls();
+    });
+
     function setLogoControls(value) {
         hasLogo = Boolean(value.logo_url);
 
@@ -4861,6 +5104,18 @@ function renderSettingsPageContent(settings) {
     }
 
     setGalleryCopyControls(settings.gallery_copy);
+
+    function setCoverageCopyControls(value) {
+        const copy = value && typeof value === "object" ? value : {};
+        const read = (key) => typeof copy[key] === "string" ? copy[key] : "";
+
+        coverageCopyFields.eyebrow.value = read("eyebrow");
+        coverageCopyFields.title.value = read("title");
+        coverageCopyFields.lead.value = read("lead");
+        coverageCopyFields.outsideNote.value = read("outside_note");
+    }
+
+    setCoverageCopyControls(settings.coverage_copy);
 
     logoUploadButton.addEventListener("click", () => {
         logoInput.click();
@@ -5042,6 +5297,32 @@ function renderSettingsPageContent(settings) {
         }
     });
 
+    coverageCopyResetButton.addEventListener("click", async () => {
+        if (!window.confirm(
+            "Восстановить исходные тексты страницы «Зоны работы»? " +
+            "Все ваши изменения этих текстов будут удалены."
+        )) {
+            return;
+        }
+
+        coverageCopyResetButton.disabled = true;
+        coverageCopyResetButton.textContent = "Восстанавливаем…";
+
+        try {
+            const updated = await api("/api/admin/settings", {
+                method: "PUT",
+                body: JSON.stringify({ reset_coverage_copy: true })
+            });
+            setCoverageCopyControls(updated.coverage_copy);
+            toast("Исходные тексты страницы «Зоны работы» восстановлены.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            coverageCopyResetButton.disabled = false;
+            coverageCopyResetButton.textContent = "Восстановить исходные тексты";
+        }
+    });
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
@@ -5050,36 +5331,52 @@ function renderSettingsPageContent(settings) {
             return;
         }
 
+        // Let the local barrio list finish loading so a quick submit cannot
+        // silently overwrite the saved coverage with an empty selection.
+        await coverageReadyPromise;
+
         saveButton.disabled = true;
         saveButton.textContent = "Сохраняем…";
 
         try {
+            const payload = {
+                brand_name: brandName.value,
+                show_prices: showPrices.checked,
+                currency: currency.value,
+                show_logo: showLogo.checked,
+                contacts: preparedContacts,
+                hero_copy: {
+                    eyebrow: heroCopyFields.eyebrow.value,
+                    title: heroCopyFields.title.value,
+                    title_accent: heroCopyFields.titleAccent.value,
+                    lead: heroCopyFields.lead.value,
+                    point_1: heroCopyFields.point1.value,
+                    point_2: heroCopyFields.point2.value,
+                    point_3: heroCopyFields.point3.value,
+                    badge_label: heroCopyFields.badgeLabel.value,
+                    badge_text: heroCopyFields.badgeText.value
+                },
+                gallery_copy: {
+                    eyebrow: galleryCopyFields.eyebrow.value,
+                    title: galleryCopyFields.title.value,
+                    title_accent: galleryCopyFields.titleAccent.value,
+                    lead: galleryCopyFields.lead.value
+                },
+                coverage_copy: {
+                    eyebrow: coverageCopyFields.eyebrow.value,
+                    title: coverageCopyFields.title.value,
+                    lead: coverageCopyFields.lead.value,
+                    outside_note: coverageCopyFields.outsideNote.value
+                }
+            };
+
+            if (coverageReady) {
+                payload.coverage_zones = coverageDraft();
+            }
+
             const updated = await api("/api/admin/settings", {
                 method: "PUT",
-                body: JSON.stringify({
-                    brand_name: brandName.value,
-                    show_prices: showPrices.checked,
-                    currency: currency.value,
-                    show_logo: showLogo.checked,
-                    contacts: preparedContacts,
-                    hero_copy: {
-                        eyebrow: heroCopyFields.eyebrow.value,
-                        title: heroCopyFields.title.value,
-                        title_accent: heroCopyFields.titleAccent.value,
-                        lead: heroCopyFields.lead.value,
-                        point_1: heroCopyFields.point1.value,
-                        point_2: heroCopyFields.point2.value,
-                        point_3: heroCopyFields.point3.value,
-                        badge_label: heroCopyFields.badgeLabel.value,
-                        badge_text: heroCopyFields.badgeText.value
-                    },
-                    gallery_copy: {
-                        eyebrow: galleryCopyFields.eyebrow.value,
-                        title: galleryCopyFields.title.value,
-                        title_accent: galleryCopyFields.titleAccent.value,
-                        lead: galleryCopyFields.lead.value
-                    }
-                })
+                body: JSON.stringify(payload)
             });
 
             brandName.value = updated.brand_name;
@@ -5089,6 +5386,8 @@ function renderSettingsPageContent(settings) {
             setHeroControls(updated);
             setHeroCopyControls(updated.hero_copy);
             setGalleryCopyControls(updated.gallery_copy);
+            setCoverageCopyControls(updated.coverage_copy);
+            setCoverageControls(updated);
             contactDraft = Array.isArray(updated.contacts)
                 ? updated.contacts.map((contact) => ({
                     name: String(contact?.name ?? ""),

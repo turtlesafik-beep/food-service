@@ -140,6 +140,12 @@ func InitSchema(db *sql.DB) error {
 		-- Only administrator overrides of the gallery title block are stored
 		-- here. The original gallery texts are code constants as well.
 		gallery_copy_json TEXT NOT NULL DEFAULT '',
+		-- Only administrator overrides of the coverage page heading block are
+		-- stored here. The original coverage texts are code constants as well.
+		coverage_copy_json TEXT NOT NULL DEFAULT '',
+		-- Served barrio identifiers from the local Buenos Aires coverage data.
+		-- An empty value means "not configured yet" (all zones served).
+		coverage_json TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -294,6 +300,22 @@ func InitSchema(db *sql.DB) error {
 		"TEXT NOT NULL DEFAULT ''",
 	); err != nil {
 		return fmt.Errorf("add site_settings.gallery_copy_json column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"coverage_copy_json",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.coverage_copy_json column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"coverage_json",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.coverage_json column: %w", err)
 	}
 
 	// Gallery videos reuse the photo table. The two columns are additive:
