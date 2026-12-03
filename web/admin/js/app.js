@@ -9,6 +9,10 @@ const themeToggle = document.querySelector("[data-theme-toggle]");
 const themeColorMeta = document.querySelector('meta[name="theme-color"]');
 
 const THEME_STORAGE_KEY = "tatiana-admin-theme";
+const THEME_TRANSITION_CLASS = "theme-transition";
+const THEME_TRANSITION_MS = 400;
+
+let themeTransitionTimer = 0;
 
 function currentTheme() {
     return document.documentElement.dataset.theme === "light" ? "light" : "dark";
@@ -61,11 +65,42 @@ function initTheme() {
     applyTheme(storedTheme === "light" ? "light" : "dark", false);
 }
 
+function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+function switchTheme(theme) {
+    const commit = () => applyTheme(theme);
+
+    if (prefersReducedMotion()) {
+        commit();
+        return;
+    }
+
+    // Перекрёстное затухание сглаживает всю страницу, включая градиенты,
+    // которые нельзя анимировать через CSS-переменные.
+    if (typeof document.startViewTransition === "function") {
+        document.startViewTransition(commit);
+        return;
+    }
+
+    // Фолбэк для браузеров без View Transitions: на время переключения
+    // включаем transition для цветов и убираем класс, когда анимация закончится.
+    const root = document.documentElement;
+    root.classList.add(THEME_TRANSITION_CLASS);
+    commit();
+
+    window.clearTimeout(themeTransitionTimer);
+    themeTransitionTimer = window.setTimeout(() => {
+        root.classList.remove(THEME_TRANSITION_CLASS);
+    }, THEME_TRANSITION_MS);
+}
+
 initTheme();
 
 if (themeToggle) {
     themeToggle.addEventListener("click", () => {
-        applyTheme(currentTheme() === "light" ? "dark" : "light");
+        switchTheme(currentTheme() === "light" ? "dark" : "light");
     });
 }
 
