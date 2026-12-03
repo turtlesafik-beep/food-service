@@ -23,14 +23,25 @@
         return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
     }
 
-    function formatMoney(value, currency) {
-        const number = Number(value) || 0;
-        const format = CURRENCY_FORMATS[currency] || CURRENCY_FORMATS.RUB;
-        return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
+    // The Spanish storefront targets Argentina, so prices use es-AR grouping
+    // (12.500,50) instead of the Russian space-separated format.
+    function localeFor(language) {
+        const value = String(language || "").toLowerCase();
+        return value === "es" || value.startsWith("es-") ? "es-AR" : "ru-RU";
     }
 
-    function formatPrice(value, currency) {
-        return hasPrice(value) ? formatMoney(value, currency) : "Стоимость уточняется";
+    function formatMoney(value, currency, language) {
+        const number = Number(value) || 0;
+        const format = CURRENCY_FORMATS[normalizeCurrency(currency)] || CURRENCY_FORMATS.RUB;
+        const activeLanguage = language ||
+            (global.FoodServiceLang && global.FoodServiceLang.current());
+        return `${format.prefix}${number.toLocaleString(localeFor(activeLanguage))}${format.suffix}`;
+    }
+
+    function formatPrice(value, currency, unknownText, language) {
+        return hasPrice(value)
+            ? formatMoney(value, currency, language)
+            : (typeof unknownText === "string" ? unknownText : "Стоимость уточняется");
     }
 
     // Accepts either the raw localStorage string or an already parsed value.

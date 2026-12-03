@@ -62,18 +62,24 @@ var businessTables = []tableSpec{
 		columns: []string{
 			"id", "token_hash", "token", "customer_name",
 			"customer_phone", "comment", "created_at",
+			"show_prices", "currency", "total",
 		},
 	},
 	{
 		name: "order_items",
 		columns: []string{
-			"id", "order_id", "dish_id", "dish_name",
-			"weight_grams", "quantity", "unit_price",
+			"id", "order_id", "dish_id", "dish_name", "description",
+			"weight_grams", "quantity", "unit_price", "line_total",
 		},
 	},
 	{
 		name:    "order_ingredients",
 		columns: []string{"id", "order_item_id", "ingredient_name", "unit", "quantity"},
+	},
+	{
+		name:     "order_ingredient_checks",
+		columns:  []string{"id", "order_id", "ingredient_name", "unit", "created_at"},
+		optional: true,
 	},
 	{
 		name:     "gallery_photos",
@@ -105,38 +111,90 @@ func quoteIdent(name string) string {
 func schemaFingerprint(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) (string, error) {
-	return schemaFingerprintCustom(ctx, q, nil, nil)
+	return schemaFingerprintCustom(ctx, q, nil, nil, nil)
 }
 
-// legacySchemaFingerprint ignores the gallery table. It is used only to accept
-// archives created before the gallery existed and to compare their schema with
-// the current application without treating the additive table as a mismatch.
-func legacySchemaFingerprint(ctx context.Context, q interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}) (string, error) {
-	return schemaFingerprintCustom(ctx, q, map[string]bool{"gallery_photos": true}, nil)
+// orderSnapshotColumns are additive order columns introduced with the
+// immutable order snapshot. Archives created before the feature do not have
+// them; they are ignored when comparing such an archive with the current
+// schema.
+var orderSnapshotColumns = map[string]map[string]bool{
+	"orders": {
+		"show_prices": true,
+		"currency":    true,
+		"total":       true,
+	},
+	"order_items": {
+		"description": true,
+		"line_total":  true,
+	},
 }
 
-// legacyGallerySchemaFingerprint treats gallery_photos as the pre-video table.
-// Archives created before videos existed carry that fingerprint and must stay
-// restorable after kind/video_filename were added.
-func legacyGallerySchemaFingerprint(ctx context.Context, q interface {
+// archiveHasOrderSnapshot reports whether an archive database contains the
+// complete immutable-order feature. Partial schemas are treated as legacy so a
+// half-applied feature never blocks a restore.
+func archiveHasOrderSnapshot(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) (bool, error) {
+	for table, columns := range orderSnapshotColumns {
+		for column := range columns {
+			exists, err := columnExists(ctx, q, table, column)
+			if err != nil {
+				return false, err
+			}
+			if !exists {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// schemaProfile projects the current schema to the feature set an archive was
+// created with. This keeps older archives restorable after additive columns or
+// tables were introduced.
+type schemaProfile struct {
+	excludeGallery          bool
+	legacyGallery           bool
+	excludeOrderSnapshot    bool
+	excludeIngredientChecks bool
+}
+
+func (p schemaProfile) fingerprint(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) (string, error) {
-	return schemaFingerprintCustom(ctx, q, nil, map[string][]columnInfo{
-		"gallery_photos": {
-			{name: "id", typ: "INTEGER"},
-			{name: "filename", typ: "TEXT"},
-			{name: "description", typ: "TEXT"},
-			{name: "created_at", typ: "TEXT"},
-			{name: "sort_order", typ: "INTEGER"},
-		},
-	})
+	excluded := make(map[string]bool)
+	if p.excludeGallery {
+		excluded["gallery_photos"] = true
+	}
+	if p.excludeIngredientChecks {
+		excluded["order_ingredient_checks"] = true
+	}
+
+	var overrides map[string][]columnInfo
+	if p.legacyGallery {
+		overrides = map[string][]columnInfo{
+			"gallery_photos": {
+				{name: "id", typ: "INTEGER"},
+				{name: "filename", typ: "TEXT"},
+				{name: "description", typ: "TEXT"},
+				{name: "created_at", typ: "TEXT"},
+				{name: "sort_order", typ: "INTEGER"},
+			},
+		}
+	}
+
+	var excludedColumns map[string]map[string]bool
+	if p.excludeOrderSnapshot {
+		excludedColumns = orderSnapshotColumns
+	}
+
+	return schemaFingerprintCustom(ctx, q, excluded, overrides, excludedColumns)
 }
 
 func schemaFingerprintCustom(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, excluded map[string]bool, overrides map[string][]columnInfo) (string, error) {
+}, excluded map[string]bool, overrides map[string][]columnInfo, excludedColumns map[string]map[string]bool) (string, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT name
 		FROM sqlite_master
@@ -182,9 +240,18 @@ func schemaFingerprintCustom(ctx context.Context, q interface {
 			}
 		}
 
+		skipColumns := excludedColumns[table]
+		filtered := make([]columnInfo, 0, len(columns))
+		for _, column := range columns {
+			if skipColumns[column.name] {
+				continue
+			}
+			filtered = append(filtered, column)
+		}
+
 		builder.WriteString(table)
 		builder.WriteByte('(')
-		for i, column := range columns {
+		for i, column := range filtered {
 			if i > 0 {
 				builder.WriteByte(',')
 			}

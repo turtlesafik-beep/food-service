@@ -17,17 +17,24 @@ import (
 // ResolveHeroCopy merges the two layers field by field. A missing override uses
 // the original text, while an explicitly empty override hides that element on
 // the public page. The original constants are never modified or removed.
+//
+// Like the administrator-entered values, every built-in default stores the
+// Russian text and its Spanish translation in one "Russian | Spanish" string.
+// LocalizeHeroCopy splits it for the public endpoint, so a fresh installation is
+// already translated without an administrator edit.
 const (
-	DefaultHeroEyebrow     = "Домашняя кухня · готовим с душой"
-	DefaultHeroTitle       = "Вкусная еда,"
-	DefaultHeroTitleAccent = "как дома"
+	DefaultHeroEyebrow     = "Домашняя кухня · готовим с душой | Cocina casera · hecha con cariño"
+	DefaultHeroTitle       = "Вкусная еда, | Comida deliciosa,"
+	DefaultHeroTitleAccent = "как дома | como en casa"
 	DefaultHeroLead        = "Спокойный домашний вкус, понятный состав и аккуратная подача. " +
-		"Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов."
-	DefaultHeroPoint1     = "Свежие продукты"
-	DefaultHeroPoint2     = "Понятный состав"
-	DefaultHeroPoint3     = "Готовим под заказ"
-	DefaultHeroBadgeLabel = "Сегодня"
-	DefaultHeroBadgeText  = "Готовим под заказ"
+		"Выберите блюда, отправьте заказ — а мы соберём для вас точный список продуктов. | " +
+		"Un sabor casero y equilibrado, una composición clara y una presentación cuidada. " +
+		"Elegí los platos, enviá tu pedido y nosotros prepararemos una lista exacta de productos para vos."
+	DefaultHeroPoint1     = "Свежие продукты | Productos frescos"
+	DefaultHeroPoint2     = "Понятный состав | Composición clara"
+	DefaultHeroPoint3     = "Готовим под заказ | Cocinamos a pedido"
+	DefaultHeroBadgeLabel = "Сегодня | Hoy"
+	DefaultHeroBadgeText  = "Готовим под заказ | Cocinamos a pedido"
 
 	// MaxHeroCopyFieldLength keeps a single text field reasonably small. The
 	// public block is a short welcome section, not a content page.
@@ -37,7 +44,8 @@ const (
 // DefaultHeroCopy is the immutable set of original welcome block texts. It
 // intentionally duplicates the fallback markup in web/index.html: the HTML
 // keeps working without JavaScript, while the Go constants stay the authoritative
-// defaults for the API and for the admin reset action.
+// defaults for the API and for the admin reset action. Each value is bilingual,
+// matching the stored administrator format.
 var DefaultHeroCopy = HeroCopy{
 	Eyebrow:     DefaultHeroEyebrow,
 	Title:       DefaultHeroTitle,

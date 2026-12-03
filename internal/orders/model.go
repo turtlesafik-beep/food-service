@@ -1,5 +1,14 @@
 package orders
 
+// Public order limits. They are enforced on the server before an order is
+// written to the database; the browser values are only a convenience.
+const (
+	MaxOrderRequestBytes  = 1 << 20 // 1 MiB
+	MaxOrderItems         = 500
+	MaxItemQuantity       = 1000
+	MaxCustomerNameLength = 100
+)
+
 type CreateOrderRequest struct {
 	CustomerName  string           `json:"customer_name"`
 	CustomerPhone string           `json:"customer_phone"`
@@ -20,19 +29,23 @@ type CreateOrderResult struct {
 type OrderResponse struct {
 	OrderID     int64             `json:"order_id"`
 	CreatedAt   string            `json:"created_at"`
+	ShowPrices  bool              `json:"show_prices"`
+	Currency    string            `json:"currency"`
 	Items       []OrderItem       `json:"items"`
 	Ingredients []OrderIngredient `json:"ingredients"`
-	// Total is nil when at least one ordered dish had no known price. A nil
-	// total must never be rendered as zero.
+	// Total is frozen with the order. It is nil when prices were hidden at
+	// checkout or at least one ordered dish had no known price. A nil total
+	// must never be rendered as zero.
 	Total *int64 `json:"total"`
 }
 
 type OrderItem struct {
 	DishName    string `json:"dish_name"`
+	Description string `json:"description"`
 	WeightGrams *int   `json:"weight_grams"`
 	Quantity    int    `json:"quantity"`
 	// UnitPrice and LineTotal are nil when the dish had no known price when
-	// the order was placed.
+	// the order was placed, or when prices were hidden at checkout.
 	UnitPrice *int64 `json:"unit_price"`
 	LineTotal *int64 `json:"line_total"`
 }
@@ -41,6 +54,15 @@ type OrderIngredient struct {
 	Name     string  `json:"name"`
 	Unit     string  `json:"unit"`
 	Quantity float64 `json:"quantity"`
+	// Checked is shared shopping state stored separately from the immutable
+	// order snapshot. Everyone opening the order link sees the same marks.
+	Checked bool `json:"checked"`
+}
+
+type UpdateIngredientCheckRequest struct {
+	Name    string `json:"name"`
+	Unit    string `json:"unit"`
+	Checked bool   `json:"checked"`
 }
 
 type AdminOrder struct {
@@ -50,6 +72,8 @@ type AdminOrder struct {
 	CustomerPhone string `json:"customer_phone"`
 	Token         string `json:"token"`
 	ItemCount     int    `json:"item_count"`
+	ShowPrices    bool   `json:"show_prices"`
+	Currency      string `json:"currency"`
 	Total         *int64 `json:"total"`
 }
 
@@ -60,6 +84,8 @@ type AdminOrderResponse struct {
 	CustomerPhone string            `json:"customer_phone"`
 	Comment       string            `json:"comment"`
 	Token         string            `json:"token"`
+	ShowPrices    bool              `json:"show_prices"`
+	Currency      string            `json:"currency"`
 	Items         []OrderItem       `json:"items"`
 	Ingredients   []OrderIngredient `json:"ingredients"`
 	Total         *int64            `json:"total"`

@@ -15,4 +15,10 @@ var (
 
 	ErrInvalidGalleryCopy = errors.New("Некорректный текст приветственного блока галереи.")
 	ErrGalleryTextTooLong = errors.New("Текст приветственного блока галереи слишком длинный.")
+
+	ErrInvalidCoverageCopy = errors.New("Некорректный текст приветственного блока страницы зон работы.")
+	ErrCoverageTextTooLong = errors.New("Текст приветственного блока страницы зон работы слишком длинный.")
+
+	ErrInvalidCoverageZone  = errors.New("Некорректный район в зонах обслуживания.")
+	ErrTooManyCoverageZones = errors.New("Можно выбрать не больше 64 районов.")
 )

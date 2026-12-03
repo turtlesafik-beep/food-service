@@ -22,7 +22,14 @@ func Path() string {
 }
 
 func DSN(path string) string {
-	return "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	// _txlock=immediate makes database/sql take the write lock when a
+	// transaction begins. Order writes read site_settings before inserting;
+	// with SQLite's default deferred begin that read could not be upgraded to
+	// a write if another transaction committed in between, and SQLite returned
+	// SQLITE_BUSY immediately without honouring busy_timeout. Immediate
+	// transactions wait for the writer instead, so simultaneous checkouts are
+	// queued rather than rejected.
+	return "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
 }
 
 func Connect() (*sql.DB, error) {

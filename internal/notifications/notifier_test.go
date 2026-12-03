@@ -84,7 +84,7 @@ func seedDish(t *testing.T, db *sql.DB) int64 {
 func testOrderRequest(dishID int64) orders.CreateOrderRequest {
 	return orders.CreateOrderRequest{
 		CustomerName:  "Илья",
-		CustomerPhone: "+70000000000",
+		CustomerPhone: "+79991234567",
 		Comment:       "",
 		Items: []orders.OrderItemInput{
 			{DishID: dishID, Quantity: 2},
@@ -97,7 +97,7 @@ func seedOrderWithOutbox(t *testing.T, db *sql.DB, recipients []int64) int64 {
 
 	result, err := db.Exec(
 		`INSERT INTO orders (token_hash, token, customer_name, customer_phone, comment)
-		 VALUES ('hash', 'token', 'Илья', '+70000000000', 'Без лука')`,
+		 VALUES ('hash', 'token', 'Илья', '+79991234567', 'Без лука')`,
 	)
 	if err != nil {
 		t.Fatalf("insert order: %v", err)

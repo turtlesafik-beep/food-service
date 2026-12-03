@@ -73,7 +73,14 @@ func InitSchema(db *sql.DB) error {
 		customer_name TEXT NOT NULL DEFAULT '',
 		customer_phone TEXT NOT NULL DEFAULT '',
 		comment TEXT NOT NULL DEFAULT '',
-		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		-- Price visibility and currency are frozen with the order. Changing
+		-- site_settings later must not alter an already placed order.
+		show_prices INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1)),
+		currency TEXT NOT NULL DEFAULT 'RUB',
+		-- NULL means the order has no trustworthy total: prices were hidden,
+		-- or at least one ordered dish had no known price.
+		total INTEGER CHECK(total >= 0)
 	);
 
 	CREATE TABLE IF NOT EXISTS order_items (
@@ -81,10 +88,13 @@ func InitSchema(db *sql.DB) error {
 		order_id INTEGER NOT NULL,
 		dish_id INTEGER,
 		dish_name TEXT NOT NULL,
+		description TEXT NOT NULL DEFAULT '',
 		weight_grams INTEGER,
 		quantity REAL NOT NULL CHECK(quantity > 0),
 		-- NULL means the dish had no known price when the order was placed.
 		unit_price INTEGER CHECK(unit_price >= 0),
+		-- Frozen cost of the whole position at checkout time.
+		line_total INTEGER CHECK(line_total >= 0),
 		FOREIGN KEY (order_id) REFERENCES orders(id),
 		FOREIGN KEY (dish_id) REFERENCES dishes(id)
 	);
@@ -96,6 +106,18 @@ func InitSchema(db *sql.DB) error {
 		unit TEXT NOT NULL,
 		quantity REAL NOT NULL CHECK(quantity > 0),
 		FOREIGN KEY (order_item_id) REFERENCES order_items(id)
+	);
+
+	-- Shopping marks are operational state shared by everyone who opens the
+	-- order link. A row exists only while the ingredient is marked as bought.
+	CREATE TABLE IF NOT EXISTS order_ingredient_checks (
+		id INTEGER PRIMARY KEY,
+		order_id INTEGER NOT NULL,
+		ingredient_name TEXT NOT NULL,
+		unit TEXT NOT NULL,
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+		UNIQUE(order_id, ingredient_name, unit)
 	);
 
 	-- Global public site settings. The table always contains exactly one row.
@@ -118,6 +140,12 @@ func InitSchema(db *sql.DB) error {
 		-- Only administrator overrides of the gallery title block are stored
 		-- here. The original gallery texts are code constants as well.
 		gallery_copy_json TEXT NOT NULL DEFAULT '',
+		-- Only administrator overrides of the coverage page heading block are
+		-- stored here. The original coverage texts are code constants as well.
+		coverage_copy_json TEXT NOT NULL DEFAULT '',
+		-- Served barrio identifiers from the local Buenos Aires coverage data.
+		-- An empty value means "not configured yet" (all zones served).
+		coverage_json TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -174,10 +202,14 @@ func InitSchema(db *sql.DB) error {
 		ON order_items(order_id);
 	CREATE INDEX IF NOT EXISTS idx_order_ingredients_order_item_id
 		ON order_ingredients(order_item_id);
+	CREATE INDEX IF NOT EXISTS idx_order_ingredient_checks_order_id
+		ON order_ingredient_checks(order_id);
 	CREATE INDEX IF NOT EXISTS idx_notification_outbox_due
 		ON notification_outbox(status, next_attempt_at);
 	CREATE INDEX IF NOT EXISTS idx_orders_customer_phone
 		ON orders(customer_phone);
+	CREATE INDEX IF NOT EXISTS idx_orders_created_at
+		ON orders(created_at);
 	CREATE INDEX IF NOT EXISTS idx_categories_menu_type
 		ON categories(menu_type);
 	CREATE INDEX IF NOT EXISTS idx_dish_categories_dish_id
@@ -269,6 +301,22 @@ func InitSchema(db *sql.DB) error {
 	); err != nil {
 		return fmt.Errorf("add site_settings.gallery_copy_json column: %w", err)
 	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"coverage_copy_json",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.coverage_copy_json column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"coverage_json",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.coverage_json column: %w", err)
+	}
 
 	// Gallery videos reuse the photo table. The two columns are additive:
 	// existing photographs read as kind=photo with no video file.
@@ -292,6 +340,23 @@ func InitSchema(db *sql.DB) error {
 	// CREATE TABLE IF NOT EXISTS не добавляет новые колонки в уже существующую БД.
 	if err := ensureColumn(db, "orders", "token", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return fmt.Errorf("add orders.token column: %w", err)
+	}
+	// The order snapshot is additive: existing orders keep their stored prices
+	// and receive the historical default that prices were visible.
+	if err := ensureColumn(db, "orders", "show_prices", "INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1))"); err != nil {
+		return fmt.Errorf("add orders.show_prices column: %w", err)
+	}
+	if err := ensureColumn(db, "orders", "currency", "TEXT NOT NULL DEFAULT 'RUB'"); err != nil {
+		return fmt.Errorf("add orders.currency column: %w", err)
+	}
+	if err := ensureColumn(db, "orders", "total", "INTEGER CHECK(total >= 0)"); err != nil {
+		return fmt.Errorf("add orders.total column: %w", err)
+	}
+	if err := ensureColumn(db, "order_items", "description", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("add order_items.description column: %w", err)
+	}
+	if err := ensureColumn(db, "order_items", "line_total", "INTEGER CHECK(line_total >= 0)"); err != nil {
+		return fmt.Errorf("add order_items.line_total column: %w", err)
 	}
 	if err := ensureColumn(db, "dishes", "photo_url", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return fmt.Errorf("add dishes.photo_url column: %w", err)
@@ -557,9 +622,11 @@ func migrateNullablePriceColumns(db *sql.DB) error {
 				order_id INTEGER NOT NULL,
 				dish_id INTEGER,
 				dish_name TEXT NOT NULL,
+				description TEXT NOT NULL DEFAULT '',
 				weight_grams INTEGER,
 				quantity REAL NOT NULL CHECK(quantity > 0),
 				unit_price INTEGER CHECK(unit_price >= 0),
+				line_total INTEGER CHECK(line_total >= 0),
 				FOREIGN KEY (order_id) REFERENCES orders(id),
 				FOREIGN KEY (dish_id) REFERENCES dishes(id)
 			)
@@ -568,10 +635,12 @@ func migrateNullablePriceColumns(db *sql.DB) error {
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO order_items_nullable_price (
-				id, order_id, dish_id, dish_name, weight_grams, quantity, unit_price
+				id, order_id, dish_id, dish_name, description, weight_grams,
+				quantity, unit_price, line_total
 			)
 			SELECT
-				id, order_id, dish_id, dish_name, weight_grams, quantity, unit_price
+				id, order_id, dish_id, dish_name, description, weight_grams,
+				quantity, unit_price, line_total
 			FROM order_items
 		`); err != nil {
 			return err

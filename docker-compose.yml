@@ -11,6 +11,10 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      DB_PATH: ${DB_PATH:-}
+      TMP_DIR: ${TMP_DIR:-}
+      BACKUP_MAX_BYTES: ${BACKUP_MAX_BYTES:-}
+      UPLOAD_DIR: ${UPLOAD_DIR:-}
     volumes:
       - ./data:/app/data
     expose:
@@ -27,4 +31,3 @@ services:
       - ./web:/usr/share/nginx/html:ro
     depends_on:
       - app
-

@@ -8,9 +8,12 @@ data/
 *.db-wal
 
 .env
+.env.*
+deploy/config.yml
 
 # Локальная конфигурация Nginx и данные certbot не нужны в Docker build context
 nginx/default.local.conf
+nginx/runtime/
 certbot/
 
 README.md

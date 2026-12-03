@@ -302,6 +302,9 @@ func (s *Service) extractAndValidate(
 	if err := validateGalleryCopy(archiveManifest.GalleryCopy); err != nil {
 		return nil, err
 	}
+	if err := validateCoverageCopy(archiveManifest.CoverageCopy); err != nil {
+		return nil, err
+	}
 
 	if err := s.validateDatabaseFile(ctx, dbPath, photos, galleryPhotos, archiveManifest); err != nil {
 		return nil, err
@@ -499,6 +502,20 @@ func validateGalleryCopy(galleryCopy *settings.GalleryCopyOverrides) error {
 	return nil
 }
 
+// validateCoverageCopy accepts a missing object for archives created before the
+// coverage heading block became editable. When overrides are present, the same
+// limits as the admin editor apply so a hand-edited archive cannot inject
+// oversized data.
+func validateCoverageCopy(coverageCopy *settings.CoverageCopyOverrides) error {
+	if coverageCopy == nil {
+		return nil
+	}
+	if err := settings.ValidateCoverageCopyOverrides(*coverageCopy); err != nil {
+		return fmt.Errorf("%w: некорректный текст приветственного блока страницы зон работы: %v", ErrBadArchive, err)
+	}
+	return nil
+}
+
 func comparePhotos(expected []photoInfo, actual map[string]photoInfo, valid func(string) bool) error {
 	if len(expected) != len(actual) {
 		return fmt.Errorf("%w: количество файлов не совпадает", ErrBadArchive)
@@ -553,6 +570,37 @@ func (s *Service) validateDatabaseFile(
 		return err
 	}
 
+	// Project both schemas to the feature set the archive was created with.
+	// Additive gallery, order-snapshot columns and the ingredient-check table
+	// must not make older archives impossible to restore.
+	hasOrderSnapshot, err := archiveHasOrderSnapshot(ctx, db)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	profile := schemaProfile{
+		excludeOrderSnapshot: !hasOrderSnapshot,
+	}
+
+	archiveHasIngredientChecks, err := tableExists(ctx, db, "order_ingredient_checks")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	profile.excludeIngredientChecks = !archiveHasIngredientChecks
+
+	archiveHasGallery, err := tableExists(ctx, db, "gallery_photos")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	if !archiveHasGallery {
+		profile.excludeGallery = true
+	} else {
+		archiveHasVideoColumns, err := columnExists(ctx, db, "gallery_photos", "video_filename")
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrBadArchive, err)
+		}
+		profile.legacyGallery = !archiveHasVideoColumns
+	}
+
 	fingerprint, err := schemaFingerprint(ctx, db)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)
@@ -561,49 +609,19 @@ func (s *Service) validateDatabaseFile(
 		return fmt.Errorf("%w: схема базы не совпадает с манифестом", ErrIncompatible)
 	}
 
-	// Archives created before the gallery existed have no gallery_photos
-	// table. Compare both sides without that additive table so they remain
-	// restorable, while new archives still require the full current schema.
-	archiveHasGallery, err := tableExists(ctx, db, "gallery_photos")
+	// Compare the archive with the running application using the feature set
+	// the archive was created with, so additive columns and tables remain
+	// backward compatible.
+	archiveFingerprint, err := profile.fingerprint(ctx, db)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)
 	}
-	if archiveHasGallery {
-		archiveHasVideoColumns, err := columnExists(ctx, db, "gallery_photos", "video_filename")
-		if err != nil {
-			return fmt.Errorf("%w: %v", ErrBadArchive, err)
-		}
-		if archiveHasVideoColumns {
-			currentFingerprint, err := schemaFingerprint(ctx, s.cfg.DB)
-			if err != nil {
-				return fmt.Errorf("read current schema: %w", err)
-			}
-			if !strings.EqualFold(fingerprint, currentFingerprint) {
-				return fmt.Errorf("%w: схема архива не совпадает с текущей схемой приложения", ErrIncompatible)
-			}
-		} else {
-			// Archives created before videos have the old gallery columns.
-			// Compare them with the current schema projected to those columns.
-			currentLegacyGallery, err := legacyGallerySchemaFingerprint(ctx, s.cfg.DB)
-			if err != nil {
-				return fmt.Errorf("read current schema: %w", err)
-			}
-			if !strings.EqualFold(fingerprint, currentLegacyGallery) {
-				return fmt.Errorf("%w: схема архива без видео не совпадает с текущей схемой приложения", ErrIncompatible)
-			}
-		}
-	} else {
-		archiveLegacy, err := legacySchemaFingerprint(ctx, db)
-		if err != nil {
-			return fmt.Errorf("%w: %v", ErrBadArchive, err)
-		}
-		currentLegacy, err := legacySchemaFingerprint(ctx, s.cfg.DB)
-		if err != nil {
-			return fmt.Errorf("read current schema: %w", err)
-		}
-		if !strings.EqualFold(archiveLegacy, currentLegacy) {
-			return fmt.Errorf("%w: схема старого архива не совпадает с текущей схемой приложения", ErrIncompatible)
-		}
+	currentFingerprint, err := profile.fingerprint(ctx, s.cfg.DB)
+	if err != nil {
+		return fmt.Errorf("read current schema: %w", err)
+	}
+	if !strings.EqualFold(archiveFingerprint, currentFingerprint) {
+		return fmt.Errorf("%w: схема архива не совпадает с текущей схемой приложения", ErrIncompatible)
 	}
 
 	counts, err := businessCounts(ctx, db)

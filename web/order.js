@@ -1,6 +1,151 @@
 "use strict";
 
 const root = document.querySelector("#order-root");
+const langCore = window.FoodServiceLang;
+
+// Static order page copy only. Dish names, ingredients and every other value
+// stored with the order are never translated or rewritten here. The language
+// itself comes from the shared lang-core.js choice used by the rest of the site.
+const ORDER_TEXT = {
+    ru: {
+        pageTitle: "Ваш заказ",
+        backToMenu: "В меню",
+        loading: "Загружаем заказ…",
+        footer: "Домашняя кухня · Tatiana al sabor",
+        backHome: "на главную",
+        orderBrand: "Заказ",
+        orderTitle: "Ваш заказ",
+        orderNumber: "Номер заказа",
+        dishes: "Блюда",
+        dishColumn: "Блюдо",
+        priceColumn: "Цена",
+        quantityColumn: "Кол-во",
+        totalColumn: "Сумма",
+        total: "Итого",
+        productsTitle: "Продукты, которые нужно купить",
+        productsNote: "Отмечайте купленные продукты — галочки сохранятся и будут видны на всех устройствах.",
+        noProducts: "Для этого заказа продукты не требуются.",
+        linkTitle: "Ссылка на заказ",
+        copy: "Копировать",
+        linkNote: "Сохраните эту ссылку — по ней заказ можно открыть снова.",
+        printPdf: "Печать / Сохранить PDF",
+        copyLink: "Скопировать ссылку",
+        copied: "Скопировано",
+        linkCopied: "Ссылка скопирована",
+        copyPrompt: "Скопируйте ссылку вручную:",
+        retry: "Обновить",
+        priceOnRequest: "Стоимость уточняется",
+        weightGrams: "г",
+        unitG: "г",
+        unitMl: "мл",
+        unitPcs: "шт.",
+        errorIncompleteTitle: "Ссылка неполная",
+        errorIncompleteText: "Откройте ссылку на заказ из сообщения или скопируйте её полностью.",
+        errorNotFoundTitle: "Заказ не найден",
+        errorNotFoundText: "Проверьте ссылку. Возможно, она скопирована не полностью.",
+        errorLoadTitle: "Не удалось загрузить заказ",
+        errorLoadStatus: "Сервер вернул ошибку {status}. Попробуйте обновить страницу.",
+        errorLoadNetwork: "Проверьте подключение к интернету и обновите страницу."
+    },
+    es: {
+        pageTitle: "Tu pedido",
+        backToMenu: "Ir al menú",
+        loading: "Cargando el pedido…",
+        footer: "Cocina casera · Tatiana al sabor",
+        backHome: "al inicio",
+        orderBrand: "Pedido",
+        orderTitle: "Tu pedido",
+        orderNumber: "Número de pedido",
+        dishes: "Platos",
+        dishColumn: "Plato",
+        priceColumn: "Precio",
+        quantityColumn: "Cant.",
+        totalColumn: "Importe",
+        total: "Total",
+        productsTitle: "Productos que tenés que comprar",
+        productsNote: "Marcá los productos que hayas comprado; las casillas se guardarán y se verán en todos los dispositivos.",
+        noProducts: "Este pedido no requiere productos.",
+        linkTitle: "Enlace del pedido",
+        copy: "Copiar",
+        linkNote: "Guardá este enlace para volver a abrir el pedido.",
+        printPdf: "Imprimir / Guardar PDF",
+        copyLink: "Copiar enlace",
+        copied: "Copiado",
+        linkCopied: "Enlace copiado",
+        copyPrompt: "Copiá el enlace manualmente:",
+        retry: "Actualizar",
+        priceOnRequest: "Precio a consultar",
+        weightGrams: "g",
+        unitG: "g",
+        unitMl: "ml",
+        unitPcs: "u.",
+        errorIncompleteTitle: "Enlace incompleto",
+        errorIncompleteText: "Abrí el enlace del pedido desde el mensaje o copiá el enlace completo.",
+        errorNotFoundTitle: "Pedido no encontrado",
+        errorNotFoundText: "Revisá el enlace. Es posible que no se haya copiado por completo.",
+        errorLoadTitle: "No se pudo cargar el pedido",
+        errorLoadStatus: "El servidor devolvió el error {status}. Intentá actualizar la página.",
+        errorLoadNetwork: "Revisá tu conexión a internet y actualizá la página."
+    }
+};
+
+let currentLanguage = langCore.current();
+langCore.applyDocument(currentLanguage);
+
+function orderText(key, replacements = {}) {
+    const dictionary = ORDER_TEXT[currentLanguage] || ORDER_TEXT.ru;
+    const value = dictionary[key] ?? ORDER_TEXT.ru[key] ?? "";
+
+    return Object.entries(replacements).reduce(
+        (text, [name, replacement]) => text.replaceAll(`{${name}}`, replacement),
+        value
+    );
+}
+
+function currentLocale() {
+    return currentLanguage === "es" ? "es-AR" : "ru-RU";
+}
+
+function hasCyrillic(value) {
+    return /[\u0400-\u04FF]/.test(value);
+}
+
+// The order response is an immutable snapshot of the values that were stored
+// when the order was placed. Some of those values use the public site's
+// explicit "Russian | Spanish" format, so only the displayed copy is localized
+// here. A lone "|" inside a normal name is not treated as a translation
+// separator: the delimiter must be " | " and the two parts must look like the
+// Russian/Spanish pair used by the site. The response object, the database row
+// and the historical prices stay intact.
+function localizeStoredText(value) {
+    const text = String(value ?? "");
+    const separator = text.indexOf(" | ");
+
+    if (separator < 0) {
+        return text;
+    }
+
+    const russian = text.slice(0, separator).trim();
+    const spanish = text.slice(separator + 3).trim();
+
+    if (russian === "" || spanish === "" ||
+        !hasCyrillic(russian) || hasCyrillic(spanish)) {
+        return text;
+    }
+
+    return currentLanguage === "es" ? spanish : russian;
+}
+
+function applyStaticCopy() {
+    document.documentElement.lang = currentLanguage;
+    document.title = `${orderText("pageTitle")} — Tatiana al sabor`;
+
+    document.querySelectorAll("[data-order-text]").forEach((element) => {
+        element.textContent = orderText(element.dataset.orderText);
+    });
+
+    updateBrand();
+}
 
 const CURRENCY_FORMATS = {
     RUB: { prefix: "", suffix: " ₽" },
@@ -24,8 +169,6 @@ function normalizeCurrency(value) {
 
 const state = {
     settings: {
-        showPrices: true,
-        currency: "RUB",
         brandName: DEFAULT_BRAND_NAME,
         logoUrl: "",
         showLogo: false
@@ -33,13 +176,14 @@ const state = {
 };
 
 const UNIT_LABELS = {
-    g: "г",
-    ml: "мл",
-    pcs: "шт"
+    g: "unitG",
+    ml: "unitMl",
+    pcs: "unitPcs"
 };
 
 function unitLabel(unit) {
-    return UNIT_LABELS[unit] || unit;
+    const key = UNIT_LABELS[unit];
+    return key ? orderText(key) : unit;
 }
 
 function escapeHtml(value) {
@@ -55,23 +199,22 @@ function hasPrice(value) {
     return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 }
 
-function formatMoney(value) {
+function formatMoney(value, currency) {
     const number = Number(value) || 0;
-    const format = CURRENCY_FORMATS[state.settings.currency] || CURRENCY_FORMATS.RUB;
-    return `${format.prefix}${number.toLocaleString("ru-RU")}${format.suffix}`;
+    const format = CURRENCY_FORMATS[normalizeCurrency(currency)] || CURRENCY_FORMATS.RUB;
+    return `${format.prefix}${number.toLocaleString(currentLocale())}${format.suffix}`;
 }
 
-function formatPrice(value) {
-    return hasPrice(value) ? formatMoney(value) : "Стоимость уточняется";
-}
-
-function showPrices() {
-    return state.settings.showPrices !== false;
+function formatPrice(value, currency) {
+    return hasPrice(value) ? formatMoney(value, currency) : orderText("priceOnRequest");
 }
 
 async function loadSettings() {
     try {
-        const response = await fetch("/api/settings", { cache: "no-store" });
+        const response = await fetch(
+            `/api/settings?lang=${encodeURIComponent(currentLanguage)}`,
+            { cache: "no-store" }
+        );
 
         if (!response.ok) {
             return;
@@ -83,8 +226,6 @@ async function loadSettings() {
         }
 
         state.settings = {
-            showPrices: data.show_prices !== false,
-            currency: normalizeCurrency(data.currency),
             brandName: normalizeBrandName(data.brand_name),
             logoUrl: typeof data.logo_url === "string" ? data.logo_url : "",
             showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== ""
@@ -106,7 +247,7 @@ function updateBrand() {
 
     const brandLink = document.querySelector("[data-brand-link]");
     if (brandLink) {
-        brandLink.setAttribute("aria-label", `${brandName} — на главную`);
+        brandLink.setAttribute("aria-label", `${brandName} — ${orderText("backHome")}`);
     }
 
     const mark = document.querySelector("[data-brand-mark]");
@@ -144,7 +285,7 @@ function updateBrand() {
 }
 
 function formatQuantity(value) {
-    return (Number(value) || 0).toLocaleString("ru-RU", {
+    return (Number(value) || 0).toLocaleString(currentLocale(), {
         maximumFractionDigits: 3
     });
 }
@@ -164,7 +305,7 @@ function formatDate(value) {
         return value;
     }
 
-    return date.toLocaleString("ru-RU", {
+    return date.toLocaleString(currentLocale(), {
         day: "2-digit",
         month: "long",
         year: "numeric",
@@ -212,7 +353,7 @@ function showError(title, message) {
         <div class="order-error">
             <h1>${escapeHtml(title)}</h1>
             <p>${escapeHtml(message)}</p>
-            <button class="order-button" type="button" id="retry-button">Обновить</button>
+            <button class="order-button" type="button" id="retry-button">${escapeHtml(orderText("retry"))}</button>
         </div>
     `;
 
@@ -223,42 +364,61 @@ function showError(title, message) {
 }
 
 function renderOrder(order, token) {
-    const pricesVisible = showPrices();
+    // Price visibility and currency come from the saved order snapshot, never
+    // from the current site settings. Changing them later must not rewrite an
+    // already placed order.
+    const pricesVisible = order.show_prices !== false;
+    const currency = normalizeCurrency(order.currency);
 
     const items = order.items.map((item) => `
         <tr>
             <td>
-                <div class="order-item-name">${escapeHtml(item.dish_name)}</div>
-                ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} г</div>` : ""}
+                <div class="order-item-name">${escapeHtml(localizeStoredText(item.dish_name))}</div>
+                ${item.description ? `<div class="order-item-description">${escapeHtml(localizeStoredText(item.description))}</div>` : ""}
+                ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} ${escapeHtml(orderText("weightGrams"))}</div>` : ""}
             </td>
-            ${pricesVisible ? `<td class="num">${formatPrice(item.unit_price)}</td>` : ""}
-            <td class="num">${item.quantity}</td>
-            ${pricesVisible ? `<td class="num">${formatPrice(item.line_total)}</td>` : ""}
+            ${pricesVisible ? `<td class="num" data-label="${escapeHtml(orderText("priceColumn"))}">${formatPrice(item.unit_price, currency)}</td>` : ""}
+            <td class="num" data-label="${escapeHtml(orderText("quantityColumn"))}">${item.quantity}</td>
+            ${pricesVisible ? `<td class="num" data-label="${escapeHtml(orderText("totalColumn"))}">${formatPrice(item.line_total, currency)}</td>` : ""}
         </tr>
     `).join("");
 
-    const storageKey = `food-order-${token}-checked`;
-    let checked = new Set();
+    // Older versions kept the marks only in this browser. Migrate them to the
+    // shared server state once, so a device that was used before the update
+    // does not lose its already placed checkmarks.
+    const legacyStorageKey = `food-order-${token}-checked`;
+    let legacyChecked = [];
 
     try {
-        checked = new Set(JSON.parse(localStorage.getItem(storageKey) || "[]"));
+        const parsed = JSON.parse(localStorage.getItem(legacyStorageKey) || "[]");
+        if (Array.isArray(parsed)) {
+            legacyChecked = parsed.filter((key) => typeof key === "string");
+        }
     } catch (error) {
-        checked = new Set();
+        legacyChecked = [];
     }
 
+    const serverChecked = new Set(
+        order.ingredients
+            .filter((ingredient) => ingredient.checked)
+            .map((ingredient) => `${ingredient.name}|${ingredient.unit}`)
+    );
+    const legacyPending = legacyChecked.filter((key) => !serverChecked.has(key));
+    const legacyPendingSet = new Set(legacyPending);
+
     const sortedIngredients = [...order.ingredients].sort((a, b) =>
-        a.name.localeCompare(b.name, "ru")
+        localizeStoredText(a.name).localeCompare(localizeStoredText(b.name), currentLocale())
     );
 
     const ingredients = sortedIngredients.map((ingredient) => {
         const key = `${ingredient.name}|${ingredient.unit}`;
-        const isChecked = checked.has(key) ? "checked" : "";
+        const isChecked = ingredient.checked || legacyPendingSet.has(key);
 
         return `
             <li class="shopping-item">
                 <label>
-                    <input type="checkbox" data-key="${escapeHtml(key)}" ${isChecked}>
-                    <span class="shopping-name">${escapeHtml(ingredient.name)}</span>
+                    <input type="checkbox" data-name="${escapeHtml(ingredient.name)}" data-unit="${escapeHtml(ingredient.unit)}" ${isChecked ? "checked" : ""}>
+                    <span class="shopping-name">${escapeHtml(localizeStoredText(ingredient.name))}</span>
                     <span class="shopping-quantity">${formatQuantity(ingredient.quantity)} ${unitLabel(ingredient.unit)}</span>
                 </label>
             </li>
@@ -271,26 +431,26 @@ function renderOrder(order, token) {
         <article class="order-card">
             <header class="order-header">
                 <div>
-                    <div class="order-brand">Заказ</div>
-                    <h1 class="order-title">Ваш заказ</h1>
+                    <div class="order-brand">${escapeHtml(orderText("orderBrand"))}</div>
+                    <h1 class="order-title">${escapeHtml(orderText("orderTitle"))}</h1>
                     <p class="order-subtitle">${formatDate(order.created_at)}</p>
                 </div>
                 <div class="order-number">
-                    Номер заказа
+                    ${escapeHtml(orderText("orderNumber"))}
                     <strong>#${order.order_id}</strong>
                 </div>
             </header>
 
             <section class="order-section">
-                <h2>Блюда</h2>
+                <h2>${escapeHtml(orderText("dishes"))}</h2>
                 <div class="order-table-wrap">
                     <table class="order-table">
                         <thead>
                             <tr>
-                                <th>Блюдо</th>
-                                ${pricesVisible ? `<th class="num">Цена</th>` : ""}
-                                <th class="num">Кол-во</th>
-                                ${pricesVisible ? `<th class="num">Сумма</th>` : ""}
+                                <th>${escapeHtml(orderText("dishColumn"))}</th>
+                                ${pricesVisible ? `<th class="num">${escapeHtml(orderText("priceColumn"))}</th>` : ""}
+                                <th class="num">${escapeHtml(orderText("quantityColumn"))}</th>
+                                ${pricesVisible ? `<th class="num">${escapeHtml(orderText("totalColumn"))}</th>` : ""}
                             </tr>
                         </thead>
                         <tbody>
@@ -300,35 +460,35 @@ function renderOrder(order, token) {
                 </div>
                 ${pricesVisible ? `
                     <div class="order-total">
-                        Итого
-                        <strong>${formatPrice(order.total)}</strong>
+                        ${escapeHtml(orderText("total"))}
+                        <strong>${formatPrice(order.total, currency)}</strong>
                     </div>
                 ` : ""}
             </section>
 
             <section class="order-section">
-                <h2>Продукты, которые нужно купить</h2>
+                <h2>${escapeHtml(orderText("productsTitle"))}</h2>
                 ${ingredients
                     ? `<ul class="shopping-list">${ingredients}</ul>
-                       <p class="order-note">Отмечайте купленные продукты — галочки сохранятся в этом браузере.</p>`
-                    : `<p class="order-note">Для этого заказа продукты не требуются.</p>`}
+                       <p class="order-note">${escapeHtml(orderText("productsNote"))}</p>`
+                    : `<p class="order-note">${escapeHtml(orderText("noProducts"))}</p>`}
             </section>
 
             <section class="order-section order-link-section">
-                <h2>Ссылка на заказ</h2>
+                <h2>${escapeHtml(orderText("linkTitle"))}</h2>
                 <div class="order-link-box">
                     <a href="${escapeHtml(currentLink)}">${escapeHtml(currentLink)}</a>
-                    <button class="order-button" type="button" id="copy-link">Копировать</button>
+                    <button class="order-button" type="button" id="copy-link">${escapeHtml(orderText("copy"))}</button>
                 </div>
-                <p class="order-note">Сохраните эту ссылку — по ней заказ можно открыть снова.</p>
+                <p class="order-note">${escapeHtml(orderText("linkNote"))}</p>
             </section>
 
             <div class="order-actions">
                 <button class="order-button order-button-primary" type="button" id="print-order">
-                    Печать / Сохранить PDF
+                    ${escapeHtml(orderText("printPdf"))}
                 </button>
                 <button class="order-button" type="button" id="copy-link-bottom">
-                    Скопировать ссылку
+                    ${escapeHtml(orderText("copyLink"))}
                 </button>
             </div>
         </article>
@@ -340,14 +500,14 @@ function renderOrder(order, token) {
         const bottomButton = root.querySelector("#copy-link-bottom");
 
         if (copied) {
-            if (button) button.textContent = "Скопировано";
-            if (bottomButton) bottomButton.textContent = "Ссылка скопирована";
+            if (button) button.textContent = orderText("copied");
+            if (bottomButton) bottomButton.textContent = orderText("linkCopied");
             window.setTimeout(() => {
-                if (button) button.textContent = "Копировать";
-                if (bottomButton) bottomButton.textContent = "Скопировать ссылку";
+                if (button) button.textContent = orderText("copy");
+                if (bottomButton) bottomButton.textContent = orderText("copyLink");
             }, 2500);
         } else {
-            window.prompt("Скопируйте ссылку вручную:", currentLink);
+            window.prompt(orderText("copyPrompt"), currentLink);
         }
     };
 
@@ -360,32 +520,97 @@ function renderOrder(order, token) {
 
     const checkboxes = root.querySelectorAll(".shopping-item input[type='checkbox']");
 
-    checkboxes.forEach((checkbox) => {
-        checkbox.addEventListener("change", () => {
-            const current = new Set();
-
-            checkboxes.forEach((item) => {
-                if (item.checked) {
-                    current.add(item.dataset.key);
-                }
-            });
-
-            try {
-                localStorage.setItem(storageKey, JSON.stringify([...current]));
-            } catch (error) {
-                // Приватный режим или переполнение хранилища — галочки просто не сохранятся.
+    async function saveIngredientCheck(name, unit, checked) {
+        const response = await fetch(
+            `/api/orders/${encodeURIComponent(token)}/ingredients/checked`,
+            {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, unit, checked }),
+                cache: "no-store"
             }
+        );
+
+        if (!response.ok) {
+            const error = new Error(`status ${response.status}`);
+            error.status = response.status;
+            throw error;
+        }
+    }
+
+    checkboxes.forEach((checkbox) => {
+        let pending = Promise.resolve();
+
+        checkbox.addEventListener("change", () => {
+            const checked = checkbox.checked;
+            const name = checkbox.dataset.name;
+            const unit = checkbox.dataset.unit;
+
+            // Serialize requests for one checkbox so fast toggling cannot let
+            // an older request overwrite the latest state on the server.
+            pending = pending
+                .catch(() => {})
+                .then(() => saveIngredientCheck(name, unit, checked))
+                .catch(() => {
+                    // Сервер не принял отметку — возвращаем галочку в
+                    // известное состояние, чтобы она не выглядела сохранённой.
+                    if (checkbox.checked === checked) {
+                        checkbox.checked = !checked;
+                    }
+                });
         });
     });
+
+    if (legacyPending.length > 0) {
+        Promise.allSettled(legacyPending.map((key) => {
+            const separator = key.lastIndexOf("|");
+            if (separator <= 0) {
+                return Promise.resolve();
+            }
+
+            const name = key.slice(0, separator);
+            const unit = key.slice(separator + 1);
+            if (!name || !unit) {
+                return Promise.resolve();
+            }
+
+            return saveIngredientCheck(name, unit, true).catch((error) => {
+                // Ингредиент мог исчезнуть из старого локального списка —
+                // такую отметку переносить некуда.
+                if (error.status !== 404) {
+                    throw error;
+                }
+            });
+        })).then((results) => {
+            if (results.every((result) => result.status === "fulfilled")) {
+                try {
+                    localStorage.removeItem(legacyStorageKey);
+                } catch (error) {
+                    // Приватный режим — старые локальные отметки просто
+                    // останутся до следующего открытия.
+                }
+            }
+        });
+    } else {
+        try {
+            localStorage.removeItem(legacyStorageKey);
+        } catch (error) {
+            // Хранилище недоступно — удалять нечего.
+        }
+    }
 }
 
 async function main() {
+    applyStaticCopy();
+    if (window.FoodServiceLangBoot) {
+        window.FoodServiceLangBoot.reveal();
+    }
     await loadSettings();
 
     const token = getToken();
 
     if (!token) {
-        showError("Ссылка неполная", "Откройте ссылку на заказ из сообщения или скопируйте её полностью.");
+        showError(orderText("errorIncompleteTitle"), orderText("errorIncompleteText"));
         return;
     }
 
@@ -393,19 +618,22 @@ async function main() {
         const response = await fetch(`/api/orders/${encodeURIComponent(token)}`, { cache: "no-store" });
 
         if (response.status === 404) {
-            showError("Заказ не найден", "Проверьте ссылку. Возможно, она скопирована не полностью.");
+            showError(orderText("errorNotFoundTitle"), orderText("errorNotFoundText"));
             return;
         }
 
         if (!response.ok) {
-            showError("Не удалось загрузить заказ", `Сервер вернул ошибку ${response.status}. Попробуйте обновить страницу.`);
+            showError(
+                orderText("errorLoadTitle"),
+                orderText("errorLoadStatus", { status: response.status })
+            );
             return;
         }
 
         const order = await response.json();
         renderOrder(order, token);
     } catch (error) {
-        showError("Не удалось загрузить заказ", "Проверьте подключение к интернету и обновите страницу.");
+        showError(orderText("errorLoadTitle"), orderText("errorLoadNetwork"));
     }
 }
 

@@ -1,0 +1,387 @@
+---
+# Deploy food-service and configure Let's Encrypt HTTPS.
+# Bootstrap используется только если Nginx не может стартовать с сертификатом.
+
+- name: Validate deployment variables
+  ansible.builtin.assert:
+    that:
+      - vps_ip | default('') | length > 0
+      - food_service_domain | default('') | length > 0
+      - (app_env | default({})).ADMIN_PASSWORD | default('') | length > 0
+      - (app_env | default({})).ADMIN_PASSWORD | default('') != 'CHANGE_ME'
+    fail_msg: "Заполните обязательные поля в deploy/config.yml."
+    quiet: true
+
+- name: Define paths and Compose arguments
+  ansible.builtin.set_fact:
+    food_service_compose_args:
+      - "{{ food_service_docker_binary }}"
+      - compose
+      - --project-name
+      - "{{ food_service_compose_project_name }}"
+      - --project-directory
+      - "{{ food_service_root }}"
+      - -f
+      - "{{ food_service_root }}/docker-compose.yml"
+      - -f
+      - "{{ food_service_root }}/compose.production.yaml"
+    food_service_cert_file: "{{ food_service_letsencrypt_dir }}/live/{{ food_service_domain }}/fullchain.pem"
+    food_service_cert_key_file: "{{ food_service_letsencrypt_dir }}/live/{{ food_service_domain }}/privkey.pem"
+    food_service_backup_dir: "{{ food_service_letsencrypt_backup_root }}/{{ ansible_date_time.iso8601_basic_short }}"
+    food_service_cert_renew_before_seconds: "{{ food_service_cert_renew_before_days | int * 86400 }}"
+    food_service_app_env: "{{ food_service_root }}/.env"
+
+- name: Build Certbot contact arguments
+  ansible.builtin.set_fact:
+    food_service_certbot_contact_args: >-
+      {{
+        (['--email', food_service_letsencrypt_email] | list)
+        if (food_service_letsencrypt_email | length > 0)
+        else (['--register-unsafely-without-email'] | list)
+      }}
+
+- name: Ensure application and Let's Encrypt directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group | default(item.owner) }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ food_service_root }}", owner: "{{ deploy_user }}", mode: "0755" }
+    - { path: "{{ food_service_data_root }}", owner: "{{ deploy_user }}", mode: "0755" }
+    - { path: "{{ food_service_database_dir }}", owner: "{{ app_uid }}", group: "{{ app_gid }}", mode: "0755" }
+    - { path: "{{ food_service_uploads_dir }}", owner: "{{ app_uid }}", group: "{{ app_gid }}", mode: "0755" }
+    - { path: "{{ food_service_letsencrypt_dir }}", owner: root, mode: "0755" }
+    - { path: "{{ food_service_certbot_webroot }}", owner: root, mode: "0755" }
+    - { path: "{{ food_service_certbot_webroot }}/.well-known/acme-challenge", owner: root, mode: "0755" }
+    - { path: "{{ food_service_letsencrypt_backup_root }}", owner: root, mode: "0700" }
+
+# Проект передаётся с локальной машины, из каталога которого запущен Makefile.
+# Git на VPS не нужен: исходники, Dockerfile, Compose-файлы, Ansible-роли и
+# шаблоны Nginx копируются напрямую. Постоянные данные и локальные секреты
+# исключены и не перезаписываются.
+- name: Transfer local project to server
+  ansible.posix.synchronize:
+    src: "{{ food_service_source_root }}/"
+    dest: "{{ food_service_root }}/"
+    mode: push
+    archive: true
+    delete: true
+    rsync_opts:
+      - "--exclude=/.git/"
+      - "--exclude=/.env"
+      - "--exclude=/.env.*"
+      - "--exclude=/deploy/config.yml"
+      - "--exclude=/data/"
+      - "--exclude=/certbot/"
+      - "--exclude=/nginx/runtime/"
+      - "--exclude=*.db"
+      - "--exclude=*.db-shm"
+      - "--exclude=*.db-wal"
+      - "--exclude=/.vscode/"
+      - "--exclude=/.idea/"
+  become: false
+
+- name: Ensure Nginx runtime directory exists
+  ansible.builtin.file:
+    path: "{{ food_service_nginx_runtime_dir }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0755"
+
+- name: Verify ports 80/443 are free or owned by food-service nginx
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      for port in 80 443; do
+        containers=$("{{ food_service_docker_binary }}" ps --filter "publish=$port" --format '{% raw %}{{.Names}}{% endraw %}')
+        foreign=$(printf '%s\n' "$containers" | grep -vx '{{ food_service_nginx_container }}' | grep -v '^$' || true)
+        if [ -n "$foreign" ]; then
+          echo "port $port is used by foreign container(s): $foreign"
+          exit 1
+        fi
+        listeners=$(ss -H -ltn "sport = :$port")
+        if [ -n "$listeners" ] && ! printf '%s\n' "$containers" | grep -qx '{{ food_service_nginx_container }}'; then
+          echo "port $port is occupied by a foreign process"
+          exit 1
+        fi
+      done
+    executable: /bin/bash
+  changed_when: false
+  check_mode: false
+
+- name: Inspect certificate and private key
+  ansible.builtin.shell:
+    cmd: |
+      set -u
+      cert="{{ food_service_cert_file }}"
+      key="{{ food_service_cert_key_file }}"
+      if [ ! -r "$cert" ] || [ ! -r "$key" ]; then echo missing; exit 0; fi
+      openssl x509 -in "$cert" -noout >/dev/null 2>&1 || echo unparseable
+      openssl x509 -in "$cert" -noout -checkhost "{{ food_service_domain }}" >/dev/null 2>&1 || echo wrong_domain
+      openssl x509 -in "$cert" -noout -checkend 0 >/dev/null 2>&1 || echo expired
+      openssl x509 -in "$cert" -noout -checkend "{{ food_service_cert_renew_before_seconds }}" >/dev/null 2>&1 || echo renewal_due
+      cert_pub=$(openssl x509 -in "$cert" -pubkey -noout 2>/dev/null) || true
+      key_pub=$(openssl pkey -in "$key" -pubout 2>/dev/null) || true
+      if [ -z "$cert_pub" ] || [ "$cert_pub" != "$key_pub" ]; then echo key_mismatch; fi
+    executable: /bin/bash
+  register: food_service_cert_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Derive certificate state
+  ansible.builtin.set_fact:
+    food_service_bootstrap_needed: >-
+      {{
+        ('missing' in food_service_cert_probe.stdout_lines)
+        or ('unparseable' in food_service_cert_probe.stdout_lines)
+        or ('key_mismatch' in food_service_cert_probe.stdout_lines)
+      }}
+    food_service_cert_wrong_domain: "{{ 'wrong_domain' in food_service_cert_probe.stdout_lines }}"
+    food_service_cert_needs_renewal: >-
+      {{
+        ('expired' in food_service_cert_probe.stdout_lines)
+        or ('renewal_due' in food_service_cert_probe.stdout_lines)
+      }}
+    food_service_certbot_needed: >-
+      {{
+        ('missing' in food_service_cert_probe.stdout_lines)
+        or ('unparseable' in food_service_cert_probe.stdout_lines)
+        or ('key_mismatch' in food_service_cert_probe.stdout_lines)
+        or ('wrong_domain' in food_service_cert_probe.stdout_lines)
+        or ('expired' in food_service_cert_probe.stdout_lines)
+        or ('renewal_due' in food_service_cert_probe.stdout_lines)
+      }}
+
+- name: Select Nginx configuration for this run
+  ansible.builtin.set_fact:
+    food_service_active_nginx_conf: >-
+      {{
+        food_service_bootstrap_nginx_conf
+        if (food_service_bootstrap_needed | bool)
+        else food_service_https_nginx_conf
+      }}
+
+- name: Generate application .env from deploy/config.yml
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ food_service_app_env }}"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0600"
+    backup: true
+  no_log: true
+
+- name: Render production Nginx configurations
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ food_service_nginx_runtime_dir }}/{{ item.dest }}"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+  loop:
+    - { src: nginx-default.conf.j2, dest: "{{ food_service_https_nginx_conf }}" }
+    - { src: nginx-default.bootstrap.conf.j2, dest: "{{ food_service_bootstrap_nginx_conf }}" }
+  register: food_service_nginx_templates
+
+- name: Ensure application container is running
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['up', '-d', '--build', 'app'] }}"
+
+- name: Move unusable Let's Encrypt lineage to backup
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      backup="{{ food_service_backup_dir }}"
+      mkdir -p "$backup"
+      for p in "live/{{ food_service_domain }}" "archive/{{ food_service_domain }}" "renewal/{{ food_service_domain }}.conf"; do
+        if [ -e "{{ food_service_letsencrypt_dir }}/$p" ] || [ -L "{{ food_service_letsencrypt_dir }}/$p" ]; then
+          mkdir -p "$backup/$(dirname "$p")"
+          mv "{{ food_service_letsencrypt_dir }}/$p" "$backup/$p"
+        fi
+      done
+  when: food_service_bootstrap_needed | bool
+
+- name: Start Nginx with bootstrap configuration
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['up', '-d', '--force-recreate', 'nginx'] }}"
+  when: food_service_bootstrap_needed | bool
+
+- name: Ensure Nginx is running
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['up', '-d', 'nginx'] }}"
+  when: not (food_service_bootstrap_needed | bool)
+
+# runtime/default.conf подключён в контейнер как отдельный файл bind mount.
+# Ansible.template заменяет файл через rename, поэтому работающий контейнер
+# продолжает видеть старый inode. Пересоздание подхватывает новый конфиг.
+- name: Recreate Nginx when configuration changed
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['up', '-d', '--force-recreate', 'nginx'] }}"
+  when:
+    - not (food_service_bootstrap_needed | bool)
+    - food_service_nginx_templates.changed | bool
+
+- name: Validate Nginx configuration after template update
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['exec', '-T', 'nginx', 'nginx', '-t'] }}"
+  when:
+    - not (food_service_bootstrap_needed | bool)
+    - food_service_nginx_templates.changed | bool
+
+- name: Reload Nginx after template update
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['exec', '-T', 'nginx', 'nginx', '-s', 'reload'] }}"
+  when:
+    - not (food_service_bootstrap_needed | bool)
+    - food_service_nginx_templates.changed | bool
+
+- name: Verify public ACME HTTP-01 path
+  when: food_service_certbot_needed | bool
+  block:
+    - name: Create temporary ACME preflight file
+      ansible.builtin.copy:
+        dest: "{{ food_service_certbot_webroot }}/.well-known/acme-challenge/food-service-preflight"
+        content: "{{ ansible_date_time.epoch }}\n"
+        owner: root
+        group: root
+        mode: "0644"
+    - name: Fetch temporary ACME preflight file through public HTTP
+      ansible.builtin.uri:
+        url: "http://{{ food_service_domain }}/.well-known/acme-challenge/food-service-preflight"
+        status_code: 200
+      register: food_service_acme_preflight
+      until: food_service_acme_preflight.status | default(0) == 200
+      retries: 10
+      delay: 2
+      delegate_to: localhost
+      become: false
+  always:
+    - name: Remove temporary ACME preflight file
+      ansible.builtin.file:
+        path: "{{ food_service_certbot_webroot }}/.well-known/acme-challenge/food-service-preflight"
+        state: absent
+
+- name: Issue certificate in bootstrap mode
+  ansible.builtin.command:
+    argv: >-
+      {{ food_service_compose_args
+         + ['--profile', 'tools', 'run', '--rm', 'certbot', 'certonly',
+            '--webroot', '-w', food_service_certbot_webroot_container,
+            '--cert-name', food_service_domain, '-d', food_service_domain,
+            '--agree-tos', '--no-eff-email', '--non-interactive']
+         + food_service_certbot_contact_args }}
+  when: food_service_bootstrap_needed | bool
+
+- name: Replace certificate that does not match the domain
+  ansible.builtin.command:
+    argv: >-
+      {{ food_service_compose_args
+         + ['--profile', 'tools', 'run', '--rm', 'certbot', 'certonly',
+            '--webroot', '-w', food_service_certbot_webroot_container,
+            '--cert-name', food_service_domain, '-d', food_service_domain,
+            '--agree-tos', '--no-eff-email', '--non-interactive', '--force-renewal']
+         + food_service_certbot_contact_args }}
+  when:
+    - not (food_service_bootstrap_needed | bool)
+    - food_service_cert_wrong_domain | bool
+
+- name: Renew certificate
+  ansible.builtin.command:
+    argv: >-
+      {{ food_service_compose_args
+         + ['--profile', 'tools', 'run', '--rm', 'certbot', 'renew',
+            '--cert-name', food_service_domain,
+            '--webroot', '-w', food_service_certbot_webroot_container,
+            '--quiet', '--no-random-sleep-on-renew', '--non-interactive'] }}
+  when:
+    - not (food_service_bootstrap_needed | bool)
+    - not (food_service_cert_wrong_domain | bool)
+    - food_service_cert_needs_renewal | bool
+
+- name: Verify certificate after Certbot
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      cert="{{ food_service_cert_file }}"
+      key="{{ food_service_cert_key_file }}"
+      openssl x509 -in "$cert" -noout -checkhost "{{ food_service_domain }}" >/dev/null
+      openssl x509 -in "$cert" -noout -checkend "{{ food_service_cert_renew_before_seconds }}" >/dev/null
+      cert_pub=$(openssl x509 -in "$cert" -pubkey -noout)
+      key_pub=$(openssl pkey -in "$key" -pubout)
+      [ "$cert_pub" = "$key_pub" ]
+    executable: /bin/bash
+  changed_when: false
+  when: food_service_certbot_needed | bool
+
+- name: Select HTTPS Nginx configuration after certificate update
+  ansible.builtin.set_fact:
+    food_service_active_nginx_conf: "{{ food_service_https_nginx_conf }}"
+  when: food_service_bootstrap_needed | bool
+
+- name: Update application .env with HTTPS Nginx configuration
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ food_service_app_env }}"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0600"
+    backup: true
+  no_log: true
+  when: food_service_bootstrap_needed | bool
+
+- name: Validate HTTPS Nginx configuration before switching
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['run', '--rm', '--no-deps', 'nginx', 'nginx', '-t'] }}"
+  when: food_service_bootstrap_needed | bool
+
+- name: Start Nginx with HTTPS after bootstrap
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['up', '-d', '--force-recreate', 'nginx'] }}"
+  when: food_service_bootstrap_needed | bool
+
+- name: Validate Nginx configuration after certificate update
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['exec', '-T', 'nginx', 'nginx', '-t'] }}"
+  when:
+    - not (food_service_bootstrap_needed | bool)
+    - food_service_certbot_needed | bool
+
+- name: Reload Nginx after certificate update
+  ansible.builtin.command:
+    argv: "{{ food_service_compose_args + ['exec', '-T', 'nginx', 'nginx', '-s', 'reload'] }}"
+  when:
+    - not (food_service_bootstrap_needed | bool)
+    - food_service_certbot_needed | bool
+
+- name: Install Certbot renewal units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - food-service-certbot.service
+    - food-service-certbot.timer
+
+- name: Enable and start Certbot renewal timer
+  ansible.builtin.systemd:
+    name: food-service-certbot.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Verify HTTPS endpoint
+  ansible.builtin.uri:
+    url: "https://{{ food_service_domain }}/"
+    status_code: 200
+  register: food_service_https_check
+  until: food_service_https_check.status | default(0) == 200
+  retries: 10
+  delay: 2
+  delegate_to: localhost
+  become: false

@@ -1,0 +1,6 @@
+all:
+  hosts:
+    food-service:
+      ansible_host: "{{ vps_ip }}"
+      ansible_user: "{{ bootstrap_user }}"
+      ansible_python_interpreter: /usr/bin/python3

@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"food-service/internal/settings"
 )
 
 const (
@@ -149,6 +151,21 @@ func (h *Handler) GetPublicDishes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeProductError(w, err)
 		return
+	}
+
+	// Only the public catalog localizes dish text. The admin API keeps using
+	// the full stored "Russian | Spanish" strings, and the database is never
+	// modified here. IDs, prices and every other field stay as they are.
+	language := settings.RequestLanguage(r)
+	for i := range dishes {
+		dishes[i].Name = settings.LocalizeText(dishes[i].Name, language)
+		dishes[i].Description = settings.LocalizeText(dishes[i].Description, language)
+		for j := range dishes[i].Ingredients {
+			dishes[i].Ingredients[j].Name = settings.LocalizeText(
+				dishes[i].Ingredients[j].Name,
+				language,
+			)
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -306,6 +323,17 @@ func (h *Handler) GetCategories(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeProductError(w, err)
 		return
+	}
+
+	// The public storefront requests a language explicitly and receives the
+	// localized category names. The admin panel reuses this endpoint without a
+	// "lang" parameter and must keep the full stored "Russian | Spanish"
+	// string in its category fields.
+	if language := strings.TrimSpace(r.URL.Query().Get("lang")); language != "" {
+		language = settings.NormalizeLanguage(language)
+		for i := range categories {
+			categories[i].Name = settings.LocalizeText(categories[i].Name, language)
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

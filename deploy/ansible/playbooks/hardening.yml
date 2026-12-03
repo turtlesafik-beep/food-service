@@ -1,0 +1,12 @@
+---
+- name: Configure server base + security
+  hosts: all
+  become: true
+  vars_files:
+    - ../../config.yml
+
+  roles:
+    - common
+    - security
+    - docker
+    - security_check

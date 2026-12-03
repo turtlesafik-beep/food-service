@@ -1,0 +1,35 @@
+---
+- name: Validate deploy/config.yml
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../../config.yml
+
+  tasks:
+    - name: Check required deployment settings
+      ansible.builtin.assert:
+        that:
+          - vps_ip | default('') | length > 0
+          - ssh_public_key_path | default('') | length > 0
+          - food_service_domain | default('') | length > 0
+          - (app_env | default({})).ADMIN_PASSWORD | default('') | length > 0
+          - (app_env | default({})).ADMIN_PASSWORD | default('') != 'CHANGE_ME'
+        fail_msg: >-
+          Заполните обязательные поля в deploy/config.yml:
+          vps_ip, ssh_public_key_path, food_service_domain,
+          app_env.ADMIN_PASSWORD.
+        quiet: true
+
+    - name: Check SSH public key exists
+      ansible.builtin.stat:
+        path: "{{ ssh_public_key_path | expanduser }}"
+      register: food_service_ssh_public_key
+
+    - name: Require SSH public key
+      ansible.builtin.assert:
+        that:
+          - food_service_ssh_public_key.stat.exists
+          - food_service_ssh_public_key.stat.isreg | default(false)
+        fail_msg: "Публичный SSH-ключ не найден: {{ ssh_public_key_path }}"
+        quiet: true

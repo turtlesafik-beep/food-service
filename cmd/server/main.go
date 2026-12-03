@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"food-service/internal/analytics"
 	"food-service/internal/backup"
 	"food-service/internal/database"
 	"food-service/internal/gallery"
@@ -93,6 +94,10 @@ func main() {
 		Service: orderService,
 	}
 
+	analyticsHandler := &analytics.Handler{
+		Service: &analytics.Service{DB: db},
+	}
+
 	mux := http.NewServeMux()
 
 	// Backup/restore routes manage maintenance mode themselves. They are
@@ -119,6 +124,7 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /api/orders/{token}", orderHandler.GetOrder)
+	mux.HandleFunc("PUT /api/orders/{token}/ingredients/checked", orderHandler.UpdateIngredientCheck)
 
 	mux.HandleFunc("/api/admin/dishes", adminAuth(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -181,7 +187,10 @@ func main() {
 	mux.HandleFunc("DELETE /api/admin/gallery/{id}", adminAuth(galleryHandler.Delete))
 	mux.HandleFunc("POST /api/admin/gallery/{id}/move", adminAuth(galleryHandler.Move))
 
+	mux.HandleFunc("GET /api/admin/analytics/overview", adminAuth(analyticsHandler.Overview))
+
 	mux.HandleFunc("GET /api/admin/orders", adminAuth(orderHandler.GetOrders))
+	mux.HandleFunc("GET /api/admin/orders/export", adminAuth(orderHandler.ExportOrders))
 
 	mux.HandleFunc("GET /api/admin/orders/{id}", adminAuth(orderHandler.GetAdminOrder))
 	mux.HandleFunc("DELETE /api/admin/orders/{id}", adminAuth(orderHandler.DeleteOrder))

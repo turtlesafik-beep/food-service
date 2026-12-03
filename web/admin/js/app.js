@@ -5,6 +5,113 @@ const pageContent = document.querySelector("#page-content");
 const navButtons = document.querySelectorAll(".nav-button");
 const modalRoot = document.querySelector("#modal-root");
 const toastRoot = document.querySelector("#toast-root");
+const themeToggle = document.querySelector("[data-theme-toggle]");
+const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+const navMenu = document.querySelector("#primary-navigation");
+const mobileNavToggle = document.querySelector("#mobile-nav-toggle");
+const mobileNavLabel = document.querySelector("#mobile-nav-toggle-label");
+
+const THEME_STORAGE_KEY = "tatiana-admin-theme";
+const THEME_TRANSITION_CLASS = "theme-transition";
+const THEME_TRANSITION_MS = 400;
+
+let themeTransitionTimer = 0;
+
+function currentTheme() {
+    return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+function applyTheme(theme, persist = true) {
+    const normalized = theme === "light" ? "light" : "dark";
+    const isLight = normalized === "light";
+
+    document.documentElement.dataset.theme = normalized;
+
+    if (themeColorMeta) {
+        themeColorMeta.setAttribute("content", isLight ? "#f6f1e8" : "#0e1116");
+    }
+
+    if (themeToggle) {
+        themeToggle.setAttribute("aria-pressed", String(isLight));
+        themeToggle.setAttribute("aria-label", isLight ? "Включить тёмную тему" : "Включить светлую тему");
+
+        const icon = themeToggle.querySelector(".theme-toggle-icon");
+        const label = themeToggle.querySelector(".theme-toggle-label");
+
+        if (icon) {
+            icon.textContent = isLight ? "☾" : "☀";
+        }
+
+        if (label) {
+            label.textContent = isLight ? "Тёмная тема" : "Светлая тема";
+        }
+    }
+
+    if (persist) {
+        try {
+            localStorage.setItem(THEME_STORAGE_KEY, normalized);
+        } catch (error) {
+            // localStorage может быть недоступен в приватном режиме.
+        }
+    }
+}
+
+function initTheme() {
+    let storedTheme = "";
+
+    try {
+        storedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "";
+    } catch (error) {
+        storedTheme = "";
+    }
+
+    applyTheme(storedTheme === "light" ? "light" : "dark", false);
+}
+
+function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+function switchTheme(theme) {
+    const commit = () => applyTheme(theme);
+
+    if (prefersReducedMotion()) {
+        commit();
+        return;
+    }
+
+    // Перекрёстное затухание сглаживает всю страницу, включая градиенты,
+    // которые нельзя анимировать через CSS-переменные.
+    if (typeof document.startViewTransition === "function") {
+        document.startViewTransition(commit);
+        return;
+    }
+
+    // Фолбэк для браузеров без View Transitions: на время переключения
+    // включаем transition для цветов и убираем класс, когда анимация закончится.
+    const root = document.documentElement;
+    root.classList.add(THEME_TRANSITION_CLASS);
+    commit();
+
+    window.clearTimeout(themeTransitionTimer);
+    themeTransitionTimer = window.setTimeout(() => {
+        root.classList.remove(THEME_TRANSITION_CLASS);
+    }, THEME_TRANSITION_MS);
+}
+
+initTheme();
+
+if (themeToggle) {
+    themeToggle.addEventListener("click", () => {
+        switchTheme(currentTheme() === "light" ? "dark" : "light");
+    });
+}
+
+window.addEventListener("storage", (event) => {
+    if (event.key === THEME_STORAGE_KEY) {
+        applyTheme(event.newValue === "light" ? "light" : "dark", false);
+    }
+});
 
 const UNIT_LABELS = {
     g: "г",
@@ -206,6 +313,15 @@ const state = {
         limit: 20,
         q: ""
     },
+    overview: {
+        days: 30,
+        data: null,
+        requestId: 0,
+        chartSeries: {
+            orders: true,
+            total: true
+        }
+    },
     gallery: {
         photos: [],
         pending: []
@@ -255,6 +371,34 @@ function formatAmount(value) {
 
 function formatPrice(value) {
     return hasPrice(value) ? formatAmount(value) : "Стоимость уточняется";
+}
+
+function formatMoney(value, currency) {
+    if (!hasPrice(value)) {
+        return "—";
+    }
+
+    const symbol = currency === "RUB"
+        ? "₽"
+        : currency === "USD"
+            ? "$"
+            : currency || "";
+    const suffix = symbol ? `\u00A0${symbol}` : "";
+
+    return `${formatAmount(value)}${suffix}`;
+}
+
+function formatCompactAmount(value) {
+    const number = Number(value) || 0;
+    const absolute = Math.abs(number);
+
+    if (absolute >= 1000000) {
+        return `${(number / 1000000).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}\u00A0млн`;
+    }
+    if (absolute >= 1000) {
+        return `${(number / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}\u00A0тыс.`;
+    }
+    return formatAmount(number);
 }
 
 function formatQuantity(value) {
@@ -313,6 +457,13 @@ function humanizeError(message) {
         "Order not found": "Заказ не найден. Возможно, он уже был удалён.",
         "Invalid order ID": "Некорректный идентификатор заказа.",
         "Failed to delete order": "Не удалось удалить заказ. Попробуйте ещё раз.",
+        "Failed to export orders": "Не удалось сформировать Excel-файл. Попробуйте ещё раз.",
+        "Failed to get analytics overview": "Не удалось загрузить аналитику. Попробуйте ещё раз.",
+        "invalid days, expected 7, 30 or 90": "Некорректный период аналитики.",
+        "start_date and end_date are required": "Укажите дату начала и дату окончания периода.",
+        "invalid start_date, expected YYYY-MM-DD": "Некорректная дата начала периода.",
+        "invalid end_date, expected YYYY-MM-DD": "Некорректная дата окончания периода.",
+        "start_date must not be after end_date": "Дата начала не может быть позже даты окончания.",
         "invalid currency": "Выберите корректную валюту.",
         "Unauthorized": "Требуется авторизация."
     };
@@ -2324,6 +2475,89 @@ async function handleOrderAction(event) {
     }
 }
 
+function contentDispositionFilename(header) {
+    if (!header) {
+        return "";
+    }
+
+    const utf8 = header.match(/filename\*=UTF-8''([^;]+)/i);
+    if (utf8) {
+        try {
+            return decodeURIComponent(utf8[1]);
+        } catch (error) {
+            return utf8[1];
+        }
+    }
+
+    const ascii = header.match(/filename="?([^";]+)"?/i);
+    return ascii ? ascii[1] : "";
+}
+
+async function handleOrdersExport(event) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const startInput = form.querySelector("#export-start-date");
+    const endInput = form.querySelector("#export-end-date");
+    const start = startInput.value;
+    const end = endInput.value;
+
+    if (!start || !end) {
+        toast("Укажите дату начала и дату окончания периода.", "error");
+        return;
+    }
+
+    if (start > end) {
+        toast("Дата начала не может быть позже даты окончания.", "error");
+        return;
+    }
+
+    const button = form.querySelector('button[type="submit"]');
+    const initialLabel = button.textContent;
+    button.disabled = true;
+    button.textContent = "Формируем Excel…";
+
+    const params = new URLSearchParams({
+        start_date: start,
+        end_date: end
+    });
+
+    try {
+        const response = await fetch(`/api/admin/orders/export?${params.toString()}`, {
+            cache: "no-store"
+        });
+
+        if (response.status === 401) {
+            throw new Error("Требуется авторизация. Введите логин и пароль в окне браузера и обновите страницу.");
+        }
+
+        if (!response.ok) {
+            const text = (await response.text()).trim();
+            throw new Error(text || `Ошибка ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const filename = contentDispositionFilename(response.headers.get("Content-Disposition"))
+            || `orders_${start}_${end}.xlsx`;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+
+        toast("Excel-файл сформирован и скачивается.", "success");
+    } catch (error) {
+        toast(humanizeError(error.message), "error");
+    } finally {
+        button.disabled = false;
+        button.textContent = initialLabel;
+    }
+}
+
 async function renderOrdersPage() {
     pageContent.innerHTML = `
         <div class="page-actions orders-actions">
@@ -2332,6 +2566,24 @@ async function renderOrdersPage() {
                 <button class="primary-button" type="submit">Найти</button>
             </form>
         </div>
+
+        <section class="export-panel">
+            <div class="export-panel-heading">
+                <h2>Экспорт заказов в Excel</h2>
+                <p class="muted small">Выберите период включительно и скачайте файл с заказами, позициями и ингредиентами.</p>
+            </div>
+            <form id="orders-export-form" class="export-form">
+                <label class="export-field">
+                    <span>Дата начала</span>
+                    <input id="export-start-date" name="start_date" type="date" required>
+                </label>
+                <label class="export-field">
+                    <span>Дата окончания</span>
+                    <input id="export-end-date" name="end_date" type="date" required>
+                </label>
+                <button class="primary-button" type="submit">Скачать Excel</button>
+            </form>
+        </section>
 
         <div class="table-container">
             <table class="dishes-table">
@@ -2369,6 +2621,8 @@ async function renderOrdersPage() {
         await loadOrders();
     });
 
+    pageContent.querySelector("#orders-export-form").addEventListener("submit", handleOrdersExport);
+
     pageContent.querySelector("#orders-prev").addEventListener("click", async () => {
         if (state.orders.offset === 0) {
             return;
@@ -2385,6 +2639,773 @@ async function renderOrdersPage() {
     pageContent.querySelector("#orders-list").addEventListener("click", handleOrderAction);
 
     await loadOrders();
+}
+
+const OVERVIEW_PERIODS = [7, 30, 90];
+
+function overviewPeriodLabel(days) {
+    return `Последние ${days} ${russianPlural(days, "день", "дня", "дней")}`;
+}
+
+function russianPlural(count, one, few, many) {
+    const value = Math.abs(Number(count) || 0) % 100;
+    const last = value % 10;
+
+    if (value > 10 && value < 20) {
+        return many;
+    }
+    if (last > 1 && last < 5) {
+        return few;
+    }
+    if (last === 1) {
+        return one;
+    }
+    return many;
+}
+
+function parseOverviewDate(value) {
+    const parts = String(value || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) {
+        return null;
+    }
+
+    const [year, month, day] = parts;
+    const date = new Date(year, month - 1, day);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatOverviewRange(period) {
+    const start = parseOverviewDate(period && period.start);
+    const end = parseOverviewDate(period && period.end);
+
+    if (!start || !end) {
+        return "—";
+    }
+
+    const sameYear = start.getFullYear() === end.getFullYear();
+    const sameMonth = sameYear && start.getMonth() === end.getMonth();
+    const startText = start.toLocaleDateString("ru-RU", {
+        day: "numeric",
+        month: "long",
+        ...(sameYear ? {} : { year: "numeric" })
+    });
+    const endText = end.toLocaleDateString("ru-RU", {
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+    });
+
+    if (sameMonth) {
+        return `${start.getDate()}–${endText}`;
+    }
+    return `${startText} — ${endText}`;
+}
+
+function formatOverviewDateLong(value) {
+    const date = parseOverviewDate(value);
+    if (!date) {
+        return "—";
+    }
+
+    return date.toLocaleDateString("ru-RU", {
+        weekday: "short",
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+    });
+}
+
+function formatOverviewDay(value) {
+    const date = parseOverviewDate(value);
+    if (!date) {
+        return value || "";
+    }
+
+    return date.toLocaleDateString("ru-RU", {
+        day: "numeric",
+        month: "short"
+    });
+}
+
+function niceCeil(value) {
+    const number = Number(value) || 0;
+    if (number <= 0) {
+        return 1;
+    }
+
+    const power = Math.pow(10, Math.floor(Math.log10(number)));
+    const normalized = number / power;
+    const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+
+    return step * power;
+}
+
+function smoothPath(points) {
+    if (points.length === 0) {
+        return "";
+    }
+    if (points.length === 1) {
+        return `M ${points[0].x} ${points[0].y}`;
+    }
+
+    let path = `M ${points[0].x} ${points[0].y}`;
+
+    for (let index = 0; index < points.length - 1; index += 1) {
+        const previous = points[index - 1] || points[index];
+        const current = points[index];
+        const next = points[index + 1];
+        const afterNext = points[index + 2] || next;
+
+        const control1X = current.x + (next.x - previous.x) / 6;
+        const control1Y = current.y + (next.y - previous.y) / 6;
+        const control2X = next.x - (afterNext.x - current.x) / 6;
+        const control2Y = next.y - (afterNext.y - current.y) / 6;
+
+        path += ` C ${control1X} ${control1Y}, ${control2X} ${control2Y}, ${next.x} ${next.y}`;
+    }
+
+    return path;
+}
+
+function overviewDelta(current, previous) {
+    const currentValue = current === null || current === undefined ? null : Number(current);
+    const previousValue = previous === null || previous === undefined ? null : Number(previous);
+
+    if (
+        currentValue === null ||
+        previousValue === null ||
+        !Number.isFinite(currentValue) ||
+        !Number.isFinite(previousValue)
+    ) {
+        return null;
+    }
+
+    if (previousValue === 0) {
+        if (currentValue === 0) {
+            return { text: "0%", tone: "flat", title: "Без изменений" };
+        }
+        return { text: "—", tone: "flat", title: "Нет базы для сравнения" };
+    }
+
+    const percent = ((currentValue - previousValue) / previousValue) * 100;
+    if (Math.abs(percent) < 0.05) {
+        return { text: "0%", tone: "flat", title: "Без изменений" };
+    }
+
+    const rounded = Math.abs(percent) >= 100
+        ? Math.round(percent)
+        : Math.round(percent * 10) / 10;
+    const sign = rounded > 0 ? "+" : "−";
+    const text = `${sign}${Math.abs(rounded).toLocaleString("ru-RU", {
+        maximumFractionDigits: 1
+    })}%`;
+
+    return {
+        text,
+        tone: rounded > 0 ? "up" : "down",
+        title: "По сравнению с предыдущим периодом"
+    };
+}
+
+function overviewDeltaHtml(delta) {
+    if (!delta) {
+        return "";
+    }
+
+    return `<span class="metric-delta is-${delta.tone}" title="${escapeHtml(delta.title || "")}">${escapeHtml(delta.text)}</span>`;
+}
+
+function overviewMetricCard(label, value, sub, delta) {
+    return `
+        <article class="metric-card">
+            <div class="metric-card-top">
+                <span class="metric-label">${escapeHtml(label)}</span>
+                ${overviewDeltaHtml(delta)}
+            </div>
+            <div class="metric-value">${escapeHtml(value)}</div>
+            <div class="metric-sub">${escapeHtml(sub)}</div>
+        </article>
+    `;
+}
+
+function overviewTopDishesHtml(dishes) {
+    if (!dishes.length) {
+        return `<div class="overview-empty">За выбранный период ещё нет заказанных блюд.</div>`;
+    }
+
+    const maxPortions = Math.max(...dishes.map((dish) => Number(dish.portions) || 0), 1);
+
+    return `
+        <ol class="dish-ranking">
+            ${dishes.map((dish, index) => {
+                const portions = Number(dish.portions) || 0;
+                const width = Math.max(5, Math.round((portions / maxPortions) * 100));
+                return `
+                    <li class="dish-ranking-item">
+                        <span class="dish-rank ${index < 3 ? "is-top" : ""}">${index + 1}</span>
+                        <div class="dish-ranking-body">
+                            <div class="dish-ranking-line">
+                                <span class="dish-ranking-name" title="${escapeHtml(dish.dish_name)}">${escapeHtml(dish.dish_name)}</span>
+                                <span class="dish-ranking-value">${formatQuantity(portions)} ${russianPlural(portions, "порция", "порции", "порций")}</span>
+                            </div>
+                            <div class="dish-bar-track">
+                                <span class="dish-bar-fill" style="--bar:${width}%"></span>
+                            </div>
+                        </div>
+                    </li>
+                `;
+            }).join("")}
+        </ol>
+    `;
+}
+
+function overviewRecentOrdersHtml(orders) {
+    if (!orders.length) {
+        return `<div class="overview-empty">За выбранный период заказов пока нет.</div>`;
+    }
+
+    return `
+        <div class="overview-recent-list">
+            ${orders.map((order) => {
+                const total = hasPrice(order.total)
+                    ? formatMoney(order.total, order.currency)
+                    : "Стоимость уточняется";
+                const phone = order.customer_phone
+                    ? `<a href="tel:${escapeHtml(order.customer_phone)}">${escapeHtml(order.customer_phone)}</a>`
+                    : "";
+
+                return `
+                    <article class="recent-order">
+                        <div class="recent-order-main">
+                            <div class="recent-order-head">
+                                <span class="order-number">#${order.order_id}</span>
+                                <span class="recent-order-date">${formatDate(order.created_at)}</span>
+                            </div>
+                            <div class="recent-order-customer">
+                                ${escapeHtml(order.customer_name || "Без имени")}
+                                ${phone ? `<span class="recent-order-phone">· ${phone}</span>` : ""}
+                            </div>
+                            <div class="recent-order-meta">
+                                ${order.item_count} ${russianPlural(order.item_count, "позиция", "позиции", "позиций")}
+                                · ${formatQuantity(order.portion_count)} ${russianPlural(order.portion_count, "порция", "порции", "порций")}
+                            </div>
+                        </div>
+                        <div class="recent-order-side">
+                            <span class="recent-order-total">${total}</span>
+                            <button class="action-button" type="button" data-overview-order="${order.order_id}">
+                                Подробнее
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join("")}
+        </div>
+    `;
+}
+
+function overviewNotesHtml(data) {
+    const current = data.current;
+    const otherCurrencies = (current.currency_breakdown || [])
+        .filter((item) => item.currency !== data.currency && item.orders > 0);
+    const notes = [];
+
+    if (otherCurrencies.length > 0) {
+        const list = otherCurrencies.map((item) => {
+            const orders = `${item.orders} ${russianPlural(item.orders, "заказ", "заказа", "заказов")}`;
+            return `${escapeHtml(item.currency)} — ${formatMoney(item.total, item.currency)} (${orders})`;
+        }).join(", ");
+
+        notes.push(`
+            <div class="overview-note">
+                Сумма и средний чек показаны в ${escapeHtml(data.currency)}.
+                Заказы в других валютах: ${list}.
+            </div>
+        `);
+    }
+
+    if (current.unknown_total_orders > 0) {
+        const count = current.unknown_total_orders;
+        notes.push(`
+            <div class="overview-note">
+                ${count} ${russianPlural(count, "заказ", "заказа", "заказов")}
+                без известной суммы не ${russianPlural(count, "включён", "включены", "включены")}
+                в сумму и средний чек.
+            </div>
+        `);
+    }
+
+    return notes.length > 0
+        ? `<div class="overview-notes">${notes.join("")}</div>`
+        : "";
+}
+
+function overviewLoadingHtml() {
+    return `
+        <div class="overview-skeleton-page" role="status" aria-label="Загрузка аналитики">
+            <div class="metric-grid">
+                ${Array.from({ length: 4 }).map(() => `
+                    <div class="overview-skeleton overview-skeleton-card"></div>
+                `).join("")}
+            </div>
+            <div class="overview-skeleton overview-skeleton-chart"></div>
+            <div class="overview-skeleton overview-skeleton-list"></div>
+        </div>
+    `;
+}
+
+function updateOverviewPeriodButtons() {
+    pageContent.querySelectorAll("[data-overview-days]").forEach((button) => {
+        const days = Number(button.dataset.overviewDays);
+        const active = days === state.overview.days;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+    });
+}
+
+function setOverviewRangeLabels(data) {
+    const value = pageContent.querySelector("#overview-range-value");
+    const previous = pageContent.querySelector("#overview-range-previous");
+
+    if (!value || !previous) {
+        return;
+    }
+
+    if (!data) {
+        value.textContent = overviewPeriodLabel(state.overview.days);
+        previous.textContent = "Сравнение с предыдущим периодом";
+        return;
+    }
+
+    value.textContent = formatOverviewRange(data.period);
+    previous.textContent = `Сравнение с ${formatOverviewRange(data.previous_period)}`;
+}
+
+function renderOverviewChart() {
+    const data = state.overview.data;
+    const shell = pageContent.querySelector("#overview-chart-shell");
+
+    if (!data || !shell) {
+        return;
+    }
+
+    const canvas = shell.querySelector(".overview-chart-canvas");
+    if (!canvas) {
+        return;
+    }
+
+    const width = Math.max(Math.round(shell.getBoundingClientRect().width || shell.clientWidth || 0), 260);
+    const compact = width < 560;
+    const height = compact ? 250 : 300;
+    const padding = {
+        top: 18,
+        right: compact ? 44 : 64,
+        bottom: 30,
+        left: compact ? 38 : 52
+    };
+    const plotWidth = Math.max(width - padding.left - padding.right, 10);
+    const plotHeight = Math.max(height - padding.top - padding.bottom, 10);
+    const series = Array.isArray(data.series) ? data.series : [];
+    const count = series.length;
+    const visible = state.overview.chartSeries;
+    const maxOrdersRaw = series.reduce((max, point) => Math.max(max, Number(point.orders) || 0), 0);
+    const maxTotalRaw = series.reduce((max, point) => Math.max(max, Number(point.total) || 0), 0);
+    const maxOrders = Math.max(4, Math.ceil(maxOrdersRaw / 4) * 4);
+    const maxTotal = niceCeil(maxTotalRaw);
+    const baseY = padding.top + plotHeight;
+
+    const xAt = (index) => {
+        if (count <= 1) {
+            return padding.left + plotWidth / 2;
+        }
+        return padding.left + (index / (count - 1)) * plotWidth;
+    };
+    const yOrders = (value) => padding.top + plotHeight - ((Number(value) || 0) / maxOrders) * plotHeight;
+    const yTotal = (value) => padding.top + plotHeight - ((Number(value) || 0) / maxTotal) * plotHeight;
+
+    const orderPoints = series.map((point, index) => ({
+        x: xAt(index),
+        y: yOrders(point.orders)
+    }));
+    const totalPoints = series.map((point, index) => ({
+        x: xAt(index),
+        y: yTotal(point.total)
+    }));
+
+    const gridCount = 4;
+    let svg = `
+        <svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img"
+             aria-label="Динамика заказов и суммы оформленных заказов">
+            <defs>
+                <linearGradient id="overview-orders-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" class="chart-gradient-start"></stop>
+                    <stop offset="100%" class="chart-gradient-end"></stop>
+                </linearGradient>
+            </defs>
+    `;
+
+    for (let step = 0; step <= gridCount; step += 1) {
+        const ratio = step / gridCount;
+        const y = padding.top + plotHeight * ratio;
+
+        svg += `<line class="chart-grid-line" x1="${padding.left}" x2="${padding.left + plotWidth}" y1="${y}" y2="${y}"></line>`;
+
+        if (visible.orders && (maxOrdersRaw > 0 || step === gridCount)) {
+            const label = maxOrders * (1 - ratio);
+            svg += `<text class="chart-axis-label" x="${padding.left - 8}" y="${y + 4}" text-anchor="end">${escapeHtml(formatAmount(Math.round(label)))}</text>`;
+        }
+        if (visible.total && (maxTotalRaw > 0 || step === gridCount)) {
+            const label = maxTotal * (1 - ratio);
+            svg += `<text class="chart-axis-label chart-axis-total" x="${padding.left + plotWidth + 8}" y="${y + 4}" text-anchor="start">${escapeHtml(formatCompactAmount(Math.round(label)))}</text>`;
+        }
+    }
+
+    const labelCount = compact ? 4 : 6;
+    const labelIndices = new Set();
+    if (count <= 1) {
+        labelIndices.add(0);
+    } else {
+        const totalLabels = Math.min(labelCount, count);
+        for (let index = 0; index < totalLabels; index += 1) {
+            labelIndices.add(Math.round((index * (count - 1)) / (totalLabels - 1)));
+        }
+    }
+
+    labelIndices.forEach((index) => {
+        const point = series[index];
+        if (!point) {
+            return;
+        }
+        const x = xAt(index);
+        svg += `<text class="chart-axis-label" x="${x}" y="${height - 8}" text-anchor="middle">${escapeHtml(formatOverviewDay(point.date))}</text>`;
+    });
+
+    if (visible.orders && count > 0) {
+        const area = `${smoothPath(orderPoints)} L ${orderPoints[orderPoints.length - 1].x} ${baseY} L ${orderPoints[0].x} ${baseY} Z`;
+        svg += `<path class="chart-area-orders" d="${area}"></path>`;
+        svg += `<path class="chart-line-orders" d="${smoothPath(orderPoints)}"></path>`;
+
+        if (count <= 14) {
+            orderPoints.forEach((point) => {
+                svg += `<circle class="chart-dot-orders" cx="${point.x}" cy="${point.y}" r="3"></circle>`;
+            });
+        }
+    }
+
+    if (visible.total && count > 0) {
+        svg += `<path class="chart-line-total" d="${smoothPath(totalPoints)}"></path>`;
+
+        if (count <= 14) {
+            totalPoints.forEach((point) => {
+                svg += `<circle class="chart-dot-total" cx="${point.x}" cy="${point.y}" r="2.6"></circle>`;
+            });
+        }
+    }
+
+    svg += `
+            <g class="chart-hover" opacity="0">
+                <line class="chart-hover-line" x1="0" x2="0" y1="${padding.top}" y2="${baseY}"></line>
+                <circle class="chart-hover-dot chart-dot-orders" cx="0" cy="0" r="4"></circle>
+                <circle class="chart-hover-dot chart-dot-total" cx="0" cy="0" r="4"></circle>
+            </g>
+        </svg>
+    `;
+
+    canvas.innerHTML = svg;
+
+    shell.querySelectorAll(".overview-chart-empty").forEach((element) => element.remove());
+    if (!series.some((point) => Number(point.orders) > 0)) {
+        const empty = document.createElement("div");
+        empty.className = "overview-chart-empty";
+        empty.textContent = "За выбранный период заказов нет";
+        shell.appendChild(empty);
+    }
+
+    const svgElement = canvas.querySelector("svg");
+    const tooltip = shell.querySelector(".overview-chart-tooltip");
+    const hoverGroup = svgElement.querySelector(".chart-hover");
+    const hoverLine = svgElement.querySelector(".chart-hover-line");
+    const hoverOrderDot = hoverGroup.querySelector(".chart-dot-orders");
+    const hoverTotalDot = hoverGroup.querySelector(".chart-dot-total");
+
+    const hideTooltip = () => {
+        hoverGroup.setAttribute("opacity", "0");
+        if (tooltip) {
+            tooltip.hidden = true;
+        }
+    };
+
+    const showTooltip = (event) => {
+        if (count === 0) {
+            return;
+        }
+
+        const rect = svgElement.getBoundingClientRect();
+        if (!rect.width || !rect.height) {
+            return;
+        }
+
+        const viewX = (event.clientX - rect.left) * (width / rect.width);
+        const ratio = count <= 1 ? 0 : (viewX - padding.left) / plotWidth;
+        const index = Math.min(Math.max(Math.round(ratio * (count - 1)), 0), count - 1);
+        const point = series[index];
+        const x = xAt(index);
+
+        hoverLine.setAttribute("x1", x);
+        hoverLine.setAttribute("x2", x);
+        hoverGroup.setAttribute("opacity", "1");
+
+        hoverOrderDot.style.display = visible.orders ? "" : "none";
+        hoverTotalDot.style.display = visible.total ? "" : "none";
+        hoverOrderDot.setAttribute("cx", x);
+        hoverOrderDot.setAttribute("cy", yOrders(point.orders));
+        hoverTotalDot.setAttribute("cx", x);
+        hoverTotalDot.setAttribute("cy", yTotal(point.total));
+
+        if (tooltip) {
+            tooltip.innerHTML = `
+                <div class="chart-tooltip-date">${escapeHtml(formatOverviewDateLong(point.date))}</div>
+                <div class="chart-tooltip-row">
+                    <span><i class="chart-tooltip-dot is-orders"></i>Заказы</span>
+                    <strong>${formatAmount(point.orders)}</strong>
+                </div>
+                <div class="chart-tooltip-row">
+                    <span><i class="chart-tooltip-dot is-total"></i>Сумма</span>
+                    <strong>${escapeHtml(formatMoney(point.total, data.currency))}</strong>
+                </div>
+            `;
+            tooltip.hidden = false;
+
+            const scaleX = rect.width / width;
+            const left = x * scaleX;
+            tooltip.style.left = `${Math.max(8, Math.min(left, rect.width - 8))}px`;
+            tooltip.style.top = `${Math.max(8, padding.top * (rect.height / height))}px`;
+            tooltip.classList.toggle("is-right", left > rect.width * 0.62);
+        }
+    };
+
+    svgElement.addEventListener("pointermove", showTooltip);
+    svgElement.addEventListener("pointerdown", showTooltip);
+    svgElement.addEventListener("pointerleave", hideTooltip);
+    svgElement.addEventListener("pointercancel", hideTooltip);
+}
+
+function renderOverviewBody(data) {
+    const body = pageContent.querySelector("#overview-body");
+    if (!body) {
+        return;
+    }
+
+    setOverviewRangeLabels(data);
+
+    const current = data.current;
+    const previous = data.previous;
+    const currency = data.currency;
+    const hasOrders = current.orders > 0;
+    const hasKnownTotal = current.orders_with_total > 0;
+    const totalValue = hasKnownTotal ? formatMoney(current.total, currency) : "—";
+    const totalSub = hasKnownTotal
+        ? `По ${current.orders_with_total} ${russianPlural(current.orders_with_total, "заказу", "заказам", "заказам")} с известной суммой`
+        : "Нет заказов с известной суммой";
+    const avgValue = current.average_check === null
+        ? "—"
+        : formatMoney(current.average_check, currency);
+    const avgSub = current.average_check === null
+        ? "Нет заказов с известной суммой"
+        : `По ${current.orders_with_total} ${russianPlural(current.orders_with_total, "заказу", "заказам", "заказам")} с известной суммой`;
+
+    const cards = [
+        overviewMetricCard(
+            "Заказы",
+            formatAmount(current.orders),
+            "За выбранный период",
+            overviewDelta(current.orders, previous.orders)
+        ),
+        overviewMetricCard(
+            "Сумма оформленных заказов",
+            totalValue,
+            totalSub,
+            overviewDelta(hasKnownTotal ? current.total : null, previous.orders_with_total > 0 ? previous.total : null)
+        ),
+        overviewMetricCard(
+            "Средний чек",
+            avgValue,
+            avgSub,
+            overviewDelta(current.average_check, previous.average_check)
+        ),
+        overviewMetricCard(
+            "Заказанные порции",
+            formatQuantity(current.portions),
+            `В ${current.orders} ${russianPlural(current.orders, "заказе", "заказах", "заказах")} за период`,
+            overviewDelta(current.portions, previous.portions)
+        )
+    ].join("");
+
+    const chartSeriesClass = (name) => state.overview.chartSeries[name] ? "is-active" : "";
+
+    body.innerHTML = `
+        ${hasOrders ? "" : `
+            <div class="overview-empty-banner">
+                За выбранный период заказов нет. Показатели появятся после первого оформленного заказа.
+            </div>
+        `}
+
+        <div class="metric-grid">${cards}</div>
+
+        ${overviewNotesHtml(data)}
+
+        <section class="overview-panel overview-chart-panel">
+            <div class="overview-chart-head">
+                <div>
+                    <h2>Динамика заказов и суммы</h2>
+                    <p class="overview-panel-sub">Сумма оформленных заказов в ${escapeHtml(currency)} по дням</p>
+                </div>
+                <div class="chart-legend" role="group" aria-label="Серии графика">
+                    <button class="chart-legend-button ${chartSeriesClass("orders")}" type="button"
+                            data-chart-series="orders" aria-pressed="${state.overview.chartSeries.orders}">
+                        <span class="chart-legend-dot is-orders"></span>Заказы
+                    </button>
+                    <button class="chart-legend-button ${chartSeriesClass("total")}" type="button"
+                            data-chart-series="total" aria-pressed="${state.overview.chartSeries.total}">
+                        <span class="chart-legend-dot is-total"></span>Сумма
+                    </button>
+                </div>
+            </div>
+            <div class="overview-chart-shell" id="overview-chart-shell">
+                <div class="overview-chart-canvas"></div>
+                <div class="overview-chart-tooltip" hidden></div>
+            </div>
+        </section>
+
+        <div class="overview-columns">
+            <section class="overview-panel">
+                <div class="overview-panel-head">
+                    <div>
+                        <h2>Популярные блюда</h2>
+                        <p class="overview-panel-sub">По количеству заказанных порций</p>
+                    </div>
+                </div>
+                ${overviewTopDishesHtml(data.top_dishes || [])}
+            </section>
+
+            <section class="overview-panel">
+                <div class="overview-panel-head">
+                    <div>
+                        <h2>Последние заказы</h2>
+                        <p class="overview-panel-sub">Самые новые заказы выбранного периода</p>
+                    </div>
+                </div>
+                ${overviewRecentOrdersHtml(data.recent_orders || [])}
+            </section>
+        </div>
+
+        <p class="overview-disclaimer">
+            Сумма оформленных заказов отражает стоимость заказов в истории и не является подтверждённой оплатой.
+        </p>
+    `;
+
+    body.querySelectorAll("[data-chart-series]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const seriesName = button.dataset.chartSeries;
+            const visibleCount = Object.values(state.overview.chartSeries).filter(Boolean).length;
+
+            if (state.overview.chartSeries[seriesName] && visibleCount <= 1) {
+                return;
+            }
+
+            state.overview.chartSeries[seriesName] = !state.overview.chartSeries[seriesName];
+            button.classList.toggle("is-active", state.overview.chartSeries[seriesName]);
+            button.setAttribute("aria-pressed", String(state.overview.chartSeries[seriesName]));
+            renderOverviewChart();
+        });
+    });
+
+    body.querySelectorAll("[data-overview-order]").forEach((button) => {
+        button.addEventListener("click", () => {
+            openOrderDetails(Number(button.dataset.overviewOrder));
+        });
+    });
+
+    renderOverviewChart();
+}
+
+async function loadOverview() {
+    const body = pageContent.querySelector("#overview-body");
+    if (!body) {
+        return;
+    }
+
+    state.overview.requestId += 1;
+    const requestId = state.overview.requestId;
+
+    updateOverviewPeriodButtons();
+    setOverviewRangeLabels(null);
+    body.innerHTML = overviewLoadingHtml();
+
+    try {
+        const data = await api(`/api/admin/analytics/overview?days=${state.overview.days}`);
+
+        if (requestId !== state.overview.requestId || state.page !== "overview") {
+            return;
+        }
+
+        state.overview.data = data;
+        renderOverviewBody(data);
+    } catch (error) {
+        if (requestId !== state.overview.requestId || state.page !== "overview") {
+            return;
+        }
+
+        body.innerHTML = `
+            <div class="overview-state is-error">
+                <strong>Не удалось загрузить аналитику.</strong>
+                <span>${escapeHtml(humanizeError(error.message))}</span>
+                <button class="secondary-button" type="button" data-overview-retry>Повторить</button>
+            </div>
+        `;
+        body.querySelector("[data-overview-retry]")?.addEventListener("click", loadOverview);
+    }
+}
+
+async function renderOverviewPage() {
+    pageContent.innerHTML = `
+        <div class="overview-page">
+            <div class="overview-toolbar">
+                <div class="overview-range-block">
+                    <span class="overview-eyebrow">Период</span>
+                    <strong class="overview-range-value" id="overview-range-value">
+                        ${overviewPeriodLabel(state.overview.days)}
+                    </strong>
+                    <span class="overview-range-previous" id="overview-range-previous">
+                        Сравнение с предыдущим периодом
+                    </span>
+                </div>
+                <div class="period-switch" role="group" aria-label="Период аналитики">
+                    ${OVERVIEW_PERIODS.map((days) => `
+                        <button class="period-button ${days === state.overview.days ? "active" : ""}"
+                                type="button" data-overview-days="${days}"
+                                aria-pressed="${days === state.overview.days}">
+                            ${days} ${russianPlural(days, "день", "дня", "дней")}
+                        </button>
+                    `).join("")}
+                </div>
+            </div>
+            <div id="overview-body">${overviewLoadingHtml()}</div>
+        </div>
+    `;
+
+    pageContent.querySelectorAll("[data-overview-days]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const days = Number(button.dataset.overviewDays);
+            if (days === state.overview.days) {
+                return;
+            }
+
+            state.overview.days = days;
+            loadOverview();
+        });
+    });
+
+    await loadOverview();
 }
 
 function galleryPhotoCard(photo, index, total) {
@@ -3337,6 +4358,9 @@ function renderSettingsPageContent(settings) {
                             подпись на фотографии. Исходные тексты всегда сохраняются в
                             приложении: пустое поле или кнопка восстановления возвращают
                             первоначальный вариант.
+                            Чтобы добавить испанский перевод, введите его после символа
+                            <code>|</code>: «Русский текст | Texto en español». Если
+                            перевода нет, на испанской версии показывается русский текст.
                         </p>
                     </div>
                     <div class="hero-copy-editor">
@@ -3550,6 +4574,103 @@ function renderSettingsPageContent(settings) {
                     </div>
                 </div>
 
+                <div class="settings-row settings-coverage-copy">
+                    <div class="settings-row-copy">
+                        <h2>Тексты страницы «Зоны работы»</h2>
+                        <p class="backup-description">
+                            Приветственный блок страницы «Зоны работы»: подпись над
+                            заголовком, сам заголовок, вступительный текст и
+                            примечание о выезде за пределы зоны. Исходные тексты
+                            всегда сохраняются в приложении. Если оставить поле
+                            пустым, соответствующий элемент будет полностью скрыт.
+                            Кнопка восстановления возвращает все исходные тексты.
+                            Чтобы добавить испанский перевод, введите его после
+                            символа <code>|</code>: «Русский текст | Texto en español».
+                        </p>
+                    </div>
+                    <div class="coverage-copy-editor">
+                        <div class="form-field form-field-wide">
+                            <label for="setting-coverage-eyebrow">Подпись над заголовком</label>
+                            <input
+                                type="text"
+                                id="setting-coverage-eyebrow"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.coverage_copy?.eyebrow ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field form-field-wide">
+                            <label for="setting-coverage-title">Заголовок</label>
+                            <input
+                                type="text"
+                                id="setting-coverage-title"
+                                maxlength="2000"
+                                autocomplete="off"
+                                value="${escapeHtml(settings.coverage_copy?.title ?? "")}"
+                            >
+                        </div>
+                        <div class="form-field form-field-wide">
+                            <label for="setting-coverage-lead">Вступительный текст</label>
+                            <textarea
+                                id="setting-coverage-lead"
+                                rows="3"
+                                maxlength="2000"
+                            >${escapeHtml(settings.coverage_copy?.lead ?? "")}</textarea>
+                        </div>
+                        <div class="form-field form-field-wide">
+                            <label for="setting-coverage-outside-note">Примечание о выезде за пределы зоны</label>
+                            <textarea
+                                id="setting-coverage-outside-note"
+                                rows="2"
+                                maxlength="2000"
+                            >${escapeHtml(settings.coverage_copy?.outside_note ?? "")}</textarea>
+                        </div>
+                        <div class="form-field-wide coverage-copy-reset-row">
+                            <button type="button" class="secondary-button" id="settings-coverage-copy-reset">
+                                Восстановить исходные тексты
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-row settings-coverage">
+                    <div class="settings-row-copy">
+                        <h2>Зоны работы</h2>
+                        <p class="backup-description">
+                            Выберите районы Буэнос-Айреса, в которые вы доставляете заказы.
+                            Отмеченные районы выделяются на карте фирменным терракотовым
+                            цветом и публикуются на странице «Зоны работы».
+                            Список и карта используют одни и те же данные, поэтому всегда
+                            совпадают. Изменения появятся на сайте после сохранения настроек.
+                            Пока настройка не сохранена, включены все районы.
+                        </p>
+                    </div>
+                    <div class="coverage-editor">
+                        <div class="coverage-editor-panel">
+                            <div class="coverage-editor-toolbar">
+                                <p class="coverage-editor-count" id="settings-coverage-count">Загружаем районы…</p>
+                                <div class="coverage-editor-actions">
+                                    <button type="button" class="secondary-button" id="settings-coverage-all">
+                                        Выбрать все
+                                    </button>
+                                    <button type="button" class="secondary-button" id="settings-coverage-none">
+                                        Снять все
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="coverage-editor-list" id="settings-coverage-list" aria-busy="true"></div>
+                        </div>
+                        <div class="coverage-editor-preview">
+                            <p class="coverage-preview-title">Предпросмотр карты</p>
+                            <div class="coverage-preview-map" id="settings-coverage-preview" aria-busy="true"></div>
+                            <p class="hint">
+                                Предпросмотр показывает текущий выбор. Он обновляется сразу,
+                                но публикуется только после нажатия «Сохранить настройки».
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="settings-actions">
                     <button class="primary-button" type="submit" id="settings-save-button">
                         Сохранить настройки
@@ -3591,6 +4712,13 @@ function renderSettingsPageContent(settings) {
         lead: pageContent.querySelector("#setting-gallery-lead")
     };
     const galleryCopyResetButton = pageContent.querySelector("#settings-gallery-copy-reset");
+    const coverageCopyFields = {
+        eyebrow: pageContent.querySelector("#setting-coverage-eyebrow"),
+        title: pageContent.querySelector("#setting-coverage-title"),
+        lead: pageContent.querySelector("#setting-coverage-lead"),
+        outsideNote: pageContent.querySelector("#setting-coverage-outside-note")
+    };
+    const coverageCopyResetButton = pageContent.querySelector("#settings-coverage-copy-reset");
     const saveButton = pageContent.querySelector("#settings-save-button");
     let hasLogo = Boolean(settings.logo_url);
     let hasHeroPhoto = Boolean(settings.hero_photo_url);
@@ -3769,6 +4897,145 @@ function renderSettingsPageContent(settings) {
 
     renderContactsEditor();
 
+    const coverageListEditor = pageContent.querySelector("#settings-coverage-list");
+    const coverageCount = pageContent.querySelector("#settings-coverage-count");
+    const coverageAllButton = pageContent.querySelector("#settings-coverage-all");
+    const coverageNoneButton = pageContent.querySelector("#settings-coverage-none");
+    const coveragePreview = pageContent.querySelector("#settings-coverage-preview");
+    const coverageMapCore = window.FoodServiceCoverageMap;
+    let coverageData = null;
+    let coverageCatalog = [];
+    let coverageSelected = new Set();
+    let coverageReady = false;
+
+    function coverageDraft() {
+        return coverageCatalog
+            .map((zone) => zone.id)
+            .filter((id) => coverageSelected.has(id));
+    }
+
+    function updateCoverageCount() {
+        if (!coverageCount) {
+            return;
+        }
+        coverageCount.textContent = coverageReady
+            ? `Выбрано: ${coverageSelected.size} из ${coverageCatalog.length}`
+            : "Загружаем районы…";
+    }
+
+    function syncCoverageControls() {
+        if (!coverageListEditor) {
+            return;
+        }
+
+        coverageListEditor.querySelectorAll("[data-coverage-zone]").forEach((input) => {
+            input.checked = coverageSelected.has(input.dataset.coverageZone);
+        });
+        updateCoverageCount();
+
+        if (coverageMapCore && coverageData && coveragePreview) {
+            coverageMapCore.setSelected(coveragePreview, coverageDraft(), coverageData);
+        }
+    }
+
+    function renderCoverageEditor() {
+        if (!coverageListEditor) {
+            return;
+        }
+
+        coverageListEditor.setAttribute("aria-busy", "false");
+        coverageListEditor.innerHTML = coverageCatalog.map((zone) => `
+            <label class="coverage-option">
+                <input
+                    type="checkbox"
+                    data-coverage-zone="${escapeHtml(zone.id)}"
+                    ${coverageSelected.has(zone.id) ? "checked" : ""}
+                >
+                <span>${escapeHtml(zone.name)}</span>
+            </label>
+        `).join("");
+        updateCoverageCount();
+    }
+
+    function setCoverageControls(value) {
+        if (!coverageMapCore || !coverageData) {
+            return;
+        }
+
+        coverageSelected = coverageMapCore.selectedFrom(
+            Array.isArray(value?.coverage_zones) ? value.coverage_zones : null,
+            coverageData
+        );
+        syncCoverageControls();
+    }
+
+    const coverageReadyPromise = (async () => {
+        if (!coverageMapCore || !coveragePreview || !coverageListEditor) {
+            if (coverageCount) {
+                coverageCount.textContent = "Не удалось загрузить карту районов.";
+            }
+            return;
+        }
+
+        try {
+            coverageData = await coverageMapCore.load();
+            coverageCatalog = coverageData.zones;
+            coverageSelected = coverageMapCore.selectedFrom(
+                Array.isArray(settings.coverage_zones) ? settings.coverage_zones : null,
+                coverageData
+            );
+            coverageReady = true;
+            renderCoverageEditor();
+            coveragePreview.setAttribute("aria-busy", "false");
+            await coverageMapCore.render(coveragePreview, coverageDraft(), {
+                label: "Предпросмотр зон обслуживания Буэнос-Айреса",
+                interactive: false
+            });
+        } catch (error) {
+            coverageReady = false;
+            if (coverageCount) {
+                coverageCount.textContent = "Не удалось загрузить карту районов.";
+            }
+            coverageListEditor.innerHTML = `
+                <p class="hint">Проверьте соединение и обновите страницу.</p>
+            `;
+        }
+    })();
+
+    coverageListEditor.addEventListener("change", (event) => {
+        const input = event.target.closest("[data-coverage-zone]");
+        if (!input || !coverageReady) {
+            return;
+        }
+
+        if (input.checked) {
+            coverageSelected.add(input.dataset.coverageZone);
+        } else {
+            coverageSelected.delete(input.dataset.coverageZone);
+        }
+        updateCoverageCount();
+
+        if (coverageMapCore && coverageData && coveragePreview) {
+            coverageMapCore.setSelected(coveragePreview, coverageDraft(), coverageData);
+        }
+    });
+
+    coverageAllButton.addEventListener("click", () => {
+        if (!coverageReady) {
+            return;
+        }
+        coverageSelected = new Set(coverageCatalog.map((zone) => zone.id));
+        syncCoverageControls();
+    });
+
+    coverageNoneButton.addEventListener("click", () => {
+        if (!coverageReady) {
+            return;
+        }
+        coverageSelected = new Set();
+        syncCoverageControls();
+    });
+
     function setLogoControls(value) {
         hasLogo = Boolean(value.logo_url);
 
@@ -3837,6 +5104,18 @@ function renderSettingsPageContent(settings) {
     }
 
     setGalleryCopyControls(settings.gallery_copy);
+
+    function setCoverageCopyControls(value) {
+        const copy = value && typeof value === "object" ? value : {};
+        const read = (key) => typeof copy[key] === "string" ? copy[key] : "";
+
+        coverageCopyFields.eyebrow.value = read("eyebrow");
+        coverageCopyFields.title.value = read("title");
+        coverageCopyFields.lead.value = read("lead");
+        coverageCopyFields.outsideNote.value = read("outside_note");
+    }
+
+    setCoverageCopyControls(settings.coverage_copy);
 
     logoUploadButton.addEventListener("click", () => {
         logoInput.click();
@@ -4018,6 +5297,32 @@ function renderSettingsPageContent(settings) {
         }
     });
 
+    coverageCopyResetButton.addEventListener("click", async () => {
+        if (!window.confirm(
+            "Восстановить исходные тексты страницы «Зоны работы»? " +
+            "Все ваши изменения этих текстов будут удалены."
+        )) {
+            return;
+        }
+
+        coverageCopyResetButton.disabled = true;
+        coverageCopyResetButton.textContent = "Восстанавливаем…";
+
+        try {
+            const updated = await api("/api/admin/settings", {
+                method: "PUT",
+                body: JSON.stringify({ reset_coverage_copy: true })
+            });
+            setCoverageCopyControls(updated.coverage_copy);
+            toast("Исходные тексты страницы «Зоны работы» восстановлены.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            coverageCopyResetButton.disabled = false;
+            coverageCopyResetButton.textContent = "Восстановить исходные тексты";
+        }
+    });
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
@@ -4026,36 +5331,52 @@ function renderSettingsPageContent(settings) {
             return;
         }
 
+        // Let the local barrio list finish loading so a quick submit cannot
+        // silently overwrite the saved coverage with an empty selection.
+        await coverageReadyPromise;
+
         saveButton.disabled = true;
         saveButton.textContent = "Сохраняем…";
 
         try {
+            const payload = {
+                brand_name: brandName.value,
+                show_prices: showPrices.checked,
+                currency: currency.value,
+                show_logo: showLogo.checked,
+                contacts: preparedContacts,
+                hero_copy: {
+                    eyebrow: heroCopyFields.eyebrow.value,
+                    title: heroCopyFields.title.value,
+                    title_accent: heroCopyFields.titleAccent.value,
+                    lead: heroCopyFields.lead.value,
+                    point_1: heroCopyFields.point1.value,
+                    point_2: heroCopyFields.point2.value,
+                    point_3: heroCopyFields.point3.value,
+                    badge_label: heroCopyFields.badgeLabel.value,
+                    badge_text: heroCopyFields.badgeText.value
+                },
+                gallery_copy: {
+                    eyebrow: galleryCopyFields.eyebrow.value,
+                    title: galleryCopyFields.title.value,
+                    title_accent: galleryCopyFields.titleAccent.value,
+                    lead: galleryCopyFields.lead.value
+                },
+                coverage_copy: {
+                    eyebrow: coverageCopyFields.eyebrow.value,
+                    title: coverageCopyFields.title.value,
+                    lead: coverageCopyFields.lead.value,
+                    outside_note: coverageCopyFields.outsideNote.value
+                }
+            };
+
+            if (coverageReady) {
+                payload.coverage_zones = coverageDraft();
+            }
+
             const updated = await api("/api/admin/settings", {
                 method: "PUT",
-                body: JSON.stringify({
-                    brand_name: brandName.value,
-                    show_prices: showPrices.checked,
-                    currency: currency.value,
-                    show_logo: showLogo.checked,
-                    contacts: preparedContacts,
-                    hero_copy: {
-                        eyebrow: heroCopyFields.eyebrow.value,
-                        title: heroCopyFields.title.value,
-                        title_accent: heroCopyFields.titleAccent.value,
-                        lead: heroCopyFields.lead.value,
-                        point_1: heroCopyFields.point1.value,
-                        point_2: heroCopyFields.point2.value,
-                        point_3: heroCopyFields.point3.value,
-                        badge_label: heroCopyFields.badgeLabel.value,
-                        badge_text: heroCopyFields.badgeText.value
-                    },
-                    gallery_copy: {
-                        eyebrow: galleryCopyFields.eyebrow.value,
-                        title: galleryCopyFields.title.value,
-                        title_accent: galleryCopyFields.titleAccent.value,
-                        lead: galleryCopyFields.lead.value
-                    }
-                })
+                body: JSON.stringify(payload)
             });
 
             brandName.value = updated.brand_name;
@@ -4065,6 +5386,8 @@ function renderSettingsPageContent(settings) {
             setHeroControls(updated);
             setHeroCopyControls(updated.hero_copy);
             setGalleryCopyControls(updated.gallery_copy);
+            setCoverageCopyControls(updated.coverage_copy);
+            setCoverageControls(updated);
             contactDraft = Array.isArray(updated.contacts)
                 ? updated.contacts.map((contact) => ({
                     name: String(contact?.name ?? ""),
@@ -4089,6 +5412,10 @@ async function renderSettingsPage() {
 }
 
 const pages = {
+    overview: {
+        title: "Обзор",
+        render: renderOverviewPage
+    },
     dishes: {
         title: "Блюда",
         render: renderDishesPage
@@ -4121,6 +5448,19 @@ const pages = {
 
 let currentPage = null;
 
+function setMobileNavOpen(isOpen) {
+    if (!mobileNavToggle || !navMenu) {
+        return;
+    }
+
+    mobileNavToggle.setAttribute("aria-expanded", String(isOpen));
+    navMenu.classList.toggle("is-open", isOpen);
+}
+
+function mobileNavIsOpen() {
+    return Boolean(navMenu && navMenu.classList.contains("is-open"));
+}
+
 async function navigate(pageName, updateHash = true) {
     const page = pages[pageName];
     if (!page) {
@@ -4130,12 +5470,24 @@ async function navigate(pageName, updateHash = true) {
     closeModal();
 
     navButtons.forEach((button) => {
-        button.classList.toggle("active", button.dataset.page === pageName);
+        const isActive = button.dataset.page === pageName;
+        button.classList.toggle("active", isActive);
+
+        if (isActive) {
+            button.setAttribute("aria-current", "page");
+        } else {
+            button.removeAttribute("aria-current");
+        }
     });
 
     currentPage = pageName;
     state.page = pageName;
     pageTitle.textContent = page.title;
+
+    if (mobileNavLabel) {
+        mobileNavLabel.textContent = page.title;
+    }
+    setMobileNavOpen(false);
 
     if (updateHash) {
         const hash = `#${pageName}`;
@@ -4155,12 +5507,63 @@ navButtons.forEach((button) => {
     button.addEventListener("click", () => navigate(button.dataset.page));
 });
 
+if (mobileNavToggle) {
+    mobileNavToggle.addEventListener("click", () => {
+        setMobileNavOpen(!mobileNavIsOpen());
+    });
+}
+
+document.addEventListener("click", (event) => {
+    if (!mobileNavIsOpen()) {
+        return;
+    }
+
+    if (navMenu.contains(event.target) || mobileNavToggle.contains(event.target)) {
+        return;
+    }
+
+    setMobileNavOpen(false);
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !mobileNavIsOpen()) {
+        return;
+    }
+
+    setMobileNavOpen(false);
+
+    if (mobileNavToggle) {
+        mobileNavToggle.focus();
+    }
+});
+
+window.addEventListener("resize", () => {
+    if (window.innerWidth > 900 && mobileNavIsOpen()) {
+        setMobileNavOpen(false);
+    }
+});
+
 window.addEventListener("hashchange", () => {
     const pageName = window.location.hash.replace(/^#/, "");
 
     if (pages[pageName] && pageName !== currentPage) {
         navigate(pageName, false);
     }
+});
+
+let overviewResizeTimer = null;
+
+window.addEventListener("resize", () => {
+    if (state.page !== "overview") {
+        return;
+    }
+
+    window.clearTimeout(overviewResizeTimer);
+    overviewResizeTimer = window.setTimeout(() => {
+        if (state.page === "overview" && state.overview.data) {
+            renderOverviewChart();
+        }
+    }, 120);
 });
 
 document.addEventListener("click", (event) => {

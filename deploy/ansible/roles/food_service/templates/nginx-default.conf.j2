@@ -1,0 +1,232 @@
+# Production Nginx, этап B: HTTPS после получения сертификатов Let's Encrypt.
+# Файл создаётся Ansible из шаблона. Домен берётся из deploy/config.yml.
+
+# Ограничение создания заказов: не более 10 POST-запросов в минуту с одного
+# IP. Ключ пустой для остальных методов, поэтому GET /api/orders не расходует
+# лимит. Адрес берётся из $binary_remote_addr уже после обработки realip.
+map $request_method $orders_rate_limit_key {
+    default "";
+    POST    $binary_remote_addr;
+}
+
+limit_req_zone $orders_rate_limit_key zone=orders_create:10m rate=10r/m;
+
+# Ограничение админских API: не более 60 запросов в минуту с одного IP.
+# Ключ пустой для остальных путей, поэтому лимит не расходуется обычными
+# посетителями сайта и статикой админки. Адрес берётся из $binary_remote_addr
+# уже после обработки realip.
+map $uri $admin_rate_limit_key {
+    default "";
+    ~^/api/admin/ $binary_remote_addr;
+}
+
+limit_req_zone $admin_rate_limit_key zone=admin_api:10m rate=60r/m;
+
+limit_req_status 429;
+limit_req_log_level warn;
+
+# HTTP: только ACME challenge и редирект на HTTPS.
+server {
+    listen 80;
+    server_name {{ food_service_domain }};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root {{ food_service_certbot_webroot_container }};
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location = /admin {
+        return 301 https://{{ food_service_domain }}/admin/;
+    }
+
+    location / {
+        return 301 https://{{ food_service_domain }}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name {{ food_service_domain }};
+
+    ssl_certificate /etc/letsencrypt/live/{{ food_service_domain }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ food_service_domain }}/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    client_max_body_size 21m;
+
+    # Для /api/admin/* действует общий лимит admin_api. Короткая серия
+    # до 30 запросов не мешает загрузке страниц и работе с галереей.
+    # Для остальных путей ключ пустой, поэтому ограничение не применяется.
+    limit_req zone=admin_api burst=30 nodelay;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # HTML, JS и CSS должны перепроверяться после деплоя. Иначе браузер может
+    # продолжать выполнять старый order.js по тому же URL без обращения к серверу.
+    location ~* \.(?:html?|css|js)$ {
+        add_header Cache-Control "no-cache" always;
+        try_files $uri =404;
+    }
+
+    # Админ-панель: /admin/ -> web/admin/index.html.
+    location = /admin {
+        return 301 /admin/;
+    }
+
+    location = /admin/ {
+        add_header Cache-Control "no-cache" always;
+        try_files /admin/index.html =404;
+    }
+
+    location /admin/ {
+        # CSS, JS и другие файлы админки по относительным путям.
+        try_files $uri $uri/ =404;
+    }
+
+    # Красивые ссылки на заказ: /order/{token} отдаёт статическую страницу.
+    location /order/ {
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /order.html;
+    }
+
+    # Публичная фотогалерея мероприятий.
+    location = /gallery {
+        add_header Cache-Control "no-cache" always;
+        try_files /gallery.html =404;
+    }
+
+    location = /gallery/ {
+        add_header Cache-Control "no-cache" always;
+        try_files /gallery.html =404;
+    }
+
+    # Публичная страница зон обслуживания.
+    location = /coverage {
+        add_header Cache-Control "no-cache" always;
+        try_files /coverage.html =404;
+    }
+
+    location = /coverage/ {
+        add_header Cache-Control "no-cache" always;
+        try_files /coverage.html =404;
+    }
+
+    # ZIP-архив с фотографиями может быть значительно больше обычного
+    # лимита 21 МБ. Принимаем тело потоком, чтобы nginx не сохранял его
+    # во временный файл.
+    location = /api/admin/restores/validate {
+        proxy_pass http://app:3000;
+        client_max_body_size 1024m;
+        client_body_timeout 600s;
+        proxy_request_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Применение восстановления может занимать больше стандартных 60 секунд.
+    location /api/admin/restores/ {
+        proxy_pass http://app:3000;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Точный маршрут без завершающего слеша: иначе nginx отвечает 301.
+    location = /api/admin/backups {
+        proxy_pass http://app:3000;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Скачивание архива не должно буферизироваться nginx на диск.
+    location /api/admin/backups/ {
+        proxy_pass http://app:3000;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Видео галереи: до 30 МБ плюс необязательная обложка до 20 МБ.
+    # Общий лимит сайта остаётся 21m, фото по-прежнему проверяются на 20 МБ.
+    location = /api/admin/gallery {
+        proxy_pass http://app:3000;
+        client_max_body_size 64m;
+        client_body_timeout 120s;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Публичное создание заказа: 1 МБ тела и 10 запросов в минуту с IP.
+    # burst=10 nodelay разрешает короткую серию запросов, затем отдаёт 429.
+    location = /api/orders {
+        client_max_body_size 1m;
+        limit_req zone=orders_create burst=10 nodelay;
+
+        error_page 429 = @orders_rate_limited;
+
+        proxy_pass http://app:3000;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        # Не передаём приложению клиентскую цепочку X-Forwarded-For:
+        # только адрес, определённый самим Nginx.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location @orders_rate_limited {
+        default_type application/json;
+        add_header Retry-After 60 always;
+        return 429 '{"error":"too_many_requests"}';
+    }
+
+    location /api/ {
+        proxy_pass http://app:3000;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /media/ {
+        proxy_pass http://app:3000;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

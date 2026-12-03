@@ -54,7 +54,23 @@ type SiteSettings struct {
 	// Original texts come from DefaultGalleryCopy; only administrator
 	// overrides are stored in SQLite.
 	GalleryCopy GalleryCopy `json:"gallery_copy"`
+	// CoverageCopy is the effective heading block of the public coverage page.
+	// Original texts come from DefaultCoverageCopy; only administrator
+	// overrides are stored in SQLite.
+	CoverageCopy CoverageCopy `json:"coverage_copy"`
+	// CoverageZones is the ordered list of served Buenos Aires barrio IDs.
+	// A nil slice means "not configured yet" and the public page treats every
+	// known zone as served. An explicitly empty slice means no zones are
+	// served.
+	CoverageZones []string `json:"coverage_zones"`
 }
+
+// MaxCoverageZones bounds the stored coverage list. Buenos Aires has 48
+// official barrios; the extra room only keeps validation future-proof.
+const MaxCoverageZones = 64
+
+// MaxCoverageZoneIDLength bounds one stable barrio identifier.
+const MaxCoverageZoneIDLength = 80
 
 // Contact is one entry of the public contact list. JSON tags are also used by
 // the backup manifest, so archives stay readable without a separate format.
@@ -90,6 +106,16 @@ type UpdateInput struct {
 	// ResetGalleryCopy removes every gallery title override in one request. The
 	// original texts are never touched: they live in DefaultGalleryCopy.
 	ResetGalleryCopy *bool `json:"reset_gallery_copy"`
+	// CoverageCopy updates the coverage page heading overrides. Omitted fields
+	// keep their current override; explicitly blank fields hide that element
+	// until reset.
+	CoverageCopy *CoverageCopyInput `json:"coverage_copy"`
+	// ResetCoverageCopy removes every coverage heading override in one request.
+	// The original texts are never touched: they live in DefaultCoverageCopy.
+	ResetCoverageCopy *bool `json:"reset_coverage_copy"`
+	// CoverageZones replaces the served barrio list when present. A pointer
+	// keeps "not sent" distinct from an explicitly empty list.
+	CoverageZones *[]string `json:"coverage_zones"`
 }
 
 func IsValidCurrency(currency string) bool {
@@ -201,6 +227,106 @@ func MarshalContacts(contacts []Contact) (string, error) {
 	}
 
 	data, err := json.Marshal(contacts)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// validCoverageZoneID accepts the stable slug form used by the local barrio
+// dataset: lowercase latin letters and digits separated by single dashes.
+func validCoverageZoneID(value string) bool {
+	if value == "" || len(value) > MaxCoverageZoneIDLength {
+		return false
+	}
+	if value[0] == '-' || value[len(value)-1] == '-' {
+		return false
+	}
+	previousDash := false
+	for _, char := range value {
+		switch {
+		case char >= 'a' && char <= 'z':
+			previousDash = false
+		case char >= '0' && char <= '9':
+			previousDash = false
+		case char == '-':
+			if previousDash {
+				return false
+			}
+			previousDash = true
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// NormalizeCoverageZones trims, lowercases and deduplicates the submitted
+// identifiers. Invalid values are rejected instead of silently disappearing so
+// the administrator sees that the saved list and the map would diverge.
+func NormalizeCoverageZones(input []string) ([]string, error) {
+	zones := make([]string, 0, len(input))
+	seen := make(map[string]bool, len(input))
+
+	for _, item := range input {
+		value := strings.ToLower(strings.TrimSpace(item))
+		if value == "" {
+			continue
+		}
+		if !validCoverageZoneID(value) {
+			return nil, ErrInvalidCoverageZone
+		}
+		if seen[value] {
+			continue
+		}
+		seen[value] = true
+		zones = append(zones, value)
+	}
+
+	if len(zones) > MaxCoverageZones {
+		return nil, ErrTooManyCoverageZones
+	}
+	return zones, nil
+}
+
+// ParseCoverageZones decodes site_settings.coverage_json. An empty column means
+// the administrator has not configured coverage yet and is represented by a
+// nil slice (all zones served). Stored invalid entries never break the public
+// page: they are ignored.
+func ParseCoverageZones(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "null" {
+		return nil
+	}
+
+	var stored []string
+	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
+		return nil
+	}
+
+	zones := make([]string, 0, len(stored))
+	seen := make(map[string]bool, len(stored))
+	for _, item := range stored {
+		value := strings.ToLower(strings.TrimSpace(item))
+		if !validCoverageZoneID(value) || seen[value] {
+			continue
+		}
+		if len(zones) >= MaxCoverageZones {
+			break
+		}
+		seen[value] = true
+		zones = append(zones, value)
+	}
+	return zones
+}
+
+// MarshalCoverageZones encodes a normalized list for site_settings.coverage_json.
+func MarshalCoverageZones(zones []string) (string, error) {
+	if zones == nil {
+		zones = []string{}
+	}
+
+	data, err := json.Marshal(zones)
 	if err != nil {
 		return "", err
 	}
