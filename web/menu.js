@@ -174,6 +174,13 @@ const STATIC_TEXT = {
         heroPoints: "Преимущества",
         heroIllustration: "Иллюстрация блюда на тарелке",
         menuFilters: "Фильтр по категориям",
+        searchLabel: "Поиск блюд",
+        searchPlaceholder: "Найти блюдо или ингредиент",
+        searchClear: "Очистить поиск",
+        searchEmptyTitle: "Ничего не найдено",
+        searchEmptyText: "Попробуйте изменить запрос или посмотрите всё меню.",
+        searchReset: "Очистить поиск",
+        searchNoDishes: "По запросу «{query}» ничего не найдено.",
         cartClose: "Закрыть корзину",
         noscript: "Для работы сайта включите JavaScript.",
         backHome: "на главную",
@@ -327,6 +334,13 @@ const STATIC_TEXT = {
         heroPoints: "Ventajas",
         heroIllustration: "Ilustración de un plato servido",
         menuFilters: "Filtrar por categorías",
+        searchLabel: "Buscar platos",
+        searchPlaceholder: "Buscar un plato o ingrediente",
+        searchClear: "Borrar búsqueda",
+        searchEmptyTitle: "No encontramos platos",
+        searchEmptyText: "Probá con otra búsqueda o consultá todo el menú.",
+        searchReset: "Borrar búsqueda",
+        searchNoDishes: "No se encontraron platos para «{query}».",
         cartClose: "Cerrar el carrito",
         noscript: "Activá JavaScript para usar el sitio.",
         backHome: "al inicio",
@@ -501,6 +515,9 @@ function applyCheckoutCopy() {
 const menuList = document.querySelector("#menu-list");
 const menuStatus = document.querySelector("#menu-status");
 const menuFilters = document.querySelector("#menu-filters");
+const menuSearch = document.querySelector("#menu-search");
+const menuSearchInput = document.querySelector("#menu-search-input");
+const menuSearchClear = document.querySelector("#menu-search-clear");
 const menuHeading = document.querySelector("#menu-heading");
 const menuChoice = document.querySelector("#menu-choice");
 const menuChoiceButtons = document.querySelectorAll("[data-menu-choice]");
@@ -554,6 +571,7 @@ const state = {
     dishIndex: new Map(),
     activeMenu: null,
     activeCategoryId: null,
+    searchQuery: "",
     categories: [],
     categoriesLoading: false,
     categoriesError: null,
@@ -598,6 +616,44 @@ function escapeHtml(value) {
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#39;");
+}
+
+// Search follows the language selected on the site: the public API already
+// returns localized dish names, descriptions and ingredient names. Folding
+// diacritics and ё makes the field forgiving in both Russian and Spanish.
+function normalizeSearchText(value) {
+    return String(value ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replaceAll("ё", "е");
+}
+
+const dishSearchCache = new WeakMap();
+
+function dishSearchText(dish) {
+    const cached = dishSearchCache.get(dish);
+    if (cached !== undefined) {
+        return cached;
+    }
+
+    const ingredients = Array.isArray(dish?.ingredients)
+        ? dish.ingredients.map((ingredient) => ingredient?.name).filter(Boolean)
+        : [];
+    const text = normalizeSearchText([
+        dish?.name,
+        dish?.description,
+        ...ingredients
+    ].filter(Boolean).join(" "));
+
+    dishSearchCache.set(dish, text);
+    return text;
+}
+
+// Every typed word has to be present, so "курица рис" finds a dish even when
+// the ingredients are not next to each other in the recipe list.
+function searchTokens(query = state.searchQuery) {
+    return normalizeSearchText(query).split(/\s+/).filter(Boolean);
 }
 
 function hasPrice(value) {
@@ -984,6 +1040,9 @@ function applyStaticCopy() {
     document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
         element.setAttribute("aria-label", staticText(element.dataset.i18nAriaLabel));
     });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
+        element.placeholder = staticText(element.dataset.i18nPlaceholder);
+    });
 
     if (mobileNavToggle) {
         mobileNavToggle.setAttribute(
@@ -1242,18 +1301,22 @@ function portionCountLabel(count) {
 // Keeps the dish count dynamic while translating only the surrounding text.
 // Spanish uses the same form for every count except 1, so it needs no
 // three-form Russian plural helper.
-function menuDishCountLabel(count, category) {
+function menuDishCountLabel(count, category, query = "") {
     if (currentLanguage === "es") {
         const noun = count === 1 ? "plato" : "platos";
-        return category
-            ? `${count} ${noun} en la categoría «${category.name}»`
-            : `${count} ${noun} en el menú`;
+        const suffix = category ? ` en la categoría «${category.name}»` : "";
+
+        return query
+            ? `${count} ${noun} para «${query}»${suffix}`
+            : `${count} ${noun}${suffix || " en el menú"}`;
     }
 
     const noun = plural(count, "блюдо", "блюда", "блюд");
-    return category
-        ? `${count} ${noun} в категории «${category.name}»`
-        : `${count} ${noun} в меню`;
+    const suffix = category ? ` в категории «${category.name}»` : "";
+
+    return query
+        ? `${count} ${noun} по запросу «${query}»${suffix}`
+        : `${count} ${noun}${suffix || " в меню"}`;
 }
 
 function toast(message, type = "info") {
@@ -1615,7 +1678,37 @@ function dishCardHtml(dish) {
     `;
 }
 
+function updateMenuSearchVisibility() {
+    if (!menuSearch) {
+        return;
+    }
+
+    menuSearch.hidden = !(state.activeMenu && state.dishes.length > 0);
+}
+
+function syncMenuSearchClear() {
+    if (menuSearchClear) {
+        menuSearchClear.hidden = state.searchQuery.trim() === "";
+    }
+}
+
+function clearMenuSearch({ focus = false } = {}) {
+    state.searchQuery = "";
+
+    if (menuSearchInput) {
+        menuSearchInput.value = "";
+    }
+
+    syncMenuSearchClear();
+
+    if (focus) {
+        menuSearchInput?.focus({ preventScroll: true });
+    }
+}
+
 function renderMenu() {
+    updateMenuSearchVisibility();
+
     if (state.dishes.length === 0) {
         menuList.innerHTML = `
             <div class="menu-empty">
@@ -1631,25 +1724,38 @@ function renderMenu() {
 
     const dishes = filteredMenuDishes();
     const category = activeCategory();
+    const query = state.searchQuery.trim();
+    const hasQuery = searchTokens(query).length > 0;
 
     if (dishes.length === 0) {
-        menuList.innerHTML = `
-            <div class="menu-empty">
-                <div class="menu-empty-icon" aria-hidden="true">🌿</div>
-                <h3>${escapeHtml(staticText("categoryEmptyTitle"))}</h3>
-                <p>${escapeHtml(staticText("categoryEmptyText"))}</p>
-                <button class="button button-ghost" type="button" data-category-reset>${escapeHtml(staticText("showAll"))}</button>
-            </div>
-        `;
-        menuStatus.textContent = category
-            ? textWith("categoryNoDishes", { category: category.name })
-            : staticText("menuNoDishes");
+        menuList.innerHTML = hasQuery
+            ? `
+                <div class="menu-empty">
+                    <div class="menu-empty-icon" aria-hidden="true">🔍</div>
+                    <h3>${escapeHtml(staticText("searchEmptyTitle"))}</h3>
+                    <p>${escapeHtml(staticText("searchEmptyText"))}</p>
+                    <button class="button button-ghost" type="button" data-search-reset>${escapeHtml(staticText("searchReset"))}</button>
+                </div>
+            `
+            : `
+                <div class="menu-empty">
+                    <div class="menu-empty-icon" aria-hidden="true">🌿</div>
+                    <h3>${escapeHtml(staticText("categoryEmptyTitle"))}</h3>
+                    <p>${escapeHtml(staticText("categoryEmptyText"))}</p>
+                    <button class="button button-ghost" type="button" data-category-reset>${escapeHtml(staticText("showAll"))}</button>
+                </div>
+            `;
+        menuStatus.textContent = hasQuery
+            ? textWith("searchNoDishes", { query })
+            : (category
+                ? textWith("categoryNoDishes", { category: category.name })
+                : staticText("menuNoDishes"));
         menuList.setAttribute("aria-busy", "false");
         return;
     }
 
     menuList.innerHTML = dishes.map(dishCardHtml).join("");
-    menuStatus.textContent = menuDishCountLabel(dishes.length, category);
+    menuStatus.textContent = menuDishCountLabel(dishes.length, category, hasQuery ? query : "");
     menuList.setAttribute("aria-busy", "false");
 
     menuList.querySelectorAll(".dish-photo img").forEach((image) => {
@@ -1677,6 +1783,7 @@ function renderMenuSkeleton() {
 }
 
 function renderMenuError(error) {
+    updateMenuSearchVisibility();
     menuList.innerHTML = `
         <div class="menu-empty">
             <div class="menu-empty-icon" aria-hidden="true">🍽️</div>
@@ -1690,6 +1797,7 @@ function renderMenuError(error) {
 }
 
 function renderMenuPlaceholder() {
+    updateMenuSearchVisibility();
     menuList.innerHTML = `
         <div class="menu-empty">
             <div class="menu-empty-icon" aria-hidden="true">🍽️</div>
@@ -1990,13 +2098,26 @@ function setActiveCategory(categoryId) {
 }
 
 function filteredMenuDishes() {
-    if (state.activeCategoryId === null) {
-        return state.dishes;
-    }
+    const tokens = searchTokens();
 
     return state.dishes.filter((dish) => {
-        const categoryIds = Array.isArray(dish.category_ids) ? dish.category_ids : [];
-        return categoryIds.some((categoryId) => Number(categoryId) === state.activeCategoryId);
+        if (state.activeCategoryId !== null) {
+            const categoryIds = Array.isArray(dish.category_ids) ? dish.category_ids : [];
+            const inCategory = categoryIds.some(
+                (categoryId) => Number(categoryId) === state.activeCategoryId
+            );
+
+            if (!inCategory) {
+                return false;
+            }
+        }
+
+        if (tokens.length === 0) {
+            return true;
+        }
+
+        const haystack = dishSearchText(dish);
+        return tokens.every((token) => haystack.includes(token));
     });
 }
 
@@ -2077,6 +2198,7 @@ async function loadMenu({ silent = false, language = currentLanguage } = {}) {
 
     if (!silent) {
         state.dishes = [];
+        updateMenuSearchVisibility();
         renderMenuSkeleton();
         menuStatus.textContent = `${staticText("loadingMenu")} ${menuLabel(menu).toLowerCase()}…`;
     }
@@ -2135,6 +2257,8 @@ function selectMenu(menu) {
         return;
     }
 
+    // Re-selecting the same menu keeps the current query only when the menu
+    // itself is already on screen; a failed menu reload starts from scratch.
     if (state.activeMenu === menu && !state.menuError) {
         scrollToMenu();
         return;
@@ -2142,6 +2266,8 @@ function selectMenu(menu) {
 
     state.activeMenu = menu;
     resetCategorySelection();
+    clearMenuSearch();
+    updateMenuSearchVisibility();
     updateMenuChoiceUI();
     renderMenuHeading();
     loadCategories(menu);
@@ -2157,6 +2283,8 @@ function resetMenuSelection() {
     state.menuLoading = false;
     state.menuError = null;
     resetCategorySelection();
+    clearMenuSearch();
+    updateMenuSearchVisibility();
 
     updateMenuChoiceUI();
     renderMenuHeading();
@@ -2193,6 +2321,12 @@ function handleMenuClick(event) {
     if (event.target.closest("[data-menu-choose]")) {
         scrollToMenuChoice();
         focusMenuChoice();
+        return;
+    }
+
+    if (event.target.closest("[data-search-reset]")) {
+        clearMenuSearch({ focus: true });
+        renderMenu();
         return;
     }
 
@@ -2723,6 +2857,30 @@ function bindEvents() {
 
     if (menuFilters) {
         menuFilters.addEventListener("click", handleCategoryFilterClick);
+    }
+
+    if (menuSearchInput) {
+        menuSearchInput.addEventListener("input", () => {
+            state.searchQuery = menuSearchInput.value;
+            syncMenuSearchClear();
+            renderMenu();
+        });
+
+        menuSearchInput.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && state.searchQuery !== "") {
+                event.preventDefault();
+                event.stopPropagation();
+                clearMenuSearch({ focus: true });
+                renderMenu();
+            }
+        });
+    }
+
+    if (menuSearchClear) {
+        menuSearchClear.addEventListener("click", () => {
+            clearMenuSearch({ focus: true });
+            renderMenu();
+        });
     }
 
     menuChoiceButtons.forEach((button) => {

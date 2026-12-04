@@ -1058,6 +1058,90 @@ p {
     color: var(--accent-strong);
 }
 
+.menu-search {
+    position: relative;
+    width: min(100%, 380px);
+    margin-bottom: 18px;
+}
+
+.menu-search-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.menu-search-icon {
+    position: absolute;
+    top: 50%;
+    left: 16px;
+    width: 18px;
+    height: 18px;
+    transform: translateY(-50%);
+    color: var(--text-faint);
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-width: 1.8;
+    pointer-events: none;
+}
+
+.menu-search-input {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 46px 10px 44px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13.5px;
+    line-height: 1.4;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.menu-search-input::placeholder {
+    color: var(--text-faint);
+    opacity: 1;
+}
+
+.menu-search-input:hover {
+    border-color: var(--accent);
+}
+
+.menu-search-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(180, 90, 60, 0.14);
+}
+
+.menu-search-input::-webkit-search-cancel-button,
+.menu-search-input::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.menu-search-clear {
+    position: absolute;
+    right: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-faint);
+    font-size: 20px;
+    line-height: 1;
+    transition: background 0.18s ease, color 0.18s ease;
+}
+
+.menu-search-clear:hover {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+}
+
 .menu-list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -2854,6 +2938,23 @@ body.has-floating-cart {
     .menu-filter-button {
         min-height: 44px;
         padding: 0 16px;
+    }
+
+    .menu-search {
+        width: 100%;
+        margin-bottom: 16px;
+    }
+
+    /* 16px prevents iOS from zooming the page when the field is focused. */
+    .menu-search-input {
+        min-height: 48px;
+        font-size: 16px;
+    }
+
+    .menu-search-clear {
+        right: 4px;
+        width: 40px;
+        height: 40px;
     }
 
     .menu-list {
