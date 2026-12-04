@@ -15,7 +15,8 @@ FROM alpine:3.22
 
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates curl wget ffmpeg
+# rsvg-convert renders uploaded SVG logos into the generated PNG favicon set.
+RUN apk add --no-cache ca-certificates curl wget ffmpeg rsvg-convert
 
 COPY --from=builder /app/food-service ./food-service
 

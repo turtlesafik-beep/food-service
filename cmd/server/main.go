@@ -177,6 +177,9 @@ func main() {
 	}))
 
 	mux.HandleFunc("GET /media/dishes/{filename}", productHandler.ServeDishPhoto)
+	// Favicons are generated from the current site logo and served under the
+	// already proxied /media/ route.
+	mux.HandleFunc("GET "+settings.FaviconAssetPrefix+"{asset}", settingsHandler.ServeFavicon)
 
 	mux.HandleFunc("GET /api/gallery", galleryHandler.ListPublic)
 	mux.HandleFunc("GET /media/gallery/{filename}", galleryHandler.ServePhoto)

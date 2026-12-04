@@ -219,6 +219,7 @@ func (h *Handler) removeLogoFile(logoURL string) {
 		return
 	}
 
+	h.removeFaviconCache(path)
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		log.Printf("remove site image %s: %v", path, err)
 	}
