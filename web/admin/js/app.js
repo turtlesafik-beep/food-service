@@ -4730,6 +4730,9 @@ function renderSettingsPageContent(settings) {
                             Нажатие на контакт копирует его значение в буфер обмена.
                             QR-код для отмеченных записей строится из значения контакта
                             и показывается только на широких экранах.
+                            Отметьте один контакт галочкой «В уведомлении о заказе» —
+                            он появится на странице подтверждения заказа. Если ни один
+                            контакт не отмечен, уведомление не показывается.
                             Порядок записей сохраняется.
                         </p>
                     </div>
@@ -4905,7 +4908,8 @@ function renderSettingsPageContent(settings) {
         ? settings.contacts.map((contact) => ({
             name: String(contact?.name ?? ""),
             value: String(contact?.value ?? ""),
-            showQr: contact?.show_qr === true
+            showQr: contact?.show_qr === true,
+            orderNotice: contact?.order_notice === true
         }))
         : [];
 
@@ -4944,6 +4948,14 @@ function renderSettingsPageContent(settings) {
                         ${contact.showQr ? "checked" : ""}
                     >
                     <span>Показывать QR-код</span>
+                </label>
+                <label class="checkbox-label contact-editor-notice">
+                    <input
+                        type="checkbox"
+                        data-contact-field="order_notice"
+                        ${contact.orderNotice ? "checked" : ""}
+                    >
+                    <span>В уведомлении о заказе</span>
                 </label>
                 <div class="contact-editor-actions">
                     <button type="button" class="action-button" data-contact-action="up" ${index === 0 ? "disabled" : ""}>
@@ -4998,7 +5010,12 @@ function renderSettingsPageContent(settings) {
                 return null;
             }
 
-            prepared.push({ name, value, show_qr: contactDraft[index].showQr === true });
+            prepared.push({
+                name,
+                value,
+                show_qr: contactDraft[index].showQr === true,
+                order_notice: contactDraft[index].orderNotice === true
+            });
         }
 
         return prepared;
@@ -5016,9 +5033,28 @@ function renderSettingsPageContent(settings) {
             return;
         }
 
-        const field = input.dataset.contactField === "show_qr"
+        const fieldName = input.dataset.contactField;
+        const field = fieldName === "show_qr"
             ? "showQr"
-            : input.dataset.contactField;
+            : fieldName === "order_notice"
+                ? "orderNotice"
+                : fieldName;
+
+        // Only one contact can feed the order notification, so checking a row
+        // clears every other mark without rerendering and losing focus.
+        if (field === "orderNotice") {
+            const checked = input.checked;
+            contactDraft.forEach((item, itemIndex) => {
+                item.orderNotice = itemIndex === index ? checked : false;
+            });
+            contactsListEditor
+                .querySelectorAll('[data-contact-field="order_notice"]')
+                .forEach((checkbox, checkboxIndex) => {
+                    checkbox.checked = checkboxIndex === index ? checked : false;
+                });
+            return;
+        }
+
         contactDraft[index][field] = input.type === "checkbox"
             ? input.checked
             : input.value;
@@ -5062,7 +5098,7 @@ function renderSettingsPageContent(settings) {
             return;
         }
 
-        contactDraft.push({ name: "", value: "", showQr: false });
+        contactDraft.push({ name: "", value: "", showQr: false, orderNotice: false });
         renderContactsEditor();
         focusContactControl(contactDraft.length - 1, "name");
     });
@@ -5564,7 +5600,8 @@ function renderSettingsPageContent(settings) {
                 ? updated.contacts.map((contact) => ({
                     name: String(contact?.name ?? ""),
                     value: String(contact?.value ?? ""),
-                    showQr: contact?.show_qr === true
+                    showQr: contact?.show_qr === true,
+                    orderNotice: contact?.order_notice === true
                 }))
                 : [];
             renderContactsEditor();

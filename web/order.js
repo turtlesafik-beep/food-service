@@ -28,6 +28,11 @@ const ORDER_TEXT = {
         productsTitle: "Продукты, которые нужно купить",
         productsNote: "Отмечайте купленные продукты — галочки сохранятся и будут видны на всех устройствах.",
         noProducts: "Для этого заказа продукты не требуются.",
+        contactNoticeTitle: "Свяжитесь с заведением",
+        contactNoticeText: "Пожалуйста, свяжитесь с нами после оформления заказа, чтобы подтвердить детали.",
+        contactActionCall: "Позвонить",
+        contactActionWrite: "Написать",
+        contactActionOpen: "Открыть",
         linkTitle: "Ссылка на заказ",
         copy: "Копировать",
         linkNote: "Сохраните эту ссылку — по ней заказ можно открыть снова.",
@@ -71,6 +76,11 @@ const ORDER_TEXT = {
         productsTitle: "Productos que tenés que comprar",
         productsNote: "Marcá los productos que hayas comprado; las casillas se guardarán y se verán en todos los dispositivos.",
         noProducts: "Este pedido no requiere productos.",
+        contactNoticeTitle: "Contactate con el local",
+        contactNoticeText: "Después de hacer el pedido, comunicate con nosotros para confirmar los detalles.",
+        contactActionCall: "Llamar",
+        contactActionWrite: "Escribir",
+        contactActionOpen: "Abrir",
         linkTitle: "Enlace del pedido",
         copy: "Copiar",
         linkNote: "Guardá este enlace para volver a abrir el pedido.",
@@ -142,6 +152,42 @@ function localizeStoredText(value) {
     return currentLanguage === "es" ? spanish : russian;
 }
 
+function selectedOrderContact() {
+    return state.settings.contacts.find((contact) => contact.orderNotice) || null;
+}
+
+// contactTarget maps a free-form contact value to the safe action it can
+// perform. Only explicit web links, e-mail addresses and phone numbers become
+// links; anything else is displayed as plain text instead of an unsafe href.
+function contactTarget(value) {
+    const raw = String(value ?? "").trim();
+    if (!raw) {
+        return null;
+    }
+
+    if (/^https?:\/\//i.test(raw)) {
+        return { href: raw, actionKey: "contactActionOpen", external: true };
+    }
+    if (/^www\./i.test(raw)) {
+        return { href: `https://${raw}`, actionKey: "contactActionOpen", external: true };
+    }
+    if (/^mailto:/i.test(raw) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+        const href = /^mailto:/i.test(raw) ? raw : `mailto:${raw}`;
+        return { href, actionKey: "contactActionWrite", external: false };
+    }
+    if (/^tel:/i.test(raw)) {
+        return { href: raw, actionKey: "contactActionCall", external: false };
+    }
+    if (/^[+()\d\s.\-]+$/.test(raw) && (raw.match(/\d/g) || []).length >= 5) {
+        return {
+            href: `tel:${raw.replace(/[^\d+]/g, "")}`,
+            actionKey: "contactActionCall",
+            external: false
+        };
+    }
+    return null;
+}
+
 function applyStaticCopy() {
     document.documentElement.lang = currentLanguage;
     document.title = `${orderText("pageTitle")} — Tatiana al sabor`;
@@ -173,11 +219,28 @@ function normalizeCurrency(value) {
     return CURRENCY_FORMATS[value] ? value : "RUB";
 }
 
+// Only the contact explicitly selected in the admin panel is kept for the
+// confirmation notice. Invalid or incomplete rows never reach the page.
+function normalizeOrderContacts(value) {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    return value
+        .map((item) => ({
+            name: typeof item?.name === "string" ? item.name.trim() : "",
+            value: typeof item?.value === "string" ? item.value.trim() : "",
+            orderNotice: item?.order_notice === true
+        }))
+        .filter((item) => item.name !== "" && item.value !== "");
+}
+
 const state = {
     settings: {
         brandName: DEFAULT_BRAND_NAME,
         logoUrl: "",
-        showLogo: false
+        showLogo: false,
+        contacts: []
     }
 };
 
@@ -246,7 +309,8 @@ async function loadSettings() {
         state.settings = {
             brandName: normalizeBrandName(data.brand_name),
             logoUrl: typeof data.logo_url === "string" ? data.logo_url : "",
-            showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== ""
+            showLogo: data.show_logo === true && typeof data.logo_url === "string" && data.logo_url !== "",
+            contacts: normalizeOrderContacts(data.contacts)
         };
     } catch (error) {
         // Настройки недоступны: сохраняем безопасные значения по умолчанию.
@@ -381,6 +445,45 @@ function showError(title, message) {
     }
 }
 
+// renderOrderContactNotice builds the callout between the order header and the
+// dish list. It is returned only when the administrator selected a contact, so
+// an unselected contact list leaves no empty block on the page.
+function renderOrderContactNotice(contact) {
+    const name = localizeStoredText(contact.name);
+    const value = localizeStoredText(contact.value);
+    const target = contactTarget(contact.value);
+
+    const details = `
+        <span class="order-contact-notice-name">${escapeHtml(name)}</span>
+        <span class="order-contact-notice-value">${escapeHtml(value)}</span>
+    `;
+
+    const contactMarkup = target
+        ? `<a
+                class="order-contact-notice-contact"
+                href="${escapeHtml(target.href)}"${target.external ? ' target="_blank" rel="noopener noreferrer"' : ""}
+            >
+                ${details}
+                <span class="order-contact-notice-action">${escapeHtml(orderText(target.actionKey))}</span>
+            </a>`
+        : `<div class="order-contact-notice-contact">${details}</div>`;
+
+    return `
+        <section class="order-contact-notice" aria-labelledby="order-contact-notice-title">
+            <span class="order-contact-notice-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M6.6 3h3l1.5 4-2 1.5a13 13 0 0 0 4.4 4.4L15 10.9l4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3Z"></path>
+                </svg>
+            </span>
+            <div class="order-contact-notice-body">
+                <h2 id="order-contact-notice-title">${escapeHtml(orderText("contactNoticeTitle"))}</h2>
+                <p>${escapeHtml(orderText("contactNoticeText"))}</p>
+                ${contactMarkup}
+            </div>
+        </section>
+    `;
+}
+
 function renderOrder(order, token) {
     // Price visibility and currency come from the saved order snapshot, never
     // from the current site settings. Changing them later must not rewrite an
@@ -445,6 +548,8 @@ function renderOrder(order, token) {
 
     const currentLink = window.location.href.split("#")[0];
     const buyer = buyerLabel(order.buyer);
+    const noticeContact = selectedOrderContact();
+    const contactNotice = noticeContact ? renderOrderContactNotice(noticeContact) : "";
 
     root.innerHTML = `
         <article class="order-card">
@@ -459,6 +564,8 @@ function renderOrder(order, token) {
                     <strong>#${order.order_id}</strong>
                 </div>
             </header>
+
+            ${contactNotice}
 
             <section class="order-section">
                 <h2>${escapeHtml(orderText("dishes"))}</h2>

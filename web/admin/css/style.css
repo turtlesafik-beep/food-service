@@ -3018,6 +3018,12 @@ body.modal-open {
     font-size: 13px !important;
 }
 
+.contact-editor-notice {
+    grid-column: 1 / 3;
+    grid-row: 3;
+    font-size: 13px !important;
+}
+
 .contact-editor-actions {
     grid-column: 3;
     grid-row: 1;
@@ -3240,7 +3246,8 @@ body.modal-open {
         align-items: stretch;
     }
 
-    .contact-editor-qr {
+    .contact-editor-qr,
+    .contact-editor-notice {
         grid-column: auto;
         grid-row: auto;
     }

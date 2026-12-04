@@ -76,10 +76,16 @@ const MaxCoverageZoneIDLength = 80
 // the backup manifest, so archives stay readable without a separate format.
 // ShowQR is optional: older rows and archives without the field decode to
 // false, which keeps every existing contact unchanged.
+//
+// OrderNotice marks the single contact shown in the notification on the order
+// confirmation page. It lives on the contact itself so selecting it does not
+// need a second settings store; at most one contact may carry the mark, and no
+// mark means the notification is hidden.
 type Contact struct {
-	Name   string `json:"name"`
-	Value  string `json:"value"`
-	ShowQR bool   `json:"show_qr"`
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	ShowQR      bool   `json:"show_qr"`
+	OrderNotice bool   `json:"order_notice"`
 }
 
 // UpdateInput allows a partial update. Omitted fields keep their stored value.
@@ -154,13 +160,28 @@ func NormalizeBrandName(name string) string {
 // where only one of the two values was filled in.
 func NormalizeContacts(input []Contact) ([]Contact, error) {
 	contacts := make([]Contact, 0, len(input))
+	noticeSelected := false
 	for _, item := range input {
 		name := strings.TrimSpace(item.Name)
 		value := strings.TrimSpace(item.Value)
 		if name == "" && value == "" {
 			continue
 		}
-		contacts = append(contacts, Contact{Name: name, Value: value, ShowQR: item.ShowQR})
+
+		// The order notification shows at most one contact. If a malformed
+		// request marks several, the first one wins instead of failing the
+		// whole settings update.
+		orderNotice := item.OrderNotice && !noticeSelected
+		if orderNotice {
+			noticeSelected = true
+		}
+
+		contacts = append(contacts, Contact{
+			Name:        name,
+			Value:       value,
+			ShowQR:      item.ShowQR,
+			OrderNotice: orderNotice,
+		})
 	}
 
 	if err := ValidateContacts(contacts); err != nil {
@@ -206,6 +227,7 @@ func ParseContacts(raw string) []Contact {
 	}
 
 	contacts := make([]Contact, 0, len(stored))
+	noticeSelected := false
 	for _, item := range stored {
 		name := strings.TrimSpace(item.Name)
 		value := strings.TrimSpace(item.Value)
@@ -215,7 +237,18 @@ func ParseContacts(raw string) []Contact {
 		if len([]rune(name)) > MaxContactNameLength || len([]rune(value)) > MaxContactValueLength {
 			continue
 		}
-		contacts = append(contacts, Contact{Name: name, Value: value, ShowQR: item.ShowQR})
+
+		orderNotice := item.OrderNotice && !noticeSelected
+		if orderNotice {
+			noticeSelected = true
+		}
+
+		contacts = append(contacts, Contact{
+			Name:        name,
+			Value:       value,
+			ShowQR:      item.ShowQR,
+			OrderNotice: orderNotice,
+		})
 	}
 	return contacts
 }

@@ -422,7 +422,7 @@ func TestUpdateHandlerSavesContactsAndPublicHandlerReturnsThem(t *testing.T) {
 	request := httptest.NewRequest(
 		http.MethodPut,
 		"/api/admin/settings",
-		strings.NewReader(`{"contacts":[{"name":"Instagram","value":"https://instagram.com/example","show_qr":true},{"name":"Телефон","value":"+5491112345678"}]}`),
+		strings.NewReader(`{"contacts":[{"name":"Instagram","value":"https://instagram.com/example","show_qr":true},{"name":"Телефон","value":"+5491112345678","order_notice":true}]}`),
 	)
 	handler.Update(recorder, request)
 
@@ -439,6 +439,9 @@ func TestUpdateHandlerSavesContactsAndPublicHandlerReturnsThem(t *testing.T) {
 	}
 	if !updated.Contacts[0].ShowQR || updated.Contacts[1].ShowQR {
 		t.Errorf("updated contact QR switches = %#v", updated.Contacts)
+	}
+	if updated.Contacts[0].OrderNotice || !updated.Contacts[1].OrderNotice {
+		t.Errorf("updated contact order notice flags = %#v", updated.Contacts)
 	}
 	if !updated.ShowPrices || updated.BrandName != DefaultBrandName {
 		t.Errorf("other settings changed by contacts update: %+v", updated)
@@ -458,6 +461,9 @@ func TestUpdateHandlerSavesContactsAndPublicHandlerReturnsThem(t *testing.T) {
 	}
 	if !public.Contacts[0].ShowQR || public.Contacts[1].ShowQR {
 		t.Errorf("public contact QR switches = %#v", public.Contacts)
+	}
+	if public.Contacts[0].OrderNotice || !public.Contacts[1].OrderNotice {
+		t.Errorf("public contact order notice flags = %#v", public.Contacts)
 	}
 }
 

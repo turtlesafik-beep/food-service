@@ -93,6 +93,109 @@
     line-height: 1.05;
 }
 
+/* Confirmation-page reminder. It sits between the order header and the dish
+   list, so it is visible before the details without disturbing the document. */
+.order-contact-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+    padding: 20px 30px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(135deg, var(--accent-soft), var(--surface) 72%);
+}
+
+.order-contact-notice-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    background: var(--surface);
+    color: var(--accent-strong);
+    box-shadow: 0 4px 12px rgba(148, 69, 45, 0.1);
+}
+
+.order-contact-notice-icon svg {
+    display: block;
+    width: 21px;
+    height: 21px;
+}
+
+.order-contact-notice-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.order-contact-notice h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.05;
+}
+
+.order-contact-notice p {
+    max-width: 58ch;
+    margin: 6px 0 12px;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.order-contact-notice-contact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+        "name action"
+        "value action";
+    gap: 2px 14px;
+    max-width: 100%;
+    padding: 10px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 13px;
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+    transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+a.order-contact-notice-contact:hover {
+    border-color: var(--accent);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-sm);
+}
+
+.order-contact-notice-name {
+    grid-area: name;
+    color: var(--accent-strong);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+.order-contact-notice-value {
+    grid-area: value;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.order-contact-notice-action {
+    grid-area: action;
+    align-self: center;
+    color: var(--accent-strong);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
 .order-section {
     margin: 0;
     padding: 24px 30px;
@@ -418,6 +521,25 @@
         font-size: 25px;
     }
 
+    .order-contact-notice {
+        gap: 12px;
+        padding: 18px 20px;
+    }
+
+    .order-contact-notice-icon {
+        width: 38px;
+        height: 38px;
+    }
+
+    .order-contact-notice h2 {
+        font-size: 22px;
+    }
+
+    .order-contact-notice-contact {
+        gap: 2px 10px;
+        padding: 10px 12px;
+    }
+
     .order-section {
         padding: 20px;
     }
@@ -526,6 +648,7 @@
     .order-topbar,
     .order-footer,
     .order-actions,
+    .order-contact-notice,
     .order-link-section,
     .order-note {
         display: none !important;

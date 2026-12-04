@@ -1317,7 +1317,7 @@ func TestBackupAndRestoreIncludesContacts(t *testing.T) {
 
 	contacts := []settings.Contact{
 		{Name: "Instagram", Value: "https://instagram.com/example", ShowQR: true},
-		{Name: "WhatsApp", Value: "+5491112345678"},
+		{Name: "WhatsApp", Value: "+5491112345678", OrderNotice: true},
 		{Name: "Email", Value: "example@mail.com", ShowQR: true},
 	}
 	saveTestContacts(t, env.db, contacts)
@@ -1336,6 +1336,10 @@ func TestBackupAndRestoreIncludesContacts(t *testing.T) {
 	}
 	if !archived.Contacts[0].ShowQR || archived.Contacts[1].ShowQR || !archived.Contacts[2].ShowQR {
 		t.Fatalf("manifest contact QR switches = %#v", archived.Contacts)
+	}
+	if archived.Contacts[0].OrderNotice || !archived.Contacts[1].OrderNotice ||
+		archived.Contacts[2].OrderNotice {
+		t.Fatalf("manifest contact order notice flags = %#v", archived.Contacts)
 	}
 
 	// Replace the live list before restoring the archive.
