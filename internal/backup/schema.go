@@ -61,7 +61,7 @@ var businessTables = []tableSpec{
 		name: "orders",
 		columns: []string{
 			"id", "token_hash", "token", "customer_name",
-			"customer_phone", "comment", "created_at",
+			"customer_phone", "buyer", "comment", "created_at",
 			"show_prices", "currency", "total",
 		},
 	},
@@ -157,6 +157,7 @@ type schemaProfile struct {
 	excludeGallery          bool
 	legacyGallery           bool
 	excludeOrderSnapshot    bool
+	excludeBuyer            bool
 	excludeIngredientChecks bool
 }
 
@@ -185,8 +186,23 @@ func (p schemaProfile) fingerprint(ctx context.Context, q interface {
 	}
 
 	var excludedColumns map[string]map[string]bool
-	if p.excludeOrderSnapshot {
-		excludedColumns = orderSnapshotColumns
+	if p.excludeOrderSnapshot || p.excludeBuyer {
+		excludedColumns = make(map[string]map[string]bool)
+		if p.excludeOrderSnapshot {
+			for table, columns := range orderSnapshotColumns {
+				copied := make(map[string]bool, len(columns))
+				for column := range columns {
+					copied[column] = true
+				}
+				excludedColumns[table] = copied
+			}
+		}
+		if p.excludeBuyer {
+			if excludedColumns["orders"] == nil {
+				excludedColumns["orders"] = make(map[string]bool)
+			}
+			excludedColumns["orders"]["buyer"] = true
+		}
 	}
 
 	return schemaFingerprintCustom(ctx, q, excluded, overrides, excludedColumns)

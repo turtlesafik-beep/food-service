@@ -735,6 +735,7 @@ var restoreOptionalColumns = map[string]map[string]bool{
 		"video_filename": true,
 	},
 	"orders": {
+		"buyer":       true,
 		"show_prices": true,
 		"currency":    true,
 		"total":       true,

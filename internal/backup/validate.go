@@ -581,6 +581,14 @@ func (s *Service) validateDatabaseFile(
 		excludeOrderSnapshot: !hasOrderSnapshot,
 	}
 
+	// The buyer question is additive. Archives created before it keep restoring
+	// with the empty value, which the order page treats as a legacy order.
+	archiveHasBuyer, err := columnExists(ctx, db, "orders", "buyer")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	profile.excludeBuyer = !archiveHasBuyer
+
 	archiveHasIngredientChecks, err := tableExists(ctx, db, "order_ingredient_checks")
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)

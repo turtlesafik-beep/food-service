@@ -84,6 +84,7 @@ func TestCreateOrderHandlesSimultaneousCheckouts(t *testing.T) {
 			_, err := service.CreateOrder(CreateOrderRequest{
 				CustomerName:  fmt.Sprintf("Гость %d", index),
 				CustomerPhone: "+79991234567",
+				Buyer:         BuyerSelf,
 				Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 			})
 			if err != nil {
@@ -120,6 +121,7 @@ func TestCreateOrderReportsPersistentDatabaseLockAsTemporary(t *testing.T) {
 	_, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Иван",
 		CustomerPhone: "+79991234567",
+		Buyer:         BuyerSelf,
 		Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 	})
 	if !errors.Is(err, ErrTemporarilyUnavailable) {
@@ -146,6 +148,7 @@ func TestCreateOrderHandlerReturnsServiceUnavailableForPersistentLock(t *testing
 		strings.NewReader(string(marshalOrderRequest(t, CreateOrderRequest{
 			CustomerName:  "Иван",
 			CustomerPhone: "+79991234567",
+			Buyer:         BuyerSelf,
 			Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 		}))),
 	)

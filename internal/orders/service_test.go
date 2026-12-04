@@ -173,6 +173,7 @@ func TestCreateOrderWithOnlyKnownPricesKeepsTotal(t *testing.T) {
 	result, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Иван",
 		CustomerPhone: "+79991234567",
+		Buyer:         BuyerSelf,
 		Items: []OrderItemInput{
 			{DishID: first, Quantity: 2},
 			{DishID: second, Quantity: 1},
@@ -213,6 +214,7 @@ func TestCreateOrderWithMissingPriceKeepsTotalUnknown(t *testing.T) {
 	result, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Иван",
 		CustomerPhone: "+79991234567",
+		Buyer:         BuyerSelf,
 		Items: []OrderItemInput{
 			{DishID: known, Quantity: 2},
 			{DishID: unknown, Quantity: 3},
@@ -286,6 +288,7 @@ func createTestOrder(t *testing.T, service *Service, items ...OrderItemInput) Cr
 	result, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Иван",
 		CustomerPhone: "+79991234567",
+		Buyer:         BuyerSelf,
 		Comment:       "Без лука",
 		Items:         items,
 	})
@@ -511,6 +514,7 @@ func TestCreateOrderStoresNormalizedInternationalPhone(t *testing.T) {
 			result, err := service.CreateOrder(CreateOrderRequest{
 				CustomerName:  "Иван",
 				CustomerPhone: test.input,
+				Buyer:         BuyerSelf,
 				Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 			})
 			if err != nil {
@@ -542,6 +546,87 @@ func TestCreateOrderStoresNormalizedInternationalPhone(t *testing.T) {
 	}
 }
 
+func TestCreateOrderStoresBuyerSelection(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		buyer string
+	}{
+		{name: "self", buyer: BuyerSelf},
+		{name: "company", buyer: BuyerCompany},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			service := newTestService(t)
+			dishID := seedDishForOrder(t, service, "Борщ", 300)
+
+			result, err := service.CreateOrder(CreateOrderRequest{
+				CustomerName:  "Иван",
+				CustomerPhone: "+79991234567",
+				Buyer:         test.buyer,
+				Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
+			})
+			if err != nil {
+				t.Fatalf("create order: %v", err)
+			}
+
+			order, err := service.GetOrder(result.Token)
+			if err != nil {
+				t.Fatalf("get order: %v", err)
+			}
+			if order.Buyer != test.buyer {
+				t.Fatalf("order buyer = %q, want %q", order.Buyer, test.buyer)
+			}
+
+			adminOrder, err := service.GetAdminOrder(result.OrderID)
+			if err != nil {
+				t.Fatalf("get admin order: %v", err)
+			}
+			if adminOrder.Buyer != test.buyer {
+				t.Fatalf("admin buyer = %q, want %q", adminOrder.Buyer, test.buyer)
+			}
+
+			var stored string
+			if err := service.DB.QueryRow(
+				`SELECT buyer FROM orders WHERE id = ?`,
+				result.OrderID,
+			).Scan(&stored); err != nil {
+				t.Fatalf("read stored buyer: %v", err)
+			}
+			if stored != test.buyer {
+				t.Fatalf("stored buyer = %q, want %q", stored, test.buyer)
+			}
+		})
+	}
+}
+
+func TestCreateOrderRequiresKnownBuyer(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		buyer     string
+		wantError string
+	}{
+		{name: "missing", buyer: "", wantError: "buyer is required"},
+		{name: "unknown", buyer: "someone", wantError: "buyer is invalid"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			service := newTestService(t)
+			dishID := seedDishForOrder(t, service, "Борщ", 300)
+
+			_, err := service.CreateOrder(CreateOrderRequest{
+				CustomerName:  "Иван",
+				CustomerPhone: "+79991234567",
+				Buyer:         test.buyer,
+				Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
+			})
+			if err == nil || err.Error() != test.wantError {
+				t.Fatalf("create order error = %v, want %q", err, test.wantError)
+			}
+			if got := countRows(t, service, `SELECT COUNT(*) FROM orders`); got != 0 {
+				t.Fatalf("orders after invalid buyer = %d, want 0", got)
+			}
+		})
+	}
+}
+
 func TestCreateOrderRejectsInvalidPhone(t *testing.T) {
 	service := newTestService(t)
 	dishID := seedDishForOrder(t, service, "Борщ", 300)
@@ -549,6 +634,7 @@ func TestCreateOrderRejectsInvalidPhone(t *testing.T) {
 	_, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Иван",
 		CustomerPhone: "+54 9 11 12",
+		Buyer:         BuyerSelf,
 		Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 	})
 	if !errors.Is(err, ErrInvalidPhone) {
@@ -565,6 +651,7 @@ func TestValidateOrderRequestEnforcesLimits(t *testing.T) {
 		return CreateOrderRequest{
 			CustomerName:  "Иван",
 			CustomerPhone: "+5491112345678",
+			Buyer:         BuyerSelf,
 			Items:         []OrderItemInput{{DishID: 1, Quantity: 1}},
 		}
 	}
@@ -681,6 +768,7 @@ func TestCreateOrderRejectsLimitsBeforeWriting(t *testing.T) {
 			request := CreateOrderRequest{
 				CustomerName:  "Иван",
 				CustomerPhone: "+5491112345678",
+				Buyer:         BuyerSelf,
 				Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 			}
 			test.mutate(&request)
@@ -707,6 +795,7 @@ func TestGetOrdersSearchWorksForE164AndLegacyPhones(t *testing.T) {
 	newOrder, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Новый клиент",
 		CustomerPhone: "+54 9 11 1234-5678",
+		Buyer:         BuyerSelf,
 		Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 	})
 	if err != nil {
@@ -725,6 +814,7 @@ func TestGetOrdersSearchWorksForE164AndLegacyPhones(t *testing.T) {
 	spanishOrder, err := service.CreateOrder(CreateOrderRequest{
 		CustomerName:  "Cliente España",
 		CustomerPhone: "+34 612 345 678",
+		Buyer:         BuyerSelf,
 		Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 	})
 	if err != nil {
@@ -788,6 +878,9 @@ func TestReadingOrdersKeepsLegacyPhoneUnchanged(t *testing.T) {
 	}
 	if order.CustomerPhone != legacyPhone {
 		t.Fatalf("admin phone = %q, want historical %q", order.CustomerPhone, legacyPhone)
+	}
+	if order.Buyer != "" {
+		t.Fatalf("legacy buyer = %q, want an empty historical value", order.Buyer)
 	}
 
 	orders, err := service.GetOrders(10, 0, "")

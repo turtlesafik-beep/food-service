@@ -43,6 +43,12 @@ func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string, s
 		"📞 Телефон: " + escapeText(order.CustomerPhone),
 	}
 
+	// Orders placed before the buyer question existed have no value and keep
+	// exactly the previous message format.
+	if buyer := buyerText(order.Buyer); buyer != "" {
+		blocks = append(blocks, "🛒 Кто покупает продукты: "+buyer)
+	}
+
 	if comment := singleLine(order.Comment); comment != "" {
 		blocks = append(blocks, "💬 Комментарий: "+escapeText(comment))
 	}
@@ -127,6 +133,17 @@ func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string, s
 	}
 
 	return parts
+}
+
+func buyerText(value string) string {
+	switch value {
+	case orders.BuyerSelf:
+		return "Я сам"
+	case orders.BuyerCompany:
+		return "Компания"
+	default:
+		return ""
+	}
 }
 
 func formatOrderDate(value string) string {

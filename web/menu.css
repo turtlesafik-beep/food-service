@@ -2384,6 +2384,79 @@ body.has-floating-cart {
     font-size: 12px;
 }
 
+/* ---------- Buyer question ---------- */
+
+.buyer-field {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.buyer-field legend {
+    padding: 0;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.buyer-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.buyer-option {
+    display: flex;
+    flex: 1 1 140px;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 13px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.buyer-option:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(180, 90, 60, 0.12);
+}
+
+.buyer-option input[type="radio"] {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    accent-color: var(--accent);
+}
+
+.buyer-option input[aria-invalid="true"] {
+    outline: 2px solid var(--danger);
+    outline-offset: 2px;
+}
+
+.buyer-warning {
+    margin: 0;
+    padding: 10px 12px 10px 13px;
+    border-left: 3px solid var(--accent);
+    border-radius: 11px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
 /* ---------- International phone field ---------- */
 
 .phone-input-group {

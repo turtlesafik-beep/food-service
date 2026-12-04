@@ -13,14 +13,14 @@
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
     <link rel="preload" href="/fonts/manrope-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/cormorant-garamond-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/menu.css?v=20261204-menu-search">
+    <link rel="stylesheet" href="/menu.css?v=20261204-buyer2">
     <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
     <script src="/vendor/libphonenumber-js.min.js?v=20261202-phone" defer></script>
     <script src="/phone-input.js?v=20261204-mobile-checkout" defer></script>
     <script src="/checkout-viewport.js?v=20261204-mobile-checkout" defer></script>
     <script src="/cart-core.js?v=20261203-es-ar" defer></script>
-    <script src="/menu.js?v=20261204-menu-search" defer></script>
+    <script src="/menu.js?v=20261204-buyer" defer></script>
 </head>
 <body>
     <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
@@ -439,6 +439,22 @@
                     </div>
                     <p class="field-error" id="phone-error" hidden></p>
                 </div>
+
+                <fieldset class="field buyer-field">
+                    <legend>Кто покупает продукты? *</legend>
+                    <div class="buyer-options">
+                        <label class="buyer-option">
+                            <input type="radio" name="buyer" value="self" required>
+                            <span data-buyer-label="self">Я сам</span>
+                        </label>
+                        <label class="buyer-option">
+                            <input type="radio" name="buyer" value="company" required>
+                            <span data-buyer-label="company">Компания</span>
+                        </label>
+                    </div>
+                    <p class="buyer-warning">Закупка продуктов оплачивается отдельно и не входит в стоимость заказа.</p>
+                    <p class="field-error" id="buyer-error" hidden></p>
+                </fieldset>
 
                 <div class="field">
                     <label for="customer-comment">Комментарий</label>

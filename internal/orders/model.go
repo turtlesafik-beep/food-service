@@ -9,9 +9,17 @@ const (
 	MaxCustomerNameLength = 100
 )
 
+// Buyer selection is frozen with the order. An empty value is only possible
+// for orders created before this question existed.
+const (
+	BuyerSelf    = "self"
+	BuyerCompany = "company"
+)
+
 type CreateOrderRequest struct {
 	CustomerName  string           `json:"customer_name"`
 	CustomerPhone string           `json:"customer_phone"`
+	Buyer         string           `json:"buyer"`
 	Comment       string           `json:"comment"`
 	Items         []OrderItemInput `json:"items"`
 }
@@ -29,6 +37,7 @@ type CreateOrderResult struct {
 type OrderResponse struct {
 	OrderID     int64             `json:"order_id"`
 	CreatedAt   string            `json:"created_at"`
+	Buyer       string            `json:"buyer"`
 	ShowPrices  bool              `json:"show_prices"`
 	Currency    string            `json:"currency"`
 	Items       []OrderItem       `json:"items"`
@@ -82,6 +91,7 @@ type AdminOrderResponse struct {
 	CreatedAt     string            `json:"created_at"`
 	CustomerName  string            `json:"customer_name"`
 	CustomerPhone string            `json:"customer_phone"`
+	Buyer         string            `json:"buyer"`
 	Comment       string            `json:"comment"`
 	Token         string            `json:"token"`
 	ShowPrices    bool              `json:"show_prices"`

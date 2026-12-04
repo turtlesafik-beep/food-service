@@ -22,6 +22,9 @@ const ORDER_TEXT = {
         quantityColumn: "Кол-во",
         totalColumn: "Сумма",
         total: "Итого",
+        buyerTitle: "Кто покупает продукты",
+        buyerSelf: "Я сам",
+        buyerCompany: "Компания",
         productsTitle: "Продукты, которые нужно купить",
         productsNote: "Отмечайте купленные продукты — галочки сохранятся и будут видны на всех устройствах.",
         noProducts: "Для этого заказа продукты не требуются.",
@@ -62,6 +65,9 @@ const ORDER_TEXT = {
         quantityColumn: "Cant.",
         totalColumn: "Importe",
         total: "Total",
+        buyerTitle: "Quién compra los productos",
+        buyerSelf: "Yo mismo",
+        buyerCompany: "Empresa",
         productsTitle: "Productos que tenés que comprar",
         productsNote: "Marcá los productos que hayas comprado; las casillas se guardarán y se verán en todos los dispositivos.",
         noProducts: "Este pedido no requiere productos.",
@@ -184,6 +190,18 @@ const UNIT_LABELS = {
 function unitLabel(unit) {
     const key = UNIT_LABELS[unit];
     return key ? orderText(key) : unit;
+}
+
+// Legacy orders have no buyer value and simply omit the section. New orders
+// always store one of the two known choices.
+function buyerLabel(value) {
+    if (value === "self") {
+        return orderText("buyerSelf");
+    }
+    if (value === "company") {
+        return orderText("buyerCompany");
+    }
+    return "";
 }
 
 function escapeHtml(value) {
@@ -426,6 +444,7 @@ function renderOrder(order, token) {
     }).join("");
 
     const currentLink = window.location.href.split("#")[0];
+    const buyer = buyerLabel(order.buyer);
 
     root.innerHTML = `
         <article class="order-card">
@@ -465,6 +484,13 @@ function renderOrder(order, token) {
                     </div>
                 ` : ""}
             </section>
+
+            ${buyer ? `
+                <section class="order-section order-buyer-section">
+                    <h2>${escapeHtml(orderText("buyerTitle"))}</h2>
+                    <p class="order-buyer-value">${escapeHtml(buyer)}</p>
+                </section>
+            ` : ""}
 
             <section class="order-section">
                 <h2>${escapeHtml(orderText("productsTitle"))}</h2>

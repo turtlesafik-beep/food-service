@@ -112,6 +112,12 @@
     line-height: 1.05;
 }
 
+.order-buyer-value {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+}
+
 .order-table-wrap {
     overflow-x: auto;
     border: 1px solid var(--line);

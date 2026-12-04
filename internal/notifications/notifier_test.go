@@ -85,6 +85,7 @@ func testOrderRequest(dishID int64) orders.CreateOrderRequest {
 	return orders.CreateOrderRequest{
 		CustomerName:  "Илья",
 		CustomerPhone: "+79991234567",
+		Buyer:         orders.BuyerSelf,
 		Comment:       "",
 		Items: []orders.OrderItemInput{
 			{DishID: dishID, Quantity: 2},

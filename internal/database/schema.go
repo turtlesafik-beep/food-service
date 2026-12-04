@@ -72,6 +72,9 @@ func InitSchema(db *sql.DB) error {
 		token TEXT NOT NULL DEFAULT '',
 		customer_name TEXT NOT NULL DEFAULT '',
 		customer_phone TEXT NOT NULL DEFAULT '',
+		-- Empty means the order was placed before the buyer question existed.
+		buyer TEXT NOT NULL DEFAULT ''
+			CHECK (buyer IN ('', 'self', 'company')),
 		comment TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		-- Price visibility and currency are frozen with the order. Changing
@@ -340,6 +343,16 @@ func InitSchema(db *sql.DB) error {
 	// CREATE TABLE IF NOT EXISTS не добавляет новые колонки в уже существующую БД.
 	if err := ensureColumn(db, "orders", "token", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return fmt.Errorf("add orders.token column: %w", err)
+	}
+	// Existing orders predate the buyer question and stay readable with an
+	// empty value instead of gaining a fabricated selection.
+	if err := ensureColumn(
+		db,
+		"orders",
+		"buyer",
+		"TEXT NOT NULL DEFAULT '' CHECK (buyer IN ('', 'self', 'company'))",
+	); err != nil {
+		return fmt.Errorf("add orders.buyer column: %w", err)
 	}
 	// The order snapshot is additive: existing orders keep their stored prices
 	// and receive the historical default that prices were visible.

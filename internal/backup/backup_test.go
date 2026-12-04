@@ -462,6 +462,7 @@ func TestRestoreRoundTripClearsOutboxAndAllowsNewOrders(t *testing.T) {
 	if _, err := orderService.CreateOrder(orders.CreateOrderRequest{
 		CustomerName:  "После восстановления",
 		CustomerPhone: "+79991112233",
+		Buyer:         orders.BuyerCompany,
 		Items:         []orders.OrderItemInput{{DishID: dishID, Quantity: 1}},
 	}); err != nil {
 		t.Fatalf("create order after restore: %v", err)
@@ -1616,6 +1617,31 @@ func TestRestoreArchiveWithLegacyNotNullPriceColumns(t *testing.T) {
 		DROP TABLE order_items;
 		ALTER TABLE order_items_legacy_price RENAME TO order_items;
 		CREATE INDEX idx_order_items_order_id ON order_items(order_id);
+
+		CREATE TABLE orders_legacy_buyer (
+			id INTEGER PRIMARY KEY,
+			token_hash TEXT NOT NULL UNIQUE,
+			token TEXT NOT NULL DEFAULT '',
+			customer_name TEXT NOT NULL DEFAULT '',
+			customer_phone TEXT NOT NULL DEFAULT '',
+			comment TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			show_prices INTEGER NOT NULL DEFAULT 1 CHECK (show_prices IN (0, 1)),
+			currency TEXT NOT NULL DEFAULT 'RUB',
+			total INTEGER CHECK(total >= 0)
+		);
+		INSERT INTO orders_legacy_buyer (
+			id, token_hash, token, customer_name, customer_phone, comment,
+			created_at, show_prices, currency, total
+		)
+		SELECT
+			id, token_hash, token, customer_name, customer_phone, comment,
+			created_at, show_prices, currency, total
+		FROM orders;
+		DROP TABLE orders;
+		ALTER TABLE orders_legacy_buyer RENAME TO orders;
+		CREATE INDEX idx_orders_customer_phone ON orders(customer_phone);
+		CREATE INDEX idx_orders_created_at ON orders(created_at);
 	`); err != nil {
 		tx.Rollback()
 		conn.Close()
@@ -1691,6 +1717,14 @@ func TestRestoreArchiveWithLegacyNotNullPriceColumns(t *testing.T) {
 	}
 	if dishPrice != 300 {
 		t.Fatalf("restored dish price = %d, want 300", dishPrice)
+	}
+
+	var legacyBuyer string
+	if err := env.db.QueryRow(`SELECT buyer FROM orders LIMIT 1`).Scan(&legacyBuyer); err != nil {
+		t.Fatalf("read restored legacy buyer: %v", err)
+	}
+	if legacyBuyer != "" {
+		t.Fatalf("restored legacy buyer = %q, want an empty value", legacyBuyer)
 	}
 }
 
@@ -2011,7 +2045,7 @@ func TestBackupAndRestorePreservesOrderSnapshot(t *testing.T) {
 
 	if _, err := env.db.Exec(`
 		UPDATE orders
-		SET show_prices = 1, currency = 'USD', total = 600
+		SET show_prices = 1, currency = 'USD', total = 600, buyer = 'company'
 	`); err != nil {
 		t.Fatalf("write order snapshot: %v", err)
 	}
@@ -2026,7 +2060,7 @@ func TestBackupAndRestorePreservesOrderSnapshot(t *testing.T) {
 
 	if _, err := env.db.Exec(`
 		UPDATE orders
-		SET show_prices = 0, currency = 'ARS', total = NULL
+		SET show_prices = 0, currency = 'ARS', total = NULL, buyer = 'self'
 	`); err != nil {
 		t.Fatalf("change live order snapshot: %v", err)
 	}
@@ -2059,12 +2093,13 @@ func TestBackupAndRestorePreservesOrderSnapshot(t *testing.T) {
 		showPrices  int
 		currency    string
 		total       sql.NullInt64
+		buyer       string
 		description string
 		lineTotal   sql.NullInt64
 	)
 	if err := env.db.QueryRow(`
-		SELECT show_prices, currency, total FROM orders
-	`).Scan(&showPrices, &currency, &total); err != nil {
+		SELECT show_prices, currency, total, buyer FROM orders
+	`).Scan(&showPrices, &currency, &total, &buyer); err != nil {
 		t.Fatalf("read restored order snapshot: %v", err)
 	}
 	if err := env.db.QueryRow(`
@@ -2075,6 +2110,9 @@ func TestBackupAndRestorePreservesOrderSnapshot(t *testing.T) {
 
 	if showPrices != 1 || currency != "USD" || !total.Valid || total.Int64 != 600 {
 		t.Fatalf("restored order snapshot = show %d, currency %q, total %v", showPrices, currency, total)
+	}
+	if buyer != "company" {
+		t.Fatalf("restored order buyer = %q, want %q", buyer, "company")
 	}
 	if description != "Историческое описание" || !lineTotal.Valid || lineTotal.Int64 != 600 {
 		t.Fatalf("restored item snapshot = description %q, line total %v", description, lineTotal)

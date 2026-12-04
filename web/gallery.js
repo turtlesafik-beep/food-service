@@ -51,6 +51,10 @@ const GALLERY_TEXT = {
         checkoutCountryAll: "Все страны",
         checkoutCountryNoResults: "Страна не найдена",
         checkoutCountrySelect: "Выберите страну",
+        checkoutBuyerLabel: "Кто покупает продукты? *",
+        checkoutBuyerSelf: "Я сам",
+        checkoutBuyerCompany: "Компания",
+        checkoutBuyerWarning: "Закупка продуктов оплачивается отдельно и не входит в стоимость заказа.",
         checkoutCommentLabel: "Комментарий",
         checkoutCommentPlaceholder: "Пожелания к заказу — необязательно",
         checkoutBack: "Вернуться в корзину",
@@ -65,6 +69,7 @@ const GALLERY_TEXT = {
         checkoutErrorName: "Укажите имя.",
         checkoutErrorPhone: "Укажите телефон или WhatsApp.",
         checkoutErrorPhoneInvalid: "Введите корректный номер телефона для выбранной страны.",
+        checkoutErrorBuyer: "Выберите, кто покупает продукты.",
         checkoutErrorCartEmpty: "Корзина пуста. Вернитесь в меню и выберите блюда.",
         checkoutErrorDishUnavailable: "Одно из блюд стало недоступно. Мы обновили меню — проверьте корзину.",
         checkoutErrorQuantity: "Проверьте количество блюд в корзине.",
@@ -162,6 +167,10 @@ const GALLERY_TEXT = {
         checkoutCountryAll: "Todos los países",
         checkoutCountryNoResults: "No se encontró el país",
         checkoutCountrySelect: "Elegí un país",
+        checkoutBuyerLabel: "¿Quién compra los productos? *",
+        checkoutBuyerSelf: "Yo mismo",
+        checkoutBuyerCompany: "Empresa",
+        checkoutBuyerWarning: "La compra de productos se paga por separado y no está incluida en el precio del pedido.",
         checkoutCommentLabel: "Comentario",
         checkoutCommentPlaceholder: "Indicaciones para el pedido (opcional)",
         checkoutBack: "Volver al carrito",
@@ -176,6 +185,7 @@ const GALLERY_TEXT = {
         checkoutErrorName: "Indicá tu nombre.",
         checkoutErrorPhone: "Indicá tu teléfono o WhatsApp.",
         checkoutErrorPhoneInvalid: "Ingresá un número de teléfono válido para el país seleccionado.",
+        checkoutErrorBuyer: "Elegí quién compra los productos.",
         checkoutErrorCartEmpty: "El carrito está vacío. Volvé al menú y elegí platos.",
         checkoutErrorDishUnavailable: "Uno de los platos ya no está disponible. Actualizamos el menú; revisá el carrito.",
         checkoutErrorQuantity: "Revisá la cantidad de platos del carrito.",
@@ -333,8 +343,14 @@ const customerComment = document.querySelector("#customer-comment");
 const customerNameLabel = document.querySelector('label[for="customer-name"]');
 const customerPhoneLabel = document.querySelector('label[for="customer-phone"]');
 const customerCommentLabel = document.querySelector('label[for="customer-comment"]');
+const buyerLegend = document.querySelector(".buyer-field legend");
+const buyerSelfLabel = document.querySelector('[data-buyer-label="self"]');
+const buyerCompanyLabel = document.querySelector('[data-buyer-label="company"]');
+const buyerWarning = document.querySelector(".buyer-warning");
+const buyerOptions = document.querySelectorAll('input[name="buyer"]');
 const nameError = document.querySelector("#name-error");
 const phoneError = document.querySelector("#phone-error");
+const buyerError = document.querySelector("#buyer-error");
 const toastStack = document.querySelector("#toast-stack");
 const cartOpenButtons = document.querySelectorAll("[data-open-cart]");
 const mobileNav = document.querySelector("#mobile-nav");
@@ -360,6 +376,7 @@ const state = {
     checkoutDraft: {
         name: "",
         phone: "",
+        buyer: "",
         comment: ""
     },
     showPrices: true,
@@ -500,6 +517,18 @@ function applyCheckoutCopy() {
         phoneInput.setLanguage(currentLanguage);
         phoneInput.setLabels(phoneLabels());
     }
+    if (buyerLegend) {
+        buyerLegend.textContent = galleryText("checkoutBuyerLabel");
+    }
+    if (buyerSelfLabel) {
+        buyerSelfLabel.textContent = galleryText("checkoutBuyerSelf");
+    }
+    if (buyerCompanyLabel) {
+        buyerCompanyLabel.textContent = galleryText("checkoutBuyerCompany");
+    }
+    if (buyerWarning) {
+        buyerWarning.textContent = galleryText("checkoutBuyerWarning");
+    }
     if (customerCommentLabel) {
         customerCommentLabel.textContent = galleryText("checkoutCommentLabel");
     }
@@ -522,7 +551,7 @@ function applyCheckoutCopy() {
 
     // Re-translate visible checkout errors in place; the entered form values
     // stay untouched.
-    [nameError, phoneError, checkoutError].forEach((element) => {
+    [nameError, phoneError, buyerError, checkoutError].forEach((element) => {
         if (element && !element.hidden && element.dataset.textKey) {
             element.textContent = galleryText(element.dataset.textKey);
         }
@@ -974,12 +1003,17 @@ function clearCheckoutErrors() {
     delete checkoutError.dataset.textKey;
     clearFieldError(customerName, nameError);
     clearFieldError(customerPhone, phoneError);
+    clearFieldError(null, buyerError);
+    buyerOptions.forEach((option) => option.removeAttribute("aria-invalid"));
 }
 
 function fillCheckoutDraft() {
     customerName.value = state.checkoutDraft.name;
     customerPhone.value = state.checkoutDraft.phone;
     customerComment.value = state.checkoutDraft.comment;
+    buyerOptions.forEach((option) => {
+        option.checked = option.value === state.checkoutDraft.buyer;
+    });
 }
 
 function setSubmitting(submitting) {
@@ -1068,6 +1102,9 @@ function orderErrorMessage(message, status) {
     if (message === "customer phone is invalid") {
         return "checkoutErrorPhoneInvalid";
     }
+    if (message === "buyer is required" || message === "buyer is invalid") {
+        return "checkoutErrorBuyer";
+    }
     if (message === "order must contain at least one item") {
         return "checkoutErrorCartEmpty";
     }
@@ -1091,6 +1128,8 @@ async function handleCheckoutSubmit(event) {
 
     const name = customerName.value.trim();
     const phone = customerPhone.value.trim();
+    const selectedBuyer = checkoutForm.querySelector('input[name="buyer"]:checked');
+    const buyer = selectedBuyer ? selectedBuyer.value : "";
     const comment = customerComment.value.trim();
 
     let firstInvalid = null;
@@ -1120,6 +1159,12 @@ async function handleCheckoutSubmit(event) {
         }
     }
 
+    if (!buyer) {
+        setFieldError(null, buyerError, "checkoutErrorBuyer");
+        buyerOptions.forEach((option) => option.setAttribute("aria-invalid", "true"));
+        firstInvalid = firstInvalid || buyerOptions[0] || null;
+    }
+
     if (firstInvalid) {
         firstInvalid.focus();
         return;
@@ -1135,6 +1180,7 @@ async function handleCheckoutSubmit(event) {
     const payload = {
         customer_name: name,
         customer_phone: phoneValue,
+        buyer,
         comment,
         items: state.cart.map((item) => ({
             dish_id: item.dishId,
@@ -1181,7 +1227,7 @@ async function handleCheckoutSubmit(event) {
         }
 
         state.cart = [];
-        state.checkoutDraft = { name: "", phone: "", comment: "" };
+        state.checkoutDraft = { name: "", phone: "", buyer: "", comment: "" };
         persistCart();
         updateCartCounters();
         setSubmitting(false);
@@ -1695,6 +1741,17 @@ if (customerComment) {
         state.checkoutDraft.comment = customerComment.value;
     });
 }
+
+buyerOptions.forEach((option) => {
+    option.addEventListener("change", () => {
+        if (!option.checked) {
+            return;
+        }
+        state.checkoutDraft.buyer = option.value;
+        clearFieldError(null, buyerError);
+        buyerOptions.forEach((item) => item.removeAttribute("aria-invalid"));
+    });
+});
 
 if (mobileNavToggle) {
     mobileNavToggle.addEventListener("click", () => {

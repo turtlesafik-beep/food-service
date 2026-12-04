@@ -102,6 +102,14 @@ func validateOrderRequest(request CreateOrderRequest) error {
 		return fmt.Errorf("customer phone is required")
 	}
 
+	if request.Buyer == "" {
+		return fmt.Errorf("buyer is required")
+	}
+
+	if request.Buyer != BuyerSelf && request.Buyer != BuyerCompany {
+		return fmt.Errorf("buyer is invalid")
+	}
+
 	if len(request.Items) == 0 {
 		return fmt.Errorf("order must contain at least one item")
 	}
@@ -138,6 +146,7 @@ func validateOrderRequest(request CreateOrderRequest) error {
 func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, error) {
 	request.CustomerName = strings.TrimSpace(request.CustomerName)
 	request.CustomerPhone = strings.TrimSpace(request.CustomerPhone)
+	request.Buyer = strings.TrimSpace(request.Buyer)
 	request.Comment = strings.TrimSpace(request.Comment)
 	if err := validateOrderRequest(request); err != nil {
 		return CreateOrderResult{}, err
@@ -208,14 +217,16 @@ func (s *Service) createOrder(request CreateOrderRequest, token, tokenHash strin
 			token,
 			customer_name,
 			customer_phone,
+			buyer,
 			comment,
 			show_prices,
 			currency
-		) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		tokenHash,
 		token,
 		request.CustomerName,
 		request.CustomerPhone,
+		request.Buyer,
 		request.Comment,
 		boolToInt(showPrices),
 		currency,
@@ -397,11 +408,11 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 	var showPrices int
 
 	err := s.DB.QueryRow(
-		`SELECT id, created_at, show_prices, currency, total
+		`SELECT id, created_at, buyer, show_prices, currency, total
 		FROM orders
 		WHERE token_hash = ?`,
 		hash,
-	).Scan(&order.OrderID, &order.CreatedAt, &showPrices, &order.Currency, &storedTotal)
+	).Scan(&order.OrderID, &order.CreatedAt, &order.Buyer, &showPrices, &order.Currency, &storedTotal)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -821,7 +832,7 @@ func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 	var showPrices int
 
 	err := s.DB.QueryRow(`
-		SELECT id, created_at, customer_name, customer_phone, comment, token,
+		SELECT id, created_at, customer_name, customer_phone, buyer, comment, token,
 		       show_prices, currency, total
 		FROM orders
 		WHERE id = ?
@@ -830,6 +841,7 @@ func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 		&order.CreatedAt,
 		&order.CustomerName,
 		&order.CustomerPhone,
+		&order.Buyer,
 		&order.Comment,
 		&order.Token,
 		&showPrices,

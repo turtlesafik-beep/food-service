@@ -131,6 +131,7 @@ func TestCreateOrderRejectsValidationLimitErrors(t *testing.T) {
 			orderRequest := CreateOrderRequest{
 				CustomerName:  "Иван",
 				CustomerPhone: "+5491112345678",
+				Buyer:         BuyerSelf,
 				Items:         []OrderItemInput{{DishID: dishID, Quantity: 1}},
 			}
 			test.mutate(&orderRequest)
@@ -167,6 +168,7 @@ func TestCreateOrderStillAcceptsValidRequest(t *testing.T) {
 		strings.NewReader(string(marshalOrderRequest(t, CreateOrderRequest{
 			CustomerName:  "Иван",
 			CustomerPhone: "+54 9 11 1234-5678",
+			Buyer:         BuyerCompany,
 			Items:         []OrderItemInput{{DishID: dishID, Quantity: 2}},
 		}))),
 	)

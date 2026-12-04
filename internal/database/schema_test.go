@@ -133,6 +133,14 @@ func TestInitSchemaMigratesLegacyPriceColumns(t *testing.T) {
 		t.Fatalf("migrated order item price = %d, want 250", itemPrice)
 	}
 
+	var legacyBuyer string
+	if err := db.QueryRow(`SELECT buyer FROM orders WHERE id = 1`).Scan(&legacyBuyer); err != nil {
+		t.Fatalf("read migrated order buyer: %v", err)
+	}
+	if legacyBuyer != "" {
+		t.Fatalf("migrated legacy buyer = %q, want an empty value", legacyBuyer)
+	}
+
 	for _, check := range []struct {
 		table string
 		want  int

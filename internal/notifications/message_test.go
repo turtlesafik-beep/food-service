@@ -20,6 +20,7 @@ func TestBuildOrderMessagesFormatsAndEscapes(t *testing.T) {
 		CreatedAt:     "2026-11-28 09:31:34",
 		CustomerName:  `Илья <b> & "гость"`,
 		CustomerPhone: "+7 900 000-00-00",
+		Buyer:         orders.BuyerCompany,
 		Comment:       "Без <script> & острого",
 		Token:         "token_abc",
 		Items: []orders.OrderItem{
@@ -49,6 +50,7 @@ func TestBuildOrderMessagesFormatsAndEscapes(t *testing.T) {
 		"Новый заказ #42",
 		"28.11.2026 12:31",
 		"Илья &lt;b&gt; &amp; \"гость\"",
+		"Кто покупает продукты: Компания",
 		"Без &lt;script&gt; &amp; острого",
 		"Борщ &lt;острый&gt; &amp; вкусный (250 г) — 2 порц. × 300\u00a0₽ = 600\u00a0₽",
 		"Свёкла — 400,5 г",
