@@ -203,12 +203,13 @@ func TestVideoLimitAndDeleteReleasesSlot(t *testing.T) {
 	}
 
 	recorder := httptest.NewRecorder()
-	handler.Upload(recorder, videoUploadRequest(t, "eleventh.mp4", "", []byte("video"), nil))
+	handler.Upload(recorder, videoUploadRequest(t, "over-limit.mp4", "", []byte("video"), nil))
 	if recorder.Code != http.StatusConflict {
-		t.Fatalf("eleventh video status = %d, want 409, body: %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("over-limit video status = %d, want 409, body: %s", recorder.Code, recorder.Body.String())
 	}
-	if !strings.Contains(recorder.Body.String(), "10") {
-		t.Fatalf("limit error does not mention 10: %s", recorder.Body.String())
+	limitText := fmt.Sprintf("%d", MaxVideos)
+	if !strings.Contains(recorder.Body.String(), limitText) {
+		t.Fatalf("limit error does not mention %s: %s", limitText, recorder.Body.String())
 	}
 
 	recorder = httptest.NewRecorder()

@@ -19,7 +19,7 @@ const (
 	KindVideo = "video"
 
 	// MaxVideos is the total number of videos in the whole gallery.
-	MaxVideos = 10
+	MaxVideos = 20
 
 	DirectionUp   = "up"
 	DirectionDown = "down"
@@ -29,7 +29,7 @@ var (
 	ErrNotFound           = errors.New("элемент галереи не найден")
 	ErrInvalidDescription = errors.New("описание элемента галереи слишком длинное")
 	ErrInvalidDirection   = errors.New("неверное направление перемещения")
-	ErrVideoLimit         = errors.New("в галерее уже максимум 10 видео")
+	ErrVideoLimit         = errors.New("в галерее уже максимум 20 видео")
 )
 
 // Photo is one public gallery item. For photographs Filename is the image.
