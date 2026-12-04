@@ -123,6 +123,10 @@ const UNIT_OPTIONS = ["g", "ml", "pcs"];
 
 const DEFAULT_DISH_EMOJI = "🍽️";
 
+const DISH_PHOTO_MAX_SIDE = 1600;
+const DISH_PHOTO_QUALITY = 0.82;
+const DISH_PHOTO_REENCODE_BYTES = 1.2 * 1024 * 1024;
+
 const MENU_TYPE_LABELS = {
     home: "Домашнее меню",
     banquet: "Банкетное меню",
@@ -863,14 +867,24 @@ function renderDishesTable() {
 
         const menuType = dish.menu_type || "home";
         const description = String(dish.description || "").trim();
+        const photoURL = String(dish.photo_url || "").trim();
+        const emoji = String(dish.emoji || "").trim() || DEFAULT_DISH_EMOJI;
 
         return `
             <tr>
                 <td class="cell-primary" data-label="Блюдо">
                     <div class="cell-value">
-                        <div class="dish-name">${escapeHtml(dish.emoji)} ${escapeHtml(dish.name)}</div>
-                        ${description ? `<div class="muted small">${escapeHtml(description)}</div>` : ""}
-                        <span class="menu-type-badge menu-type-${escapeHtml(menuType)}">${escapeHtml(menuTypeLabel(menuType))}</span>
+                        <div class="dish-list-main">
+                            <div class="dish-list-photo${photoURL ? " has-image" : ""}">
+                                <span class="dish-list-photo-fallback" aria-hidden="true">${escapeHtml(emoji)}</span>
+                                ${photoURL ? `<img src="${escapeHtml(photoURL)}" alt="" loading="lazy">` : ""}
+                            </div>
+                            <div class="dish-list-copy">
+                                <div class="dish-name">${escapeHtml(dish.name)}</div>
+                                ${description ? `<div class="muted small">${escapeHtml(description)}</div>` : ""}
+                                <span class="menu-type-badge menu-type-${escapeHtml(menuType)}">${escapeHtml(menuTypeLabel(menuType))}</span>
+                            </div>
+                        </div>
                     </div>
                 </td>
                 <td data-label="Вес">
@@ -901,6 +915,13 @@ function renderDishesTable() {
             </tr>
         `;
     }).join("");
+
+    tbody.querySelectorAll(".dish-list-photo img").forEach((image) => {
+        image.addEventListener("error", () => {
+            image.closest(".dish-list-photo")?.classList.remove("has-image");
+            image.remove();
+        }, { once: true });
+    });
 }
 
 async function handleDishAction(event) {
@@ -1216,6 +1237,120 @@ function setupEmojiPicker(overlay, initialEmoji) {
     });
 }
 
+async function loadDishPhotoSource(file) {
+    if (typeof createImageBitmap === "function") {
+        try {
+            const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+            return {
+                image: bitmap,
+                width: bitmap.width,
+                height: bitmap.height,
+                dispose: () => {
+                    if (typeof bitmap.close === "function") {
+                        bitmap.close();
+                    }
+                }
+            };
+        } catch (error) {
+            // Некоторые браузеры не поддерживают опцию ориентации.
+            // Ниже используем обычный Image с автоматической ориентацией.
+        }
+    }
+
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const image = new Image();
+
+        image.onload = () => resolve({
+            image,
+            width: image.naturalWidth,
+            height: image.naturalHeight,
+            dispose: () => URL.revokeObjectURL(url)
+        });
+        image.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("Не удалось прочитать изображение."));
+        };
+        image.src = url;
+    });
+}
+
+function canvasToJpegBlob(canvas, quality) {
+    return new Promise((resolve) => {
+        if (typeof canvas.toBlob !== "function") {
+            resolve(null);
+            return;
+        }
+        canvas.toBlob((blob) => resolve(blob), "image/jpeg", quality);
+    });
+}
+
+// Уменьшает фото перед отправкой, чтобы админка не грузила многомегабайтные
+// оригиналы с телефона. Любая ошибка возвращает исходный файл: серверная
+// проверка размера и типа остаётся последней линией защиты.
+async function prepareDishPhoto(file) {
+    const type = String(file.type || "").toLowerCase();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(type)) {
+        return file;
+    }
+
+    let source;
+    try {
+        source = await loadDishPhotoSource(file);
+    } catch (error) {
+        return file;
+    }
+
+    try {
+        const longestSide = Math.max(source.width, source.height);
+        const needsResize = longestSide > DISH_PHOTO_MAX_SIDE;
+        const needsReencode = file.size > DISH_PHOTO_REENCODE_BYTES;
+
+        if (!needsResize && !needsReencode) {
+            return file;
+        }
+
+        const scale = needsResize ? DISH_PHOTO_MAX_SIDE / longestSide : 1;
+        const width = Math.max(1, Math.round(source.width * scale));
+        const height = Math.max(1, Math.round(source.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const context = canvas.getContext("2d");
+        if (!context) {
+            return file;
+        }
+
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = "high";
+        // Прозрачный PNG на белом фоне выглядит предсказуемее, чем на чёрном.
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, width, height);
+        context.drawImage(source.image, 0, 0, width, height);
+
+        let blob = await canvasToJpegBlob(canvas, DISH_PHOTO_QUALITY);
+        if (blob && blob.size > 1.5 * 1024 * 1024) {
+            blob = await canvasToJpegBlob(canvas, 0.7);
+        }
+
+        if (!blob || blob.size >= file.size) {
+            return file;
+        }
+
+        const baseName = String(file.name || "dish-photo").replace(/\.[^.]+$/, "") || "dish-photo";
+        return new File([blob], `${baseName}.jpg`, {
+            type: "image/jpeg",
+            lastModified: Date.now()
+        });
+    } catch (error) {
+        return file;
+    } finally {
+        source.dispose();
+    }
+}
+
 function renderDishForm(dish, recipe, categories = state.categories) {
     const isEditing = Boolean(dish);
     const selectedCategoryIds = new Set(
@@ -1250,6 +1385,8 @@ function renderDishForm(dish, recipe, categories = state.categories) {
     let selectedPhotoFile = null;
     let removeExistingPhoto = false;
     let selectedPhotoPreviewURL = "";
+    let photoPreparePromise = null;
+    let photoSelectionToken = 0;
 
     const datalist = state.ingredients.map((ingredient) => (
         `<option value="${escapeHtml(ingredient.name)}"></option>`
@@ -1371,7 +1508,7 @@ function renderDishForm(dish, recipe, categories = state.categories) {
                             Удалить фото
                         </button>
                         <p class="hint">
-                            JPEG, PNG или WebP, до 20 МБ. Фото необязательно: в меню оно показывается только при раскрытии блюда.
+                            JPEG, PNG или WebP, до 20 МБ. Фото при необходимости уменьшается до 1600 px перед загрузкой.
                         </p>
                     </div>
                 </div>
@@ -1513,6 +1650,10 @@ function renderDishForm(dish, recipe, categories = state.categories) {
                 });
                 savedDishId = created.id;
                 savedMessage = "Блюдо добавлено";
+            }
+
+            if (photoPreparePromise) {
+                await photoPreparePromise;
             }
 
             let photoError = "";
@@ -1725,10 +1866,14 @@ function renderDishForm(dish, recipe, categories = state.categories) {
 
     if (photoInput) {
         photoInput.addEventListener("change", () => {
+            const token = ++photoSelectionToken;
             const file = photoInput.files && photoInput.files[0] ? photoInput.files[0] : null;
+
+            photoPreparePromise = null;
 
             if (!file) {
                 selectedPhotoFile = null;
+                photoInput.disabled = false;
                 renderPhotoPreview();
                 return;
             }
@@ -1746,14 +1891,41 @@ function renderDishForm(dish, recipe, categories = state.categories) {
                 return;
             }
 
+            // Сразу показываем выбранный файл, а сжатие выполняем в фоне.
+            // Если оно не удастся, на сервер уйдёт оригинал.
             selectedPhotoFile = file;
             removeExistingPhoto = false;
             renderPhotoPreview();
+            photoInput.disabled = true;
+
+            photoPreparePromise = prepareDishPhoto(file).then((prepared) => {
+                if (token !== photoSelectionToken) {
+                    return;
+                }
+                if (prepared !== file) {
+                    selectedPhotoFile = prepared;
+                    renderPhotoPreview();
+                }
+            }).catch(() => {
+                // Ошибка подготовки не должна мешать сохранить блюдо с оригиналом.
+            }).finally(() => {
+                if (token === photoSelectionToken) {
+                    photoPreparePromise = null;
+                    photoInput.disabled = false;
+                }
+            });
         });
     }
 
     if (photoRemoveButton) {
         photoRemoveButton.addEventListener("click", () => {
+            // Отменяем незавершённое сжатие, чтобы его результат не вернул файл.
+            photoSelectionToken += 1;
+            photoPreparePromise = null;
+            if (photoInput) {
+                photoInput.disabled = false;
+            }
+
             if (selectedPhotoFile) {
                 selectedPhotoFile = null;
                 if (photoInput) {

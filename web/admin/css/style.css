@@ -706,6 +706,49 @@ select:focus-visible {
     font-weight: 600;
 }
 
+.dish-list-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+}
+
+.dish-list-copy {
+    min-width: 0;
+}
+
+.dish-list-photo {
+    position: relative;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    background: var(--surface-2);
+    font-size: 20px;
+    line-height: 1;
+}
+
+.dish-list-photo-fallback {
+    opacity: 0.9;
+}
+
+.dish-list-photo.has-image .dish-list-photo-fallback {
+    visibility: hidden;
+}
+
+.dish-list-photo img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .muted {
     color: var(--text-muted);
 }
@@ -2078,6 +2121,25 @@ body.modal-open {
     .dishes-table .dish-name {
         font-size: 15.5px;
         overflow-wrap: anywhere;
+    }
+
+    .dishes-table .dish-list-main {
+        gap: 10px;
+    }
+
+    .dishes-table .dish-list-photo {
+        flex-basis: 40px;
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        font-size: 18px;
+    }
+
+    .dishes-table .dish-list-copy .muted.small {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
     }
 
     .dishes-table .actions-cell {
