@@ -310,6 +310,9 @@ const cartBody = document.querySelector("#cart-body");
 const cartFoot = document.querySelector("#cart-foot");
 const cartClose = document.querySelector("#cart-close");
 const checkoutModal = document.querySelector("#checkout-modal");
+const checkoutViewport = window.FoodServiceCheckoutViewport
+    ? window.FoodServiceCheckoutViewport.create(checkoutModal)
+    : null;
 const checkoutBackdrop = document.querySelector("#checkout-backdrop");
 const checkoutSummary = document.querySelector("#checkout-summary");
 const checkoutForm = document.querySelector("#checkout-form");
@@ -1015,13 +1018,21 @@ function openCheckout() {
     setSubmitting(false);
 
     syncScrollLock();
-    customerName.focus();
+    checkoutViewport?.sync();
+
+    // Auto-focusing a field immediately opens the on-screen keyboard on touch
+    // devices and makes the freshly opened sheet jump. Only desktop pointers
+    // get the convenience focus; mobile visitors tap the field when ready.
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+        customerName.focus({ preventScroll: true });
+    }
 }
 
 function closeCheckout({ restoreFocus = true } = {}) {
     state.isCheckoutOpen = false;
     checkoutModal.hidden = true;
     checkoutBackdrop.hidden = true;
+    checkoutViewport?.reset();
     syncScrollLock();
 
     if (restoreFocus) {

@@ -282,18 +282,40 @@
             return window.matchMedia("(max-width: 640px)").matches;
         }
 
+        function mobileViewportMetrics() {
+            const viewport = window.visualViewport;
+            const height = viewport ? viewport.height : window.innerHeight;
+            const offsetTop = viewport ? viewport.offsetTop : 0;
+            const bottomInset = Math.max(
+                0,
+                window.innerHeight - height - offsetTop
+            );
+
+            return { height, bottomInset };
+        }
+
         function positionPanel() {
             if (panel.hidden) {
                 return;
             }
 
             if (isMobileLayout()) {
+                const gap = 12;
+                const { height, bottomInset } = mobileViewportMetrics();
+                // Keep the panel above the on-screen keyboard and leave the
+                // country list enough room to scroll instead of being clipped.
+                const maxHeight = Math.min(
+                    Math.max(0, height - gap * 2),
+                    Math.max(240, height * 0.7)
+                );
+
                 panel.style.position = "fixed";
-                panel.style.left = "12px";
-                panel.style.right = "12px";
+                panel.style.left = gap + "px";
+                panel.style.right = gap + "px";
                 panel.style.width = "auto";
-                panel.style.bottom = "12px";
+                panel.style.bottom = (bottomInset + gap) + "px";
                 panel.style.top = "auto";
+                panel.style.maxHeight = Math.round(maxHeight) + "px";
                 return;
             }
 
@@ -313,6 +335,7 @@
             panel.style.width = width + "px";
             panel.style.top = top + "px";
             panel.style.bottom = "auto";
+            panel.style.maxHeight = "";
         }
 
         let positionFrame = 0;
@@ -321,7 +344,7 @@
             if (event && event.type === "scroll" && panel.contains(event.target)) {
                 return;
             }
-            if (isMobileLayout() || panel.hidden || positionFrame) {
+            if (panel.hidden || positionFrame) {
                 return;
             }
 
@@ -351,6 +374,11 @@
             document.addEventListener("keydown", handleDocumentKeyDown, true);
             window.addEventListener("resize", handleViewportChange);
             window.addEventListener("scroll", handleViewportChange, true);
+
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener("resize", handleViewportChange);
+                window.visualViewport.addEventListener("scroll", handleViewportChange);
+            }
         }
 
         function removeOpenListeners() {
@@ -358,6 +386,12 @@
             document.removeEventListener("keydown", handleDocumentKeyDown, true);
             window.removeEventListener("resize", handleViewportChange);
             window.removeEventListener("scroll", handleViewportChange, true);
+
+            if (window.visualViewport) {
+                window.visualViewport.removeEventListener("resize", handleViewportChange);
+                window.visualViewport.removeEventListener("scroll", handleViewportChange);
+            }
+
             if (positionFrame) {
                 window.cancelAnimationFrame(positionFrame);
                 positionFrame = 0;
