@@ -1291,6 +1291,7 @@ func TestRecoverAfterCommitBeforeJournalCleanup(t *testing.T) {
 		session.Manifest.HeroCopy,
 		session.Manifest.GalleryCopy,
 		session.Manifest.CoverageCopy,
+		session.Manifest.Steps,
 		session.Manifest.SiteSettings,
 	); err != nil {
 		t.Fatalf("commit database: %v", err)

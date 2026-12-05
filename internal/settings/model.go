@@ -67,6 +67,15 @@ type SiteSettings struct {
 	// known zone as served. An explicitly empty slice means no zones are
 	// served.
 	CoverageZones []string `json:"coverage_zones"`
+	// Steps is the ordered "how it works" block of the public home page.
+	// Original texts come from DefaultSteps; only administrator-defined lists
+	// are stored in SQLite.
+	Steps []Step `json:"steps"`
+
+	// stepsConfigured distinguishes the built-in three steps from a list saved
+	// by the administrator. It is internal: the public endpoint uses it to keep
+	// the historical price-free default wording when prices are hidden.
+	stepsConfigured bool
 }
 
 // MaxCoverageZones bounds the stored coverage list. Buenos Aires has 48
@@ -126,6 +135,9 @@ type UpdateInput struct {
 	// CoverageZones replaces the served barrio list when present. A pointer
 	// keeps "not sent" distinct from an explicitly empty list.
 	CoverageZones *[]string `json:"coverage_zones"`
+	// Steps replaces the whole ordered step list when present. A pointer keeps
+	// "not sent" distinct from a list that was explicitly sent.
+	Steps *[]Step `json:"steps"`
 }
 
 func IsValidCurrency(currency string) bool {

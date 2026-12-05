@@ -3093,6 +3093,85 @@ body.modal-open {
     justify-content: flex-start;
 }
 
+/* The step editor mirrors the public order with one card per step. Each card
+   keeps the Russian and Spanish variants visibly separate. */
+.settings-steps {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.steps-editor {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+}
+
+.steps-editor-list {
+    display: grid;
+    gap: 12px;
+}
+
+.step-editor-card {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    background: var(--bg-soft);
+}
+
+.step-editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.step-editor-title {
+    font-weight: 700;
+}
+
+.step-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.step-editor-actions .action-button {
+    margin-right: 0;
+}
+
+.step-editor-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.step-editor-language {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.step-editor-language-title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.steps-editor-add {
+    display: flex;
+    justify-content: flex-start;
+}
+
 /* The contacts editor needs the full settings width: every row holds two
    inputs and a group of order/delete buttons. */
 .settings-contacts {
@@ -3345,6 +3424,10 @@ body.modal-open {
     .hero-copy-editor,
     .gallery-copy-editor,
     .coverage-copy-editor {
+        grid-template-columns: 1fr;
+    }
+
+    .step-editor-fields {
         grid-template-columns: 1fr;
     }
 

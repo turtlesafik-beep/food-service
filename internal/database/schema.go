@@ -175,6 +175,9 @@ func InitSchema(db *sql.DB) error {
 		-- Served barrio identifiers from the local Buenos Aires coverage data.
 		-- An empty value means "not configured yet" (all zones served).
 		coverage_json TEXT NOT NULL DEFAULT '',
+		-- Ordered administrator steps of the public "how it works" block.
+		-- An empty value means the built-in three steps are used.
+		steps_json TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -349,6 +352,14 @@ func InitSchema(db *sql.DB) error {
 		"TEXT NOT NULL DEFAULT ''",
 	); err != nil {
 		return fmt.Errorf("add site_settings.coverage_json column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"steps_json",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.steps_json column: %w", err)
 	}
 
 	// Gallery videos reuse the photo table. The two columns are additive:

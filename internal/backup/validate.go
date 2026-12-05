@@ -305,6 +305,9 @@ func (s *Service) extractAndValidate(
 	if err := validateCoverageCopy(archiveManifest.CoverageCopy); err != nil {
 		return nil, err
 	}
+	if err := validateSteps(archiveManifest.Steps); err != nil {
+		return nil, err
+	}
 	if err := validateSiteSettings(archiveManifest.SiteSettings); err != nil {
 		return nil, err
 	}
@@ -515,6 +518,19 @@ func validateCoverageCopy(coverageCopy *settings.CoverageCopyOverrides) error {
 	}
 	if err := settings.ValidateCoverageCopyOverrides(*coverageCopy); err != nil {
 		return fmt.Errorf("%w: некорректный текст приветственного блока страницы зон работы: %v", ErrBadArchive, err)
+	}
+	return nil
+}
+
+// validateSteps accepts a missing list for archives created before the "how it
+// works" block became editable. When steps are present, the same limits as the
+// admin editor apply so a hand-edited archive cannot inject invalid data.
+func validateSteps(steps []settings.Step) error {
+	if steps == nil {
+		return nil
+	}
+	if err := settings.ValidateSteps(steps); err != nil {
+		return fmt.Errorf("%w: некорректный список шагов: %v", ErrBadArchive, err)
 	}
 	return nil
 }

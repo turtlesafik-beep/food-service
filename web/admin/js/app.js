@@ -4779,6 +4779,27 @@ function renderSettingsPageContent(settings) {
                     </div>
                 </div>
 
+                <div class="settings-row settings-steps">
+                    <div class="settings-row-copy">
+                        <h2>Три простых шага</h2>
+                        <p class="backup-description">
+                            Блок «Как это работает» на главной странице. Для каждого шага
+                            задайте заголовок и описание на русском и аргентинском
+                            испанском. Если перевод не заполнен, на сайте показывается
+                            русский текст. Можно добавить от 1 до 5 шагов; порядок на
+                            сайте совпадает с порядком в этом списке.
+                        </p>
+                    </div>
+                    <div class="steps-editor">
+                        <div class="steps-editor-list" id="settings-steps-list"></div>
+                        <div class="steps-editor-add">
+                            <button type="button" class="secondary-button" id="settings-step-add">
+                                Добавить шаг
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="settings-row settings-gallery-copy">
                     <div class="settings-row-copy">
                         <h2>Тексты галереи</h2>
@@ -5041,6 +5062,9 @@ function renderSettingsPageContent(settings) {
         outsideNote: pageContent.querySelector("#setting-coverage-outside-note")
     };
     const coverageCopyResetButton = pageContent.querySelector("#settings-coverage-copy-reset");
+    const stepsListEditor = pageContent.querySelector("#settings-steps-list");
+    const stepAddButton = pageContent.querySelector("#settings-step-add");
+    const maxSteps = 5;
     const saveButton = pageContent.querySelector("#settings-save-button");
     let hasLogo = Boolean(settings.logo_url);
     let hasHeroPhoto = Boolean(settings.hero_photo_url);
@@ -5479,6 +5503,234 @@ function renderSettingsPageContent(settings) {
 
     setCoverageCopyControls(settings.coverage_copy);
 
+    function splitStepCopy(value) {
+        const text = typeof value === "string" ? value : "";
+        const separator = text.indexOf("|");
+        if (separator < 0) {
+            return { russian: text.trim(), spanish: "" };
+        }
+        return {
+            russian: text.slice(0, separator).trim(),
+            spanish: text.slice(separator + 1).trim()
+        };
+    }
+
+    function joinStepCopy(russian, spanish) {
+        const left = String(russian ?? "").trim();
+        const right = String(spanish ?? "").trim();
+        if (left === "" && right === "") {
+            return "";
+        }
+        if (right === "") {
+            return left;
+        }
+        return `${left} | ${right}`;
+    }
+
+    function stepsDraftFrom(value) {
+        return Array.isArray(value)
+            ? value.map((step) => {
+                const title = splitStepCopy(step?.title);
+                const description = splitStepCopy(step?.description);
+                return {
+                    titleRu: title.russian,
+                    titleEs: title.spanish,
+                    descriptionRu: description.russian,
+                    descriptionEs: description.spanish
+                };
+            })
+            : [];
+    }
+
+    let stepDraft = stepsDraftFrom(settings.steps);
+
+    function setStepsControls(value) {
+        stepDraft = stepsDraftFrom(value);
+        renderStepsEditor();
+    }
+
+    function updateStepAddButton() {
+        stepAddButton.disabled = stepDraft.length >= maxSteps;
+    }
+
+    function renderStepsEditor() {
+        stepsListEditor.innerHTML = stepDraft.map((step, index) => `
+            <div class="step-editor-card" data-step-index="${index}">
+                <div class="step-editor-head">
+                    <span class="step-editor-title">Шаг ${index + 1}</span>
+                    <div class="step-editor-actions">
+                        <button type="button" class="action-button" data-step-action="up" ${index === 0 ? "disabled" : ""}>
+                            Выше
+                        </button>
+                        <button type="button" class="action-button" data-step-action="down" ${index === stepDraft.length - 1 ? "disabled" : ""}>
+                            Ниже
+                        </button>
+                        <button type="button" class="action-button action-danger" data-step-action="remove" ${stepDraft.length <= 1 ? "disabled" : ""}>
+                            Удалить
+                        </button>
+                    </div>
+                </div>
+                <div class="step-editor-fields">
+                    <div class="step-editor-language">
+                        <p class="step-editor-language-title">Русский</p>
+                        <div class="form-field">
+                            <label for="step-${index}-title-ru">Заголовок</label>
+                            <input
+                                type="text"
+                                id="step-${index}-title-ru"
+                                data-step-field="titleRu"
+                                maxlength="1000"
+                                autocomplete="off"
+                                value="${escapeHtml(step.titleRu)}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="step-${index}-description-ru">Описание</label>
+                            <textarea
+                                id="step-${index}-description-ru"
+                                data-step-field="descriptionRu"
+                                rows="3"
+                                maxlength="1000"
+                            >${escapeHtml(step.descriptionRu)}</textarea>
+                        </div>
+                    </div>
+                    <div class="step-editor-language">
+                        <p class="step-editor-language-title">Español (es-AR)</p>
+                        <div class="form-field">
+                            <label for="step-${index}-title-es">Заголовок</label>
+                            <input
+                                type="text"
+                                id="step-${index}-title-es"
+                                data-step-field="titleEs"
+                                maxlength="1000"
+                                autocomplete="off"
+                                value="${escapeHtml(step.titleEs)}"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="step-${index}-description-es">Описание</label>
+                            <textarea
+                                id="step-${index}-description-es"
+                                data-step-field="descriptionEs"
+                                rows="3"
+                                maxlength="1000"
+                            >${escapeHtml(step.descriptionEs)}</textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `).join("");
+        updateStepAddButton();
+    }
+
+    function focusStepControl(index, field) {
+        const control = stepsListEditor.querySelector(
+            `[data-step-index="${index}"] [data-step-field="${field}"]`
+        );
+        if (control) {
+            control.focus();
+            return;
+        }
+        stepAddButton.focus();
+    }
+
+    function collectStepsForSave() {
+        const prepared = [];
+
+        for (let index = 0; index < stepDraft.length; index += 1) {
+            const step = stepDraft[index];
+            const title = joinStepCopy(step.titleRu, step.titleEs);
+            const description = joinStepCopy(step.descriptionRu, step.descriptionEs);
+
+            if (title === "" && description === "") {
+                continue;
+            }
+            if (title.length > 2000 || description.length > 2000) {
+                toast("Текст шага слишком длинный.", "error");
+                focusStepControl(index, title.length > 2000 ? "titleRu" : "descriptionRu");
+                return null;
+            }
+
+            prepared.push({ title, description });
+        }
+
+        if (prepared.length === 0) {
+            toast("Добавьте хотя бы один шаг.", "error");
+            focusStepControl(0, "titleRu");
+            return null;
+        }
+
+        return prepared;
+    }
+
+    stepsListEditor.addEventListener("input", (event) => {
+        const control = event.target.closest("[data-step-field]");
+        if (!control) {
+            return;
+        }
+
+        const row = control.closest("[data-step-index]");
+        const index = Number(row ? row.dataset.stepIndex : NaN);
+        if (!Number.isInteger(index) || !stepDraft[index]) {
+            return;
+        }
+
+        stepDraft[index][control.dataset.stepField] = control.value;
+    });
+
+    stepsListEditor.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-step-action]");
+        if (!button) {
+            return;
+        }
+
+        const row = button.closest("[data-step-index]");
+        const index = Number(row ? row.dataset.stepIndex : NaN);
+        if (!Number.isInteger(index) || !stepDraft[index]) {
+            return;
+        }
+
+        const action = button.dataset.stepAction;
+        let nextIndex = index;
+
+        if (action === "remove") {
+            if (stepDraft.length <= 1) {
+                return;
+            }
+            stepDraft.splice(index, 1);
+            nextIndex = Math.min(index, stepDraft.length - 1);
+        } else if (action === "up" && index > 0) {
+            [stepDraft[index - 1], stepDraft[index]] = [stepDraft[index], stepDraft[index - 1]];
+            nextIndex = index - 1;
+        } else if (action === "down" && index < stepDraft.length - 1) {
+            [stepDraft[index + 1], stepDraft[index]] = [stepDraft[index], stepDraft[index + 1]];
+            nextIndex = index + 1;
+        } else {
+            return;
+        }
+
+        renderStepsEditor();
+        focusStepControl(nextIndex, "titleRu");
+    });
+
+    stepAddButton.addEventListener("click", () => {
+        if (stepDraft.length >= maxSteps) {
+            toast("Можно добавить не больше 5 шагов.", "error");
+            return;
+        }
+
+        stepDraft.push({
+            titleRu: "",
+            titleEs: "",
+            descriptionRu: "",
+            descriptionEs: ""
+        });
+        renderStepsEditor();
+        focusStepControl(stepDraft.length - 1, "titleRu");
+    });
+
+    renderStepsEditor();
+
     logoUploadButton.addEventListener("click", () => {
         logoInput.click();
     });
@@ -5693,6 +5945,11 @@ function renderSettingsPageContent(settings) {
             return;
         }
 
+        const preparedSteps = collectStepsForSave();
+        if (!preparedSteps) {
+            return;
+        }
+
         // Let the local barrio list finish loading so a quick submit cannot
         // silently overwrite the saved coverage with an empty selection.
         await coverageReadyPromise;
@@ -5729,7 +5986,8 @@ function renderSettingsPageContent(settings) {
                     title: coverageCopyFields.title.value,
                     lead: coverageCopyFields.lead.value,
                     outside_note: coverageCopyFields.outsideNote.value
-                }
+                },
+                steps: preparedSteps
             };
 
             if (coverageReady) {
@@ -5749,6 +6007,7 @@ function renderSettingsPageContent(settings) {
             setHeroCopyControls(updated.hero_copy);
             setGalleryCopyControls(updated.gallery_copy);
             setCoverageCopyControls(updated.coverage_copy);
+            setStepsControls(updated.steps);
             setCoverageControls(updated);
             contactDraft = Array.isArray(updated.contacts)
                 ? updated.contacts.map((contact) => ({

@@ -13,14 +13,14 @@
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
     <link rel="preload" href="/fonts/manrope-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/cormorant-garamond-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/menu.css?v=20261205-custom-dishes-edit2">
+    <link rel="stylesheet" href="/menu.css?v=20261205-editable-steps">
     <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
     <script src="/vendor/libphonenumber-js.min.js?v=20261202-phone" defer></script>
     <script src="/phone-input.js?v=20261204-mobile-checkout" defer></script>
     <script src="/checkout-viewport.js?v=20261204-mobile-checkout" defer></script>
     <script src="/cart-core.js?v=20261203-es-ar" defer></script>
-    <script src="/menu.js?v=20261205-custom-dishes-edit2" defer></script>
+    <script src="/menu.js?v=20261205-editable-steps" defer></script>
 </head>
 <body>
     <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
@@ -417,7 +417,7 @@
                     </div>
                 </div>
 
-                <div class="steps">
+                <div class="steps" data-steps-list data-step-count="3">
                     <article class="step">
                         <span class="step-number">01</span>
                         <h3>Выберите блюда</h3>
@@ -426,12 +426,12 @@
                     <article class="step">
                         <span class="step-number">02</span>
                         <h3>Отправьте заказ</h3>
-                        <p id="order-step">Укажите имя и телефон. Мы проверим актуальные цены и состав на сервере.</p>
+                        <p>Укажите имя и телефон. Мы проверим актуальные цены и состав на сервере.</p>
                     </article>
                     <article class="step">
                         <span class="step-number">03</span>
                         <h3>Получите список</h3>
-                        <p id="result-step">По ссылке откроется ваш заказ с точным списком продуктов и итоговой суммой.</p>
+                        <p>По ссылке откроется ваш заказ с точным списком продуктов и итоговой суммой.</p>
                     </article>
                 </div>
             </div>

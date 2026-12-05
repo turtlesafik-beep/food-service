@@ -39,6 +39,19 @@ function normalizeHeroCopy(value) {
     };
 }
 
+function normalizeSteps(value) {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    return value
+        .map((step) => ({
+            title: typeof step?.title === "string" ? step.title.trim() : "",
+            description: typeof step?.description === "string" ? step.description.trim() : ""
+        }))
+        .filter((step) => step.title !== "" || step.description !== "");
+}
+
 function normalizeContacts(value) {
     if (!Array.isArray(value)) {
         return [];
@@ -61,6 +74,7 @@ const DEFAULT_SETTINGS = {
     showLogo: false,
     heroPhotoUrl: "",
     heroCopy: null,
+    steps: [],
     contacts: []
 };
 
@@ -847,6 +861,7 @@ async function loadSettings(language = currentLanguage, { preserveScroll = false
             heroCopy: data.hero_copy && typeof data.hero_copy === "object"
                 ? normalizeHeroCopy(data.hero_copy)
                 : null,
+            steps: normalizeSteps(data.steps),
             contacts: normalizeContacts(data.contacts)
         };
     } catch (error) {
@@ -1005,6 +1020,36 @@ function updateHeroCopy() {
     }
 }
 
+function renderSteps() {
+    const container = document.querySelector("[data-steps-list]");
+    if (!container) {
+        return;
+    }
+
+    const steps = normalizeSteps(state.settings.steps);
+    if (steps.length === 0) {
+        return;
+    }
+
+    container.dataset.stepCount = String(steps.length);
+    container.innerHTML = steps.map((step, index) => {
+        const number = String(index + 1).padStart(2, "0");
+        const title = step.title
+            ? `<h3>${escapeHtml(step.title)}</h3>`
+            : "";
+        const description = step.description
+            ? `<p>${escapeHtml(step.description)}</p>`
+            : "";
+        return `
+            <article class="step">
+                <span class="step-number">${number}</span>
+                ${title}
+                ${description}
+            </article>
+        `;
+    }).join("");
+}
+
 function applyStaticCopy() {
     document.title = staticText("pageTitle");
     const pageDescription = document.querySelector('meta[name="description"]');
@@ -1111,22 +1156,43 @@ function applyStaticCopy() {
         howTitle.textContent = staticText("howTitle");
     }
 
-    const steps = document.querySelectorAll("#how-it-works .step");
-    const stepTitles = [
-        staticText("stepChooseTitle"),
-        staticText("stepOrderTitle"),
-        staticText("stepResultTitle")
-    ];
-    steps.forEach((step, index) => {
-        const title = step.querySelector("h3");
-        if (title && stepTitles[index]) {
-            title.textContent = stepTitles[index];
-        }
-    });
+    // Before the settings request finishes, the three built-in cards in the
+    // markup are translated in place. Once /api/settings returns steps, that
+    // list owns the copy and renderSteps() updates it after each language
+    // switch.
+    if (!state.settings.steps || state.settings.steps.length === 0) {
+        const steps = document.querySelectorAll("#how-it-works .step");
+        const stepTitles = [
+            staticText("stepChooseTitle"),
+            staticText("stepOrderTitle"),
+            staticText("stepResultTitle")
+        ];
+        steps.forEach((step, index) => {
+            const title = step.querySelector("h3");
+            if (title && stepTitles[index]) {
+                title.textContent = stepTitles[index];
+            }
+        });
 
-    const chooseStepText = steps[0]?.querySelector("p");
-    if (chooseStepText) {
-        chooseStepText.textContent = staticText("stepChooseText");
+        const chooseStepText = steps[0]?.querySelector("p");
+        if (chooseStepText) {
+            chooseStepText.textContent = staticText("stepChooseText");
+        }
+
+        const pricesVisible = showPrices();
+        const orderStepText = steps[1]?.querySelector("p");
+        if (orderStepText) {
+            orderStepText.textContent = staticText(
+                pricesVisible ? "stepOrderTextPrices" : "stepOrderTextNoPrices"
+            );
+        }
+
+        const resultStepText = steps[2]?.querySelector("p");
+        if (resultStepText) {
+            resultStepText.textContent = staticText(
+                pricesVisible ? "stepResultTextPrices" : "stepResultTextNoPrices"
+            );
+        }
     }
 
     const contactsEyebrow = document.querySelector("#contacts .section-head .eyebrow");
@@ -1204,6 +1270,7 @@ function updatePublicCopy({ preserveScroll = false } = {}) {
     updateBrandLogo();
     updateHeroPhoto();
     updateHeroCopy();
+    renderSteps();
 
     const pricesVisible = showPrices();
 
@@ -1211,20 +1278,6 @@ function updatePublicCopy({ preserveScroll = false } = {}) {
     if (menuNote) {
         menuNote.textContent = staticText(
             pricesVisible ? "menuNotePrices" : "menuNoteNoPrices"
-        );
-    }
-
-    const orderStep = document.querySelector("#order-step");
-    if (orderStep) {
-        orderStep.textContent = staticText(
-            pricesVisible ? "stepOrderTextPrices" : "stepOrderTextNoPrices"
-        );
-    }
-
-    const resultStep = document.querySelector("#result-step");
-    if (resultStep) {
-        resultStep.textContent = staticText(
-            pricesVisible ? "stepResultTextPrices" : "stepResultTextNoPrices"
         );
     }
 

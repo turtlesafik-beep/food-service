@@ -55,7 +55,11 @@ func writeSettingsError(w http.ResponseWriter, err error) {
 		errors.Is(err, ErrInvalidCoverageCopy) ||
 		errors.Is(err, ErrCoverageTextTooLong) ||
 		errors.Is(err, ErrInvalidCoverageZone) ||
-		errors.Is(err, ErrTooManyCoverageZones) {
+		errors.Is(err, ErrTooManyCoverageZones) ||
+		errors.Is(err, ErrInvalidSteps) ||
+		errors.Is(err, ErrStepsRequired) ||
+		errors.Is(err, ErrTooManySteps) ||
+		errors.Is(err, ErrStepTextTooLong) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -241,6 +245,13 @@ func (h *Handler) GetPublic(w http.ResponseWriter, r *http.Request) {
 	value.HeroCopy = LocalizeHeroCopy(value.HeroCopy, language)
 	value.GalleryCopy = LocalizeGalleryCopy(value.GalleryCopy, language)
 	value.CoverageCopy = LocalizeCoverageCopy(value.CoverageCopy, language)
+	// The built-in block keeps its historical price-free wording while no
+	// administrator steps are saved and prices are hidden.
+	if !value.stepsConfigured && !value.ShowPrices {
+		value.Steps = LocalizeSteps(DefaultStepsNoPrices, language)
+	} else {
+		value.Steps = LocalizeSteps(value.Steps, language)
+	}
 
 	// The language can come from Accept-Language when no explicit "lang"
 	// parameter is present, so shared caches must split the response by it.

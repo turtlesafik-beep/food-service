@@ -1956,6 +1956,22 @@ p {
     gap: 26px;
 }
 
+/* The administrator can publish between one and five steps. Keep the existing
+   three-column rhythm and give the other counts sensible layouts instead of
+   stretching a single card across the whole section. */
+.steps[data-step-count="1"] {
+    grid-template-columns: minmax(0, 440px);
+}
+
+.steps[data-step-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.steps[data-step-count="4"],
+.steps[data-step-count="5"] {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
 .step {
     padding: 22px 0 0;
     border: 0;
@@ -3149,7 +3165,8 @@ body.has-floating-cart {
         align-items: flex-start;
     }
 
-    .steps {
+    .steps,
+    .steps[data-step-count] {
         grid-template-columns: 1fr;
         gap: 18px;
     }

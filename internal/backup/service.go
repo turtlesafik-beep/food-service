@@ -550,6 +550,11 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		return nil, err
 	}
 
+	steps, err := s.stepsForBackup(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	siteSettings, err := s.siteSettingsForBackup(ctx)
 	if err != nil {
 		return nil, err
@@ -601,6 +606,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		HeroCopy:     heroCopy,
 		GalleryCopy:  galleryCopy,
 		CoverageCopy: coverageCopy,
+		Steps:        steps,
 		SiteSettings: siteSettings,
 	}
 
@@ -797,6 +803,31 @@ func (s *Service) coverageCopyForBackup(ctx context.Context) (*settings.Coverage
 		return nil, nil
 	}
 	return &overrides, nil
+}
+
+// stepsForBackup archives only the administrator step list of the public "how
+// it works" block. DefaultSteps is application code and must not depend on the
+// archive contents. A site without custom steps produces nil, which the
+// manifest omits; restoring such an archive returns to the built-in steps.
+func (s *Service) stepsForBackup(ctx context.Context) ([]settings.Step, error) {
+	var raw string
+	err := s.cfg.DB.QueryRowContext(ctx, `
+		SELECT steps_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read steps: %w", err)
+	}
+
+	steps := settings.ParseSteps(raw)
+	if steps == nil {
+		return nil, nil
+	}
+	return steps, nil
 }
 
 type fileDigest struct {

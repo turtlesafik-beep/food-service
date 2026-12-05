@@ -26,18 +26,19 @@ func (s *Service) Get() (SiteSettings, error) {
 		galleryCopyJSON  string
 		coverageCopyJSON string
 		coverageJSON     string
+		stepsJSON        string
 	)
 
 	err := s.DB.QueryRow(`
 		SELECT show_prices, currency, brand_name, logo_url, show_logo,
 		       hero_photo_url, contacts_json, hero_copy_json, gallery_copy_json,
-		       coverage_copy_json, coverage_json
+		       coverage_copy_json, coverage_json, steps_json
 		FROM site_settings
 		WHERE id = 1
 	`).Scan(
 		&showPrices, &currency, &brandName, &logoURL, &showLogo,
 		&heroPhotoURL, &contactsJSON, &heroCopyJSON, &galleryCopyJSON,
-		&coverageCopyJSON, &coverageJSON,
+		&coverageCopyJSON, &coverageJSON, &stepsJSON,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -55,6 +56,7 @@ func (s *Service) Get() (SiteSettings, error) {
 			HeroCopy:     DefaultHeroCopy,
 			GalleryCopy:  DefaultGalleryCopy,
 			CoverageCopy: DefaultCoverageCopy,
+			Steps:        cloneSteps(DefaultSteps),
 		}, nil
 	}
 	if err != nil {
@@ -67,6 +69,7 @@ func (s *Service) Get() (SiteSettings, error) {
 
 	logoURL = strings.TrimSpace(logoURL)
 	heroPhotoURL = strings.TrimSpace(heroPhotoURL)
+	storedSteps := ParseSteps(stepsJSON)
 
 	return SiteSettings{
 		ShowPrices: showPrices != 0,
@@ -75,13 +78,15 @@ func (s *Service) Get() (SiteSettings, error) {
 		LogoURL:    logoURL,
 		// A logo cannot be shown when no file is configured. The handler also
 		// verifies that the referenced file still exists.
-		ShowLogo:      showLogo != 0 && logoURL != "",
-		HeroPhotoURL:  heroPhotoURL,
-		Contacts:      ParseContacts(contactsJSON),
-		HeroCopy:      ResolveHeroCopy(ParseHeroCopyOverrides(heroCopyJSON)),
-		GalleryCopy:   ResolveGalleryCopy(ParseGalleryCopyOverrides(galleryCopyJSON)),
-		CoverageCopy:  ResolveCoverageCopy(ParseCoverageCopyOverrides(coverageCopyJSON)),
-		CoverageZones: ParseCoverageZones(coverageJSON),
+		ShowLogo:        showLogo != 0 && logoURL != "",
+		HeroPhotoURL:    heroPhotoURL,
+		Contacts:        ParseContacts(contactsJSON),
+		HeroCopy:        ResolveHeroCopy(ParseHeroCopyOverrides(heroCopyJSON)),
+		GalleryCopy:     ResolveGalleryCopy(ParseGalleryCopyOverrides(galleryCopyJSON)),
+		CoverageCopy:    ResolveCoverageCopy(ParseCoverageCopyOverrides(coverageCopyJSON)),
+		CoverageZones:   ParseCoverageZones(coverageJSON),
+		Steps:           ResolveSteps(storedSteps),
+		stepsConfigured: storedSteps != nil,
 	}, nil
 }
 
@@ -157,6 +162,7 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		galleryCopyJSON  any
 		coverageCopyJSON any
 		coverageJSON     any
+		stepsJSON        any
 	)
 
 	if input.ShowPrices != nil {
@@ -274,6 +280,18 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		coverageJSON = encoded
 	}
 
+	if input.Steps != nil {
+		steps, err := NormalizeSteps(*input.Steps)
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		encoded, err := MarshalSteps(steps)
+		if err != nil {
+			return SiteSettings{}, fmt.Errorf("encode steps: %w", err)
+		}
+		stepsJSON = encoded
+	}
+
 	_, err = s.DB.Exec(`
 		UPDATE site_settings
 		SET show_prices = COALESCE(?, show_prices),
@@ -285,9 +303,10 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		    gallery_copy_json = COALESCE(?, gallery_copy_json),
 		    coverage_copy_json = COALESCE(?, coverage_copy_json),
 		    coverage_json = COALESCE(?, coverage_json),
+		    steps_json = COALESCE(?, steps_json),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1
-	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON, galleryCopyJSON, coverageCopyJSON, coverageJSON)
+	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON, galleryCopyJSON, coverageCopyJSON, coverageJSON, stepsJSON)
 	if err != nil {
 		return SiteSettings{}, fmt.Errorf("update site settings: %w", err)
 	}

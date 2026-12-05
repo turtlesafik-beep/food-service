@@ -271,6 +271,7 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		session.Manifest.HeroCopy,
 		session.Manifest.GalleryCopy,
 		session.Manifest.CoverageCopy,
+		session.Manifest.Steps,
 		session.Manifest.SiteSettings,
 	); err != nil {
 		if errors.Is(err, errRestoreCommitUnknown) {
@@ -386,6 +387,7 @@ func (s *Service) replaceDatabase(
 	heroCopy *settings.HeroCopyOverrides,
 	galleryCopy *settings.GalleryCopyOverrides,
 	coverageCopy *settings.CoverageCopyOverrides,
+	steps []settings.Step,
 	siteSettings *siteSettingsInfo,
 ) error {
 	db, err := sql.Open("sqlite", database.DSN(s.cfg.DBPath))
@@ -496,6 +498,10 @@ func (s *Service) replaceDatabase(
 	}
 
 	if err := s.restoreCoverageCopy(ctx, conn, coverageCopy); err != nil {
+		return err
+	}
+
+	if err := s.restoreSteps(ctx, conn, steps); err != nil {
 		return err
 	}
 
@@ -793,6 +799,33 @@ func (s *Service) restoreCoverageCopy(ctx context.Context, conn *sql.Conn, cover
 		WHERE id = 1
 	`, encoded); err != nil {
 		return fmt.Errorf("restore coverage copy: %w", err)
+	}
+	return nil
+}
+
+// restoreSteps replaces only the administrator step list of the public "how it
+// works" block. Missing data (including every archive created before this
+// feature) clears the list, so the public page immediately uses the built-in
+// steps from settings.DefaultSteps.
+func (s *Service) restoreSteps(ctx context.Context, conn *sql.Conn, steps []settings.Step) error {
+	encoded := ""
+	if steps != nil {
+		normalized, err := settings.NormalizeSteps(steps)
+		if err != nil {
+			return fmt.Errorf("normalize restored steps: %w", err)
+		}
+		encoded, err = settings.MarshalSteps(normalized)
+		if err != nil {
+			return fmt.Errorf("encode restored steps: %w", err)
+		}
+	}
+
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE main.site_settings
+		SET steps_json = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, encoded); err != nil {
+		return fmt.Errorf("restore steps: %w", err)
 	}
 	return nil
 }

@@ -47,6 +47,11 @@ type manifest struct {
 	// A nil value (including archives created before this field existed)
 	// restores the code defaults.
 	CoverageCopy *settings.CoverageCopyOverrides `json:"coverage_copy,omitempty"`
+	// Steps carries the ordered administrator steps of the public "how it
+	// works" block. Original texts are code constants in settings.DefaultSteps
+	// and never travel in the archive. A nil value (including archives created
+	// before this field existed) restores the built-in defaults.
+	Steps []settings.Step `json:"steps,omitempty"`
 	// SiteSettings carries the global storefront settings that are not part of
 	// the database snapshot. It is optional so archives created before this
 	// field existed stay valid: a nil value keeps the live settings unchanged.
@@ -54,8 +59,8 @@ type manifest struct {
 }
 
 // siteSettingsInfo archives the global site_settings values that are not
-// already represented by the branding, contacts, hero, gallery and coverage
-// copy blocks above. Pointers and the explicit coverage flag let restore tell
+// already represented by the branding, contacts, hero, gallery, coverage and
+// steps blocks above. Pointers and the explicit coverage flag let restore tell
 // an absent value (old archive) from a real zero value.
 type siteSettingsInfo struct {
 	ShowPrices *bool   `json:"show_prices,omitempty"`
