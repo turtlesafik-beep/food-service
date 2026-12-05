@@ -124,6 +124,7 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /api/orders/{token}", orderHandler.GetOrder)
+	mux.HandleFunc("PUT /api/orders/{token}/comment", orderHandler.UpdateOrderComment)
 	mux.HandleFunc("PUT /api/orders/{token}/ingredients/checked", orderHandler.UpdateIngredientCheck)
 
 	mux.HandleFunc("/api/admin/dishes", adminAuth(func(w http.ResponseWriter, r *http.Request) {

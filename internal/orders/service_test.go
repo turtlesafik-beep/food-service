@@ -970,6 +970,63 @@ func TestIngredientChecksAreSharedThroughOrderToken(t *testing.T) {
 	}
 }
 
+func TestOrderCommentCanBeEditedThroughOrderToken(t *testing.T) {
+	service := newTestService(t)
+
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if order.Comment != "Без лука" {
+		t.Fatalf("initial comment = %q, want %q", order.Comment, "Без лука")
+	}
+
+	if err := service.SetOrderComment(result.Token, "  Без лука и чеснока  "); err != nil {
+		t.Fatalf("update comment: %v", err)
+	}
+
+	// A fresh lookup simulates another device opening the same order link.
+	order, err = service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order after comment update: %v", err)
+	}
+	if order.Comment != "Без лука и чеснока" {
+		t.Fatalf("comment after update = %q, want trimmed text", order.Comment)
+	}
+
+	adminOrder, err := service.GetAdminOrder(result.OrderID)
+	if err != nil {
+		t.Fatalf("get admin order: %v", err)
+	}
+	if adminOrder.Comment != "Без лука и чеснока" {
+		t.Fatalf("admin comment = %q, want updated text", adminOrder.Comment)
+	}
+
+	if err := service.SetOrderComment(result.Token, "   "); err != nil {
+		t.Fatalf("clear comment: %v", err)
+	}
+	order, err = service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order after clearing comment: %v", err)
+	}
+	if order.Comment != "" {
+		t.Fatalf("comment after clear = %q, want empty", order.Comment)
+	}
+
+	if err := service.SetOrderComment(
+		result.Token,
+		strings.Repeat("я", MaxCommentLength+1),
+	); !errors.Is(err, ErrCommentTooLong) {
+		t.Fatalf("long comment error = %v, want ErrCommentTooLong", err)
+	}
+	if err := service.SetOrderComment("missing-token", "text"); !errors.Is(err, ErrOrderNotFound) {
+		t.Fatalf("unknown order error = %v, want ErrOrderNotFound", err)
+	}
+}
+
 func seedCatalogIngredient(t *testing.T, service *Service, name, unit string) int64 {
 	t.Helper()
 

@@ -25,6 +25,13 @@ const ORDER_TEXT = {
         buyerTitle: "Кто покупает продукты",
         buyerSelf: "Я сам",
         buyerCompany: "Компания",
+        commentTitle: "Комментарий",
+        commentNote: "Можно добавить или изменить комментарий к заказу.",
+        commentPlaceholder: "Пожелания к заказу",
+        commentSave: "Сохранить комментарий",
+        commentSaving: "Сохраняем…",
+        commentSaved: "Комментарий сохранён",
+        commentError: "Не удалось сохранить комментарий. Попробуйте ещё раз.",
         productsTitle: "Продукты, которые нужно купить",
         productsNote: "Отмечайте купленные продукты — галочки сохранятся и будут видны на всех устройствах.",
         noProducts: "Для этого заказа продукты не требуются.",
@@ -38,6 +45,7 @@ const ORDER_TEXT = {
         contactActionCall: "Позвонить",
         contactActionWrite: "Написать",
         contactActionOpen: "Открыть",
+        contactActionTelegram: "Написать в Telegram",
         linkTitle: "Ссылка на заказ",
         copy: "Копировать",
         linkNote: "Сохраните эту ссылку — по ней заказ можно открыть снова.",
@@ -78,6 +86,13 @@ const ORDER_TEXT = {
         buyerTitle: "Quién compra los productos",
         buyerSelf: "Yo mismo",
         buyerCompany: "Empresa",
+        commentTitle: "Comentario",
+        commentNote: "Podés agregar o cambiar el comentario del pedido.",
+        commentPlaceholder: "Indicaciones para el pedido",
+        commentSave: "Guardar comentario",
+        commentSaving: "Guardando…",
+        commentSaved: "Comentario guardado",
+        commentError: "No se pudo guardar el comentario. Intentá de nuevo.",
         productsTitle: "Productos que tenés que comprar",
         productsNote: "Marcá los productos que hayas comprado; las casillas se guardarán y se verán en todos los dispositivos.",
         noProducts: "Este pedido no requiere productos.",
@@ -91,6 +106,7 @@ const ORDER_TEXT = {
         contactActionCall: "Llamar",
         contactActionWrite: "Escribir",
         contactActionOpen: "Abrir",
+        contactActionTelegram: "Escribir en Telegram",
         linkTitle: "Enlace del pedido",
         copy: "Copiar",
         linkNote: "Guardá este enlace para volver a abrir el pedido.",
@@ -170,10 +186,42 @@ function selectedOrderContact() {
 // contactTarget maps a free-form contact value to the safe action it can
 // perform. Only explicit web links, e-mail addresses and phone numbers become
 // links; anything else is displayed as plain text instead of an unsafe href.
+// Telegram values become a single clickable card: hideAction tells the renderer
+// not to show a separate label, because the whole block is the action.
 function contactTarget(value) {
     const raw = String(value ?? "").trim();
     if (!raw) {
         return null;
+    }
+
+    // Telegram is matched before the generic http rule so t.me and
+    // telegram.me links get the dedicated behavior instead of "Открыть".
+    if (/^(https?:\/\/)?(www\.)?(t\.me|telegram\.me)\//i.test(raw)) {
+        const href = /^https?:\/\//i.test(raw)
+            ? raw
+            : `https://${raw.replace(/^www\./i, "")}`;
+        return {
+            href,
+            actionKey: "contactActionTelegram",
+            external: true,
+            hideAction: true
+        };
+    }
+    if (/^@[a-z0-9_]{5,32}$/i.test(raw)) {
+        return {
+            href: `https://t.me/${raw.slice(1)}`,
+            actionKey: "contactActionTelegram",
+            external: true,
+            hideAction: true
+        };
+    }
+    if (/^tg:\/\//i.test(raw)) {
+        return {
+            href: raw,
+            actionKey: "contactActionTelegram",
+            external: false,
+            hideAction: true
+        };
     }
 
     if (/^https?:\/\//i.test(raw)) {
@@ -197,6 +245,56 @@ function contactTarget(value) {
         };
     }
     return null;
+}
+
+// contactQrMarkup draws the QR locally as a scalable SVG. The payload is the
+// action the contact performs (a t.me link for Telegram, tel: for phones), so
+// scanning it on a phone opens the same thing a click opens on a desktop.
+function contactQrMarkup(value) {
+    if (typeof qrcode !== "function") {
+        return "";
+    }
+
+    try {
+        if (qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs["UTF-8"]) {
+            qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+        }
+
+        const qr = qrcode(0, "M");
+        qr.addData(value);
+        qr.make();
+
+        const count = qr.getModuleCount();
+        const margin = 4;
+        const size = count + margin * 2;
+        let path = "";
+
+        for (let row = 0; row < count; row += 1) {
+            let runStart = -1;
+            for (let col = 0; col <= count; col += 1) {
+                const dark = col < count && qr.isDark(row, col);
+                if (dark && runStart < 0) {
+                    runStart = col;
+                } else if (!dark && runStart >= 0) {
+                    const runLength = col - runStart;
+                    path += `M${runStart + margin} ${row + margin}h${runLength}v1h-${runLength}z`;
+                    runStart = -1;
+                }
+            }
+        }
+
+        return `
+            <span class="contact-qr" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" focusable="false">
+                    <rect width="${size}" height="${size}" fill="#ffffff"></rect>
+                    <path d="${path}" fill="#000000"></path>
+                </svg>
+            </span>
+        `;
+    } catch (error) {
+        // A value too long for a QR code simply leaves the contact without one.
+        return "";
+    }
 }
 
 function applyStaticCopy() {
@@ -241,6 +339,7 @@ function normalizeOrderContacts(value) {
         .map((item) => ({
             name: typeof item?.name === "string" ? item.name.trim() : "",
             value: typeof item?.value === "string" ? item.value.trim() : "",
+            showQr: item?.show_qr === true,
             orderNotice: item?.order_notice === true
         }))
         .filter((item) => item.name !== "" && item.value !== "");
@@ -482,21 +581,39 @@ function renderOrderContactNotice(contact) {
     const name = localizeStoredText(contact.name);
     const value = localizeStoredText(contact.value);
     const target = contactTarget(contact.value);
+    const qr = contact.showQr === true
+        ? contactQrMarkup(target ? target.href : contact.value)
+        : "";
 
     const details = `
         <span class="order-contact-notice-name">${escapeHtml(name)}</span>
         <span class="order-contact-notice-value">${escapeHtml(value)}</span>
     `;
 
+    // Telegram (and any other hideAction target) is a single clickable card:
+    // the extra action label is omitted, so the block itself is the button.
+    const actionMarkup = target && target.hideAction !== true
+        ? `<span class="order-contact-notice-action">${escapeHtml(orderText(target.actionKey))}</span>`
+        : "";
+
+    const classes = ["order-contact-notice-contact"];
+    if (actionMarkup !== "") {
+        classes.push("has-action");
+    }
+    if (qr !== "") {
+        classes.push("has-qr");
+    }
+    const className = classes.join(" ");
+    const content = `${details}${actionMarkup}${qr}`;
+
     const contactMarkup = target
         ? `<a
-                class="order-contact-notice-contact"
+                class="${className}"
                 href="${escapeHtml(target.href)}"${target.external ? ' target="_blank" rel="noopener noreferrer"' : ""}
             >
-                ${details}
-                <span class="order-contact-notice-action">${escapeHtml(orderText(target.actionKey))}</span>
+                ${content}
             </a>`
-        : `<div class="order-contact-notice-contact">${details}</div>`;
+        : `<div class="${className}">${content}</div>`;
 
     return `
         <section class="order-contact-notice" aria-labelledby="order-contact-notice-title">
@@ -678,6 +795,27 @@ function renderOrder(order, token) {
                     : `<p class="order-note">${escapeHtml(orderText("noProducts"))}</p>`}
             </section>
 
+            <section class="order-section order-comment-section" aria-labelledby="order-comment-title">
+                <h2 id="order-comment-title">${escapeHtml(orderText("commentTitle"))}</h2>
+                <p class="order-note order-comment-note" id="order-comment-note">${escapeHtml(orderText("commentNote"))}</p>
+                <textarea
+                    class="order-comment-input"
+                    id="order-comment-input"
+                    rows="4"
+                    maxlength="1000"
+                    placeholder="${escapeHtml(orderText("commentPlaceholder"))}"
+                    aria-labelledby="order-comment-title"
+                    aria-describedby="order-comment-note"
+                >${escapeHtml(order.comment || "")}</textarea>
+                <p class="order-comment-print" data-order-comment-print></p>
+                <div class="order-comment-actions">
+                    <button class="order-button order-button-primary" type="button" id="save-order-comment">
+                        ${escapeHtml(orderText("commentSave"))}
+                    </button>
+                    <span class="order-comment-status" id="order-comment-status" role="status" aria-live="polite"></span>
+                </div>
+            </section>
+
             <section class="order-section order-link-section">
                 <h2>${escapeHtml(orderText("linkTitle"))}</h2>
                 <div class="order-link-box">
@@ -720,6 +858,70 @@ function renderOrder(order, token) {
 
     root.querySelector("#print-order").addEventListener("click", () => {
         window.print();
+    });
+
+    const commentInput = root.querySelector("#order-comment-input");
+    const commentSave = root.querySelector("#save-order-comment");
+    const commentStatus = root.querySelector("#order-comment-status");
+    const commentPrint = root.querySelector("[data-order-comment-print]");
+    const commentSection = root.querySelector(".order-comment-section");
+
+    function syncCommentPrint() {
+        const value = commentInput.value.trim();
+        commentPrint.textContent = value;
+        commentSection.classList.toggle("is-empty", value === "");
+    }
+
+    syncCommentPrint();
+
+    let commentSaving = false;
+
+    commentInput.addEventListener("input", () => {
+        syncCommentPrint();
+        commentStatus.textContent = "";
+        commentStatus.classList.remove("is-error");
+    });
+
+    commentSave.addEventListener("click", async () => {
+        if (commentSaving) {
+            return;
+        }
+
+        commentSaving = true;
+        commentSave.disabled = true;
+        commentSave.textContent = orderText("commentSaving");
+        commentStatus.textContent = "";
+        commentStatus.classList.remove("is-error");
+
+        try {
+            const comment = commentInput.value.trim();
+            const response = await fetch(
+                `/api/orders/${encodeURIComponent(token)}/comment`,
+                {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ comment }),
+                    cache: "no-store"
+                }
+            );
+
+            if (!response.ok) {
+                const error = new Error(`status ${response.status}`);
+                error.status = response.status;
+                throw error;
+            }
+
+            commentInput.value = comment;
+            syncCommentPrint();
+            commentStatus.textContent = orderText("commentSaved");
+        } catch (error) {
+            commentStatus.classList.add("is-error");
+            commentStatus.textContent = orderText("commentError");
+        } finally {
+            commentSaving = false;
+            commentSave.disabled = false;
+            commentSave.textContent = orderText("commentSave");
+        }
     });
 
     const checkboxes = root.querySelectorAll(".shopping-item input[type='checkbox']");

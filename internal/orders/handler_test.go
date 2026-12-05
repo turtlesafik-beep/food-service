@@ -221,6 +221,92 @@ func TestUpdateIngredientCheckMarksSharedOrderState(t *testing.T) {
 	}
 }
 
+func TestUpdateOrderCommentUpdatesPublicOrder(t *testing.T) {
+	handler, service := newTestHandler(t)
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	body, err := json.Marshal(UpdateOrderCommentRequest{Comment: "  Без лука и чеснока  "})
+	if err != nil {
+		t.Fatalf("marshal comment request: %v", err)
+	}
+
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/orders/"+result.Token+"/comment",
+		strings.NewReader(string(body)),
+	)
+	request.SetPathValue("token", result.Token)
+	recorder := httptest.NewRecorder()
+
+	handler.UpdateOrderComment(recorder, request)
+
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d; body = %q", recorder.Code, http.StatusNoContent, recorder.Body.String())
+	}
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if order.Comment != "Без лука и чеснока" {
+		t.Fatalf("comment after API update = %q, want trimmed text", order.Comment)
+	}
+}
+
+func TestUpdateOrderCommentRejectsLongText(t *testing.T) {
+	handler, service := newTestHandler(t)
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	result := createTestOrder(t, service, OrderItemInput{DishID: dishID, Quantity: 1})
+
+	body, err := json.Marshal(UpdateOrderCommentRequest{
+		Comment: strings.Repeat("я", MaxCommentLength+1),
+	})
+	if err != nil {
+		t.Fatalf("marshal comment request: %v", err)
+	}
+
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/orders/"+result.Token+"/comment",
+		strings.NewReader(string(body)),
+	)
+	request.SetPathValue("token", result.Token)
+	recorder := httptest.NewRecorder()
+
+	handler.UpdateOrderComment(recorder, request)
+
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d; body = %q", recorder.Code, http.StatusBadRequest, recorder.Body.String())
+	}
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if order.Comment != "Без лука" {
+		t.Fatalf("comment after rejected update = %q, want unchanged", order.Comment)
+	}
+}
+
+func TestUpdateOrderCommentRejectsUnknownOrder(t *testing.T) {
+	handler, _ := newTestHandler(t)
+
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/orders/missing-token/comment",
+		strings.NewReader(`{"comment":"test"}`),
+	)
+	request.SetPathValue("token", "missing-token")
+	recorder := httptest.NewRecorder()
+
+	handler.UpdateOrderComment(recorder, request)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d; body = %q", recorder.Code, http.StatusNotFound, recorder.Body.String())
+	}
+}
+
 func TestUpdateIngredientCheckRejectsUnknownIngredient(t *testing.T) {
 	handler, service := newTestHandler(t)
 	dishID := seedDishForOrder(t, service, "Борщ", 300)

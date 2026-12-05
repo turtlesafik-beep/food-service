@@ -543,11 +543,11 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 	var showPrices int
 
 	err := s.DB.QueryRow(
-		`SELECT id, created_at, buyer, show_prices, currency, total
+		`SELECT id, created_at, buyer, comment, show_prices, currency, total
 		FROM orders
 		WHERE token_hash = ?`,
 		hash,
-	).Scan(&order.OrderID, &order.CreatedAt, &order.Buyer, &showPrices, &order.Currency, &storedTotal)
+	).Scan(&order.OrderID, &order.CreatedAt, &order.Buyer, &order.Comment, &showPrices, &order.Currency, &storedTotal)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -814,6 +814,54 @@ func loadOrderIngredients(db *sql.DB, orderID int64) ([]OrderIngredient, error) 
 	}
 
 	return ingredients, nil
+}
+
+// SetOrderComment updates the comment saved with a placed order. The order
+// token is the only credential, matching the public order page and the shared
+// ingredient-check state: anyone holding the secret link can edit it.
+func (s *Service) SetOrderComment(token, comment string) error {
+	comment = strings.TrimSpace(comment)
+
+	if token == "" {
+		return ErrOrderNotFound
+	}
+	if utf8.RuneCountInString(comment) > MaxCommentLength {
+		return ErrCommentTooLong
+	}
+
+	tokenHash := sha256.Sum256([]byte(token))
+	hash := fmt.Sprintf("%x", tokenHash)
+
+	var orderID int64
+	err := s.DB.QueryRow(
+		`SELECT id FROM orders WHERE token_hash = ?`,
+		hash,
+	).Scan(&orderID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrOrderNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("get order for comment update: %w", err)
+	}
+
+	result, err := s.DB.Exec(
+		`UPDATE orders SET comment = ? WHERE id = ?`,
+		comment,
+		orderID,
+	)
+	if err != nil {
+		return fmt.Errorf("update order comment: %w", err)
+	}
+
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check updated order comment: %w", err)
+	}
+	if updated == 0 {
+		return ErrOrderNotFound
+	}
+
+	return nil
 }
 
 // SetIngredientChecked stores a shopping mark shared by every device that

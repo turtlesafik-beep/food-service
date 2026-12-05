@@ -118,6 +118,53 @@ func (h *Handler) UpdateIngredientCheck(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *Handler) UpdateOrderComment(w http.ResponseWriter, r *http.Request) {
+	token := r.PathValue("token")
+	if token == "" {
+		http.Error(w, "Order token is required", http.StatusBadRequest)
+		return
+	}
+
+	// A comment is limited to 1000 characters, but JSON escaping can make the
+	// encoded body a little larger. 8 KiB leaves room for that while still
+	// keeping the endpoint body tightly bounded.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<10))
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	var request UpdateOrderCommentRequest
+	if err := json.Unmarshal(body, &request); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	err = h.Service.SetOrderComment(token, request.Comment)
+	if err != nil {
+		if errors.Is(err, ErrOrderNotFound) {
+			http.Error(w, "Order not found", http.StatusNotFound)
+			return
+		}
+		if errors.Is(err, ErrCommentTooLong) {
+			http.Error(w, ErrCommentTooLong.Error(), http.StatusBadRequest)
+			return
+		}
+
+		log.Printf("orders API: update order comment: %v", err)
+		http.Error(w, "Failed to update order comment", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) GetOrders(w http.ResponseWriter, r *http.Request) {
 	limit := 10
 	offset := 0

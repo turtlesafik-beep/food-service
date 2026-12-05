@@ -65,6 +65,7 @@ type OrderResponse struct {
 	OrderID     int64             `json:"order_id"`
 	CreatedAt   string            `json:"created_at"`
 	Buyer       string            `json:"buyer"`
+	Comment     string            `json:"comment"`
 	ShowPrices  bool              `json:"show_prices"`
 	Currency    string            `json:"currency"`
 	Items       []OrderItem       `json:"items"`
@@ -121,6 +122,10 @@ type UpdateIngredientCheckRequest struct {
 	Name    string `json:"name"`
 	Unit    string `json:"unit"`
 	Checked bool   `json:"checked"`
+}
+
+type UpdateOrderCommentRequest struct {
+	Comment string `json:"comment"`
 }
 
 type AdminOrder struct {

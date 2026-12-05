@@ -196,6 +196,29 @@ a.order-contact-notice-contact:hover {
     white-space: nowrap;
 }
 
+/* With a QR the card gains a right-hand column. When there is also an action
+   label (a phone contact), the label stays between the text and the QR. */
+.order-contact-notice-contact.has-qr {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+        "name action qr"
+        "value action qr";
+}
+
+.order-contact-notice-contact.has-qr:not(.has-action) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+        "name qr"
+        "value qr";
+}
+
+.order-contact-notice-contact .contact-qr {
+    grid-area: qr;
+    align-self: center;
+    width: 88px;
+    height: 88px;
+}
+
 .order-section {
     margin: 0;
     padding: 24px 30px;
@@ -449,6 +472,60 @@ a.order-contact-notice-contact:hover {
     color: var(--text-faint);
     font-size: 11px;
     line-height: 1.55;
+}
+
+.order-comment-note {
+    margin-top: -6px;
+    margin-bottom: 12px;
+}
+
+.order-comment-input {
+    display: block;
+    width: 100%;
+    min-height: 112px;
+    padding: 13px 15px;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.55;
+    resize: vertical;
+}
+
+.order-comment-input::placeholder {
+    color: var(--text-faint);
+}
+
+.order-comment-input:focus {
+    outline: none;
+    border-color: var(--accent-strong);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.order-comment-print {
+    display: none;
+    margin: 0;
+    white-space: pre-wrap;
+}
+
+.order-comment-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.order-comment-status {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.order-comment-status.is-error {
+    color: var(--danger);
 }
 
 .order-link-box {
@@ -722,8 +799,43 @@ a.order-contact-notice-contact:hover {
         width: 100%;
     }
 
+    .order-comment-actions {
+        align-items: stretch;
+    }
+
+    .order-comment-actions .order-button {
+        width: 100%;
+    }
+
+    .order-comment-status {
+        width: 100%;
+    }
+
     .order-footer {
         width: calc(100% - 20px);
+    }
+}
+
+/* A QR code is meant to be scanned from a second device. On phones and
+   tablets the contact is already one tap away, so the code is hidden and the
+   card falls back to the compact layout. */
+@media (max-width: 980px) {
+    .order-contact-notice-contact .contact-qr {
+        display: none;
+    }
+
+    .order-contact-notice-contact.has-qr {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "name action"
+            "value action";
+    }
+
+    .order-contact-notice-contact.has-qr:not(.has-action) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "name"
+            "value";
     }
 }
 
@@ -738,8 +850,15 @@ a.order-contact-notice-contact:hover {
     .order-actions,
     .order-contact-notice,
     .order-link-section,
-    .order-note {
+    .order-note,
+    .order-comment-input,
+    .order-comment-actions,
+    .order-comment-section.is-empty {
         display: none !important;
+    }
+
+    .order-comment-print {
+        display: block !important;
     }
 
     .order-page {
