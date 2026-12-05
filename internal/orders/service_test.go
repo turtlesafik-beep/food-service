@@ -949,3 +949,295 @@ func TestIngredientChecksAreSharedThroughOrderToken(t *testing.T) {
 		t.Fatalf("unknown order error = %v, want ErrOrderNotFound", err)
 	}
 }
+
+func seedCatalogIngredient(t *testing.T, service *Service, name, unit string) int64 {
+	t.Helper()
+
+	result, err := service.DB.Exec(
+		`INSERT INTO ingredients (name, name_key, unit) VALUES (?, ?, ?)`,
+		name,
+		name,
+		unit,
+	)
+	if err != nil {
+		t.Fatalf("insert catalog ingredient %q: %v", name, err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatalf("get catalog ingredient ID: %v", err)
+	}
+	return id
+}
+
+func TestCreateOrderStoresCustomDishesSeparately(t *testing.T) {
+	service := newTestService(t)
+
+	dishID := seedDishForOrder(t, service, "Борщ", 300)
+	catalogIngredientID := seedCatalogIngredient(t, service, "Рис", "g")
+
+	result, err := service.CreateOrder(CreateOrderRequest{
+		CustomerName:  "Иван",
+		CustomerPhone: "+79991234567",
+		Buyer:         BuyerSelf,
+		Items:         []OrderItemInput{{DishID: dishID, Quantity: 2}},
+		CustomDishes: []CustomDishInput{
+			{
+				Name:        "Плов как дома",
+				Description: "Без острого",
+				Quantity:    3,
+				Ingredients: []CustomDishIngredientInput{
+					{IngredientID: catalogIngredientID, Name: "клиентское имя", QuantityText: "300 г"},
+					{Name: "Шафран", QuantityText: "по вкусу"},
+				},
+			},
+			{
+				Name:     "Салат",
+				Quantity: 1,
+				Ingredients: []CustomDishIngredientInput{
+					{Name: "Огурец", QuantityText: "2 штуки"},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+
+	// The regular total and shopping list keep using only catalog dishes.
+	if order.Total == nil || *order.Total != 600 {
+		t.Fatalf("order total = %v, want 600", order.Total)
+	}
+	if len(order.Ingredients) != 1 || order.Ingredients[0].Name != "Ингредиент Борщ" {
+		t.Fatalf("regular ingredients = %#v, want only the dish recipe", order.Ingredients)
+	}
+	if len(order.CustomDishes) != 2 {
+		t.Fatalf("custom dishes = %#v, want 2", order.CustomDishes)
+	}
+	if order.CustomDishes[0].Name != "Плов как дома" || order.CustomDishes[0].Quantity != 3 {
+		t.Fatalf("first custom dish = %#v", order.CustomDishes[0])
+	}
+	if len(order.CustomDishes[0].Ingredients) != 2 {
+		t.Fatalf("first custom dish ingredients = %#v", order.CustomDishes[0].Ingredients)
+	}
+	selected := order.CustomDishes[0].Ingredients[0]
+	if selected.IngredientID == nil || *selected.IngredientID != catalogIngredientID {
+		t.Fatalf("selected ingredient ID = %v, want %d", selected.IngredientID, catalogIngredientID)
+	}
+	// The snapshot comes from the catalog, not from the client-provided name.
+	if selected.Name != "Рис" {
+		t.Fatalf("selected ingredient name = %q, want catalog snapshot", selected.Name)
+	}
+	custom := order.CustomDishes[0].Ingredients[1]
+	if custom.IngredientID != nil || custom.Name != "Шафран" || custom.QuantityText != "по вкусу" {
+		t.Fatalf("custom ingredient = %#v", custom)
+	}
+
+	// Renaming the catalog ingredient must not rewrite the placed order.
+	if _, err := service.DB.Exec(`UPDATE ingredients SET name = 'Basmati' WHERE id = ?`, catalogIngredientID); err != nil {
+		t.Fatalf("rename catalog ingredient: %v", err)
+	}
+	order, err = service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order after catalog rename: %v", err)
+	}
+	if got := order.CustomDishes[0].Ingredients[0].Name; got != "Рис" {
+		t.Fatalf("custom ingredient snapshot = %q, want unchanged", got)
+	}
+
+	adminOrder, err := service.GetAdminOrder(result.OrderID)
+	if err != nil {
+		t.Fatalf("get admin order: %v", err)
+	}
+	if len(adminOrder.CustomDishes) != 2 {
+		t.Fatalf("admin custom dishes = %#v, want 2", adminOrder.CustomDishes)
+	}
+	if adminOrder.Total == nil || *adminOrder.Total != 600 {
+		t.Fatalf("admin total = %v, want 600 without custom dishes", adminOrder.Total)
+	}
+}
+
+func TestCreateOrderAcceptsOnlyCustomDishes(t *testing.T) {
+	service := newTestService(t)
+
+	result, err := service.CreateOrder(CreateOrderRequest{
+		CustomerName:  "Иван",
+		CustomerPhone: "+79991234567",
+		Buyer:         BuyerSelf,
+		CustomDishes: []CustomDishInput{
+			{
+				Name:     "Своё блюдо",
+				Quantity: 1,
+				Ingredients: []CustomDishIngredientInput{
+					{Name: "Соль", QuantityText: "щепотка"},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create custom-only order: %v", err)
+	}
+
+	order, err := service.GetOrder(result.Token)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if len(order.Items) != 0 || len(order.Ingredients) != 0 {
+		t.Fatalf("regular order data = %#v/%#v, want empty", order.Items, order.Ingredients)
+	}
+	if len(order.CustomDishes) != 1 || order.CustomDishes[0].Name != "Своё блюдо" {
+		t.Fatalf("custom dishes = %#v", order.CustomDishes)
+	}
+	if order.Total == nil || *order.Total != 0 {
+		t.Fatalf("custom-only total = %v, want 0", order.Total)
+	}
+}
+
+func TestCreateOrderValidatesCustomDishes(t *testing.T) {
+	valid := func() []CustomDishInput {
+		return []CustomDishInput{
+			{
+				Name:     "Своё блюдо",
+				Quantity: 1,
+				Ingredients: []CustomDishIngredientInput{
+					{Name: "Соль", QuantityText: "по вкусу"},
+				},
+			},
+		}
+	}
+
+	tests := []struct {
+		name      string
+		mutate    func(*CreateOrderRequest)
+		wantError string
+	}{
+		{
+			name: "missing name",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomDishes[0].Name = ""
+			},
+			wantError: "custom dish 1 name is required",
+		},
+		{
+			name: "missing ingredients",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomDishes[0].Ingredients = nil
+			},
+			wantError: "custom dish 1 must contain at least one ingredient",
+		},
+		{
+			name: "quantity over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomDishes[0].Quantity = MaxCustomDishQuantity + 1
+			},
+			wantError: "custom dish 1 quantity exceeds maximum",
+		},
+		{
+			name: "custom ingredient without name",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomDishes[0].Ingredients[0].Name = ""
+			},
+			wantError: "custom dish 1 ingredient 1 name is required",
+		},
+		{
+			name: "ingredient without quantity",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomDishes[0].Ingredients[0].QuantityText = ""
+			},
+			wantError: "custom dish 1 ingredient 1 quantity is required",
+		},
+		{
+			name: "too many custom dishes",
+			mutate: func(request *CreateOrderRequest) {
+				request.CustomDishes = make([]CustomDishInput, MaxCustomDishes+1)
+				for i := range request.CustomDishes {
+					request.CustomDishes[i] = valid()[0]
+				}
+			},
+			wantError: "order contains too many custom dishes",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			service := newTestService(t)
+			request := CreateOrderRequest{
+				CustomerName:  "Иван",
+				CustomerPhone: "+79991234567",
+				Buyer:         BuyerSelf,
+				CustomDishes:  valid(),
+			}
+			test.mutate(&request)
+
+			_, err := service.CreateOrder(request)
+			if err == nil || err.Error() != test.wantError {
+				t.Fatalf("error = %v, want %q", err, test.wantError)
+			}
+			if got := countRows(t, service, `SELECT COUNT(*) FROM orders`); got != 0 {
+				t.Fatalf("orders after invalid custom dish = %d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestCreateOrderRejectsMissingCatalogIngredient(t *testing.T) {
+	service := newTestService(t)
+
+	_, err := service.CreateOrder(CreateOrderRequest{
+		CustomerName:  "Иван",
+		CustomerPhone: "+79991234567",
+		Buyer:         BuyerSelf,
+		CustomDishes: []CustomDishInput{
+			{
+				Name:     "Своё блюдо",
+				Quantity: 1,
+				Ingredients: []CustomDishIngredientInput{
+					{IngredientID: 99999, QuantityText: "300 г"},
+				},
+			},
+		},
+	})
+	if err == nil || err.Error() != "custom dish ingredient not found: 99999" {
+		t.Fatalf("error = %v, want missing ingredient", err)
+	}
+	if got := countRows(t, service, `SELECT COUNT(*) FROM orders`); got != 0 {
+		t.Fatalf("orders after missing ingredient = %d, want 0", got)
+	}
+}
+
+func TestDeleteOrderRemovesCustomDishes(t *testing.T) {
+	service := newTestService(t)
+
+	result, err := service.CreateOrder(CreateOrderRequest{
+		CustomerName:  "Иван",
+		CustomerPhone: "+79991234567",
+		Buyer:         BuyerSelf,
+		CustomDishes: []CustomDishInput{
+			{
+				Name:     "Своё блюдо",
+				Quantity: 1,
+				Ingredients: []CustomDishIngredientInput{
+					{Name: "Соль", QuantityText: "по вкусу"},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+
+	if err := service.DeleteOrder(result.OrderID); err != nil {
+		t.Fatalf("delete order: %v", err)
+	}
+
+	if got := countRows(t, service, `SELECT COUNT(*) FROM order_custom_dishes`); got != 0 {
+		t.Fatalf("custom dishes after delete = %d, want 0", got)
+	}
+	if got := countRows(t, service, `SELECT COUNT(*) FROM order_custom_dish_ingredients`); got != 0 {
+		t.Fatalf("custom ingredients after delete = %d, want 0", got)
+	}
+}

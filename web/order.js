@@ -28,6 +28,11 @@ const ORDER_TEXT = {
         productsTitle: "Продукты, которые нужно купить",
         productsNote: "Отмечайте купленные продукты — галочки сохранятся и будут видны на всех устройствах.",
         noProducts: "Для этого заказа продукты не требуются.",
+        customDishesTitle: "Блюда клиента",
+        customDishIngredients: "Ингредиенты",
+        portionOne: "порция",
+        portionFew: "порции",
+        portionMany: "порций",
         contactNoticeTitle: "Свяжитесь с заведением",
         contactNoticeText: "Пожалуйста, свяжитесь с нами после оформления заказа, чтобы подтвердить детали.",
         contactActionCall: "Позвонить",
@@ -76,6 +81,11 @@ const ORDER_TEXT = {
         productsTitle: "Productos que tenés que comprar",
         productsNote: "Marcá los productos que hayas comprado; las casillas se guardarán y se verán en todos los dispositivos.",
         noProducts: "Este pedido no requiere productos.",
+        customDishesTitle: "Platos del cliente",
+        customDishIngredients: "Ingredientes",
+        portionOne: "porción",
+        portionFew: "porciones",
+        portionMany: "porciones",
         contactNoticeTitle: "Contactate con el local",
         contactNoticeText: "Después de hacer el pedido, comunicate con nosotros para confirmar los detalles.",
         contactActionCall: "Llamar",
@@ -373,6 +383,25 @@ function formatQuantity(value) {
     });
 }
 
+function portionLabel(count) {
+    let noun;
+    if (currentLanguage === "es") {
+        noun = orderText(count === 1 ? "portionOne" : "portionMany");
+    } else {
+        const mod10 = count % 10;
+        const mod100 = count % 100;
+        if (mod10 === 1 && mod100 !== 11) {
+            noun = orderText("portionOne");
+        } else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+            noun = orderText("portionFew");
+        } else {
+            noun = orderText("portionMany");
+        }
+    }
+
+    return `${count} ${noun}`;
+}
+
 function formatDate(value) {
     if (!value) {
         return "";
@@ -485,6 +514,45 @@ function renderOrderContactNotice(contact) {
     `;
 }
 
+function renderCustomDishes(customDishes) {
+    if (!Array.isArray(customDishes) || customDishes.length === 0) {
+        return "";
+    }
+
+    const dishes = customDishes.map((dish) => {
+        const ingredients = Array.isArray(dish.ingredients) ? dish.ingredients : [];
+        const ingredientItems = ingredients.map((ingredient) => `
+            <li class="order-custom-ingredient">
+                <span class="order-custom-ingredient-name">${escapeHtml(ingredient.name)}</span>
+                <span class="order-custom-ingredient-quantity">${escapeHtml(ingredient.quantity_text)}</span>
+            </li>
+        `).join("");
+
+        return `
+            <article class="order-custom-dish">
+                <div class="order-custom-dish-head">
+                    <h3>${escapeHtml(dish.name)}</h3>
+                    <span class="order-custom-dish-quantity">${escapeHtml(portionLabel(Number(dish.quantity) || 0))}</span>
+                </div>
+                ${dish.description ? `<p class="order-custom-dish-description">${escapeHtml(dish.description)}</p>` : ""}
+                ${ingredientItems ? `
+                    <div class="order-custom-ingredients-wrap">
+                        <span class="order-custom-ingredients-label">${escapeHtml(orderText("customDishIngredients"))}</span>
+                        <ul class="order-custom-ingredients">${ingredientItems}</ul>
+                    </div>
+                ` : ""}
+            </article>
+        `;
+    }).join("");
+
+    return `
+        <section class="order-section order-custom-dishes-section">
+            <h2>${escapeHtml(orderText("customDishesTitle"))}</h2>
+            <div class="order-custom-dishes">${dishes}</div>
+        </section>
+    `;
+}
+
 function renderOrder(order, token) {
     // Price visibility and currency come from the saved order snapshot, never
     // from the current site settings. Changing them later must not rewrite an
@@ -568,7 +636,7 @@ function renderOrder(order, token) {
 
             ${contactNotice}
 
-            <section class="order-section">
+            <section class="order-section"${order.items.length === 0 ? " hidden" : ""}>
                 <h2>${escapeHtml(orderText("dishes"))}</h2>
                 <div class="order-table-wrap">
                     <table class="order-table">
@@ -592,6 +660,8 @@ function renderOrder(order, token) {
                     </div>
                 ` : ""}
             </section>
+
+            ${renderCustomDishes(order.custom_dishes)}
 
             ${buyer ? `
                 <section class="order-section order-buyer-section">

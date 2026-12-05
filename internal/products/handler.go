@@ -256,6 +256,29 @@ func (h *Handler) GetIngredients(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetPublicIngredients powers the searchable ingredient picker for
+// customer-authored dishes. Only names are localized; IDs and units stay as
+// stored so a selected ingredient can be linked by ID.
+func (h *Handler) GetPublicIngredients(w http.ResponseWriter, r *http.Request) {
+	ingredients, err := h.Service.GetIngredients()
+	if err != nil {
+		writeProductError(w, err)
+		return
+	}
+
+	language := settings.RequestLanguage(r)
+	for i := range ingredients {
+		ingredients[i].Name = settings.LocalizeText(ingredients[i].Name, language)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+
+	if err := json.NewEncoder(w).Encode(ingredients); err != nil {
+		writeProductError(w, err)
+	}
+}
+
 func (h *Handler) CreateIngredient(w http.ResponseWriter, r *http.Request) {
 	var input IngredientInput
 

@@ -7,6 +7,16 @@ const (
 	MaxOrderItems         = 500
 	MaxItemQuantity       = 1000
 	MaxCustomerNameLength = 100
+
+	// Customer-authored dishes are optional and independent from the catalog.
+	// Their limits are deliberately smaller because they are typed by hand.
+	MaxCustomDishes                 = 20
+	MaxCustomDishIngredients        = 30
+	MaxCustomDishNameLength         = 200
+	MaxCustomDishDescriptionLength  = 1000
+	MaxCustomDishQuantity           = 100
+	MaxCustomDishIngredientName     = 200
+	MaxCustomDishIngredientQuantity = 100
 )
 
 // Buyer selection is frozen with the order. An empty value is only possible
@@ -17,16 +27,32 @@ const (
 )
 
 type CreateOrderRequest struct {
-	CustomerName  string           `json:"customer_name"`
-	CustomerPhone string           `json:"customer_phone"`
-	Buyer         string           `json:"buyer"`
-	Comment       string           `json:"comment"`
-	Items         []OrderItemInput `json:"items"`
+	CustomerName  string            `json:"customer_name"`
+	CustomerPhone string            `json:"customer_phone"`
+	Buyer         string            `json:"buyer"`
+	Comment       string            `json:"comment"`
+	Items         []OrderItemInput  `json:"items"`
+	CustomDishes  []CustomDishInput `json:"custom_dishes"`
 }
 
 type OrderItemInput struct {
 	DishID   int64 `json:"dish_id"`
 	Quantity int   `json:"quantity"`
+}
+
+type CustomDishInput struct {
+	Name        string                      `json:"name"`
+	Description string                      `json:"description"`
+	Quantity    int                         `json:"quantity"`
+	Ingredients []CustomDishIngredientInput `json:"ingredients"`
+}
+
+type CustomDishIngredientInput struct {
+	// IngredientID links an ingredient selected from the catalog. Zero means
+	// the customer typed a name that does not exist in the catalog.
+	IngredientID int64  `json:"ingredient_id"`
+	Name         string `json:"name"`
+	QuantityText string `json:"quantity_text"`
 }
 
 type CreateOrderResult struct {
@@ -42,6 +68,9 @@ type OrderResponse struct {
 	Currency    string            `json:"currency"`
 	Items       []OrderItem       `json:"items"`
 	Ingredients []OrderIngredient `json:"ingredients"`
+	// CustomDishes is a separate snapshot. Its portions, ingredients and text
+	// never participate in the regular item totals or shopping-list statistics.
+	CustomDishes []CustomDish `json:"custom_dishes"`
 	// Total is frozen with the order. It is nil when prices were hidden at
 	// checkout or at least one ordered dish had no known price. A nil total
 	// must never be rendered as zero.
@@ -66,6 +95,25 @@ type OrderIngredient struct {
 	// Checked is shared shopping state stored separately from the immutable
 	// order snapshot. Everyone opening the order link sees the same marks.
 	Checked bool `json:"checked"`
+}
+
+// CustomDish is a customer-authored dish snapshot. It deliberately has no
+// price fields: custom dishes never affect the order total.
+type CustomDish struct {
+	Name        string                 `json:"name"`
+	Description string                 `json:"description"`
+	Quantity    int                    `json:"quantity"`
+	Ingredients []CustomDishIngredient `json:"ingredients"`
+}
+
+type CustomDishIngredient struct {
+	// IngredientID is kept only when the ingredient was selected from the
+	// catalog. It may become NULL if the catalog row is deleted later.
+	IngredientID *int64 `json:"ingredient_id,omitempty"`
+	// Name is the frozen display name; QuantityText is the customer's free-form
+	// amount such as "300 г" or "по вкусу".
+	Name         string `json:"name"`
+	QuantityText string `json:"quantity_text"`
 }
 
 type UpdateIngredientCheckRequest struct {
@@ -98,5 +146,6 @@ type AdminOrderResponse struct {
 	Currency      string            `json:"currency"`
 	Items         []OrderItem       `json:"items"`
 	Ingredients   []OrderIngredient `json:"ingredients"`
+	CustomDishes  []CustomDish      `json:"custom_dishes"`
 	Total         *int64            `json:"total"`
 }

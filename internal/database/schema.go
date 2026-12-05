@@ -123,6 +123,32 @@ func InitSchema(db *sql.DB) error {
 		UNIQUE(order_id, ingredient_name, unit)
 	);
 
+	-- Customer-authored dishes live outside the catalog. They are frozen with
+	-- the order and never affect dish prices, catalog recipes or ingredient
+	-- statistics. The ingredient row keeps an optional reference to the
+	-- catalog ingredient plus its own name snapshot, so later catalog changes
+	-- cannot rewrite a placed order.
+	CREATE TABLE IF NOT EXISTS order_custom_dishes (
+		id INTEGER PRIMARY KEY,
+		order_id INTEGER NOT NULL,
+		name TEXT NOT NULL,
+		description TEXT NOT NULL DEFAULT '',
+		quantity INTEGER NOT NULL CHECK(quantity > 0),
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS order_custom_dish_ingredients (
+		id INTEGER PRIMARY KEY,
+		custom_dish_id INTEGER NOT NULL,
+		-- NULL means the customer typed a name that is not in the catalog.
+		ingredient_id INTEGER,
+		ingredient_name TEXT NOT NULL,
+		quantity_text TEXT NOT NULL,
+		FOREIGN KEY (custom_dish_id) REFERENCES order_custom_dishes(id) ON DELETE CASCADE,
+		FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE SET NULL
+	);
+
 	-- Global public site settings. The table always contains exactly one row.
 	-- Backup treats it as service state, so restoring an archive never changes
 	-- the site settings and archives created before this table existed remain
@@ -207,6 +233,10 @@ func InitSchema(db *sql.DB) error {
 		ON order_ingredients(order_item_id);
 	CREATE INDEX IF NOT EXISTS idx_order_ingredient_checks_order_id
 		ON order_ingredient_checks(order_id);
+	CREATE INDEX IF NOT EXISTS idx_order_custom_dishes_order_id
+		ON order_custom_dishes(order_id);
+	CREATE INDEX IF NOT EXISTS idx_order_custom_dish_ingredients_dish_id
+		ON order_custom_dish_ingredients(custom_dish_id);
 	CREATE INDEX IF NOT EXISTS idx_notification_outbox_due
 		ON notification_outbox(status, next_attempt_at);
 	CREATE INDEX IF NOT EXISTS idx_orders_customer_phone

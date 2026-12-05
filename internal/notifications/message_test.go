@@ -413,3 +413,60 @@ func TestBuildOrderMessagesShowsUndefinedTotalWithoutFalseAmount(t *testing.T) {
 		t.Errorf("undefined price leaked when prices are disabled:\n%s", disabled[0])
 	}
 }
+
+func TestBuildOrderMessagesAddsSeparateCustomDishBlock(t *testing.T) {
+	ingredientID := int64(7)
+	order := orders.AdminOrderResponse{
+		OrderID:       77,
+		CreatedAt:     "2026-12-01 10:00:00",
+		CustomerName:  "Илья",
+		CustomerPhone: "+7 900 000-00-00",
+		Buyer:         orders.BuyerSelf,
+		Token:         "token_custom",
+		Items: []orders.OrderItem{
+			{DishName: "Борщ", Quantity: 1, UnitPrice: moneyPtr(300), LineTotal: moneyPtr(300)},
+		},
+		Ingredients: []orders.OrderIngredient{
+			{Name: "Свёкла", Unit: "g", Quantity: 200},
+		},
+		CustomDishes: []orders.CustomDish{
+			{
+				Name:        "Плов <домашний>",
+				Description: "Без острого & лука",
+				Quantity:    2,
+				Ingredients: []orders.CustomDishIngredient{
+					{
+						IngredientID: &ingredientID,
+						Name:         "Рис",
+						QuantityText: "300 г",
+					},
+					{Name: "Шафран", QuantityText: "по вкусу"},
+				},
+			},
+		},
+		Total: moneyPtr(300),
+	}
+
+	parts := BuildOrderMessages(order, "https://example.test", true, settings.CurrencyRUB)
+	if len(parts) != 1 {
+		t.Fatalf("parts = %d, want 1", len(parts))
+	}
+	message := parts[0]
+
+	checks := []string{
+		"<b>Блюда клиента:</b>",
+		"• Плов &lt;домашний&gt; — 2 порц.",
+		"Без острого &amp; лука",
+		"◦ Рис — 300 г",
+		"◦ Шафран — по вкусу",
+	}
+	for _, check := range checks {
+		if !strings.Contains(message, check) {
+			t.Errorf("message does not contain %q:\n%s", check, message)
+		}
+	}
+
+	if strings.Contains(message, "<домашний>") {
+		t.Fatalf("custom dish HTML was not escaped:\n%s", message)
+	}
+}

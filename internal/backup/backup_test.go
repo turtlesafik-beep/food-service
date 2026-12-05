@@ -2266,3 +2266,200 @@ func TestRestoreOldArchiveWithoutCoverageCopyUsesCodeDefaults(t *testing.T) {
 		t.Fatalf("old archive effective copy = %#v, want %#v", value, settings.DefaultCoverageCopy)
 	}
 }
+
+func TestBackupAndRestoreIncludesCustomDishes(t *testing.T) {
+	env := newTestEnv(t, 0)
+	orderID := seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	var ingredientID int64
+	if err := env.db.QueryRow(
+		`SELECT id FROM ingredients WHERE name = 'Свёкла'`,
+	).Scan(&ingredientID); err != nil {
+		t.Fatalf("read ingredient ID: %v", err)
+	}
+
+	customDishResult, err := env.db.Exec(
+		`INSERT INTO order_custom_dishes (order_id, name, description, quantity)
+		 VALUES (?, 'Плов', 'Без острого', 2)`,
+		orderID,
+	)
+	if err != nil {
+		t.Fatalf("insert custom dish: %v", err)
+	}
+	customDishID, _ := customDishResult.LastInsertId()
+	if _, err := env.db.Exec(
+		`INSERT INTO order_custom_dish_ingredients (
+			custom_dish_id, ingredient_id, ingredient_name, quantity_text
+		) VALUES (?, ?, 'Свёкла', '300 г'), (?, NULL, 'Шафран', 'по вкусу')`,
+		customDishID, ingredientID, customDishID,
+	); err != nil {
+		t.Fatalf("insert custom dish ingredients: %v", err)
+	}
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if archived.Counts["order_custom_dishes"] != 1 {
+		t.Fatalf("custom dish count = %d, want 1", archived.Counts["order_custom_dishes"])
+	}
+	if archived.Counts["order_custom_dish_ingredients"] != 2 {
+		t.Fatalf("custom ingredient count = %d, want 2", archived.Counts["order_custom_dish_ingredients"])
+	}
+
+	// Change and add live rows before restoring the archive.
+	if _, err := env.db.Exec(`UPDATE order_custom_dishes SET name = 'Изменено'`); err != nil {
+		t.Fatalf("change custom dish: %v", err)
+	}
+	if _, err := env.db.Exec(
+		`INSERT INTO order_custom_dishes (order_id, name, quantity)
+		 VALUES (?, 'Лишнее', 1)`,
+		orderID,
+	); err != nil {
+		t.Fatalf("insert extra custom dish: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply restore: %v", err)
+	}
+
+	var name, quantityText string
+	var restoredIngredientID sql.NullInt64
+	if err := env.db.QueryRow(
+		`SELECT name FROM order_custom_dishes`,
+	).Scan(&name); err != nil {
+		t.Fatalf("read restored custom dish: %v", err)
+	}
+	if name != "Плов" {
+		t.Fatalf("restored custom dish name = %q, want Плов", name)
+	}
+	var count int
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM order_custom_dishes`).Scan(&count); err != nil {
+		t.Fatalf("count custom dishes: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("restored custom dish count = %d, want 1", count)
+	}
+	if err := env.db.QueryRow(
+		`SELECT ingredient_id, quantity_text
+		 FROM order_custom_dish_ingredients
+		 WHERE ingredient_name = 'Свёкла'`,
+	).Scan(&restoredIngredientID, &quantityText); err != nil {
+		t.Fatalf("read restored custom ingredient: %v", err)
+	}
+	if !restoredIngredientID.Valid || restoredIngredientID.Int64 != ingredientID || quantityText != "300 г" {
+		t.Fatalf("restored custom ingredient = %v/%q", restoredIngredientID, quantityText)
+	}
+}
+
+func TestRestoreOldArchiveWithoutCustomDishesClearsCustomTables(t *testing.T) {
+	env := newTestEnv(t, 0)
+	orderID := seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	archive := buildArchive(t, env.service)
+
+	oldDBPath := filepath.Join(t.TempDir(), "old-custom.db")
+	if err := os.WriteFile(oldDBPath, readArchiveEntry(t, archive, "database/orders.db"), 0o600); err != nil {
+		t.Fatalf("write old database: %v", err)
+	}
+	oldDB, err := openSQLite(oldDBPath, true)
+	if err != nil {
+		t.Fatalf("open old database: %v", err)
+	}
+	if _, err := oldDB.Exec(`
+		DROP TABLE order_custom_dish_ingredients;
+		DROP TABLE order_custom_dishes;
+	`); err != nil {
+		oldDB.Close()
+		t.Fatalf("drop custom tables: %v", err)
+	}
+	fingerprint, err := schemaFingerprint(context.Background(), oldDB)
+	if err != nil {
+		oldDB.Close()
+		t.Fatalf("fingerprint old database: %v", err)
+	}
+	if err := oldDB.Close(); err != nil {
+		t.Fatalf("close old database: %v", err)
+	}
+
+	oldDBData, err := os.ReadFile(oldDBPath)
+	if err != nil {
+		t.Fatalf("read old database: %v", err)
+	}
+	oldDBInfo, err := fileInfo(oldDBPath)
+	if err != nil {
+		t.Fatalf("stat old database: %v", err)
+	}
+
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.SchemaFingerprint = fingerprint
+	manifestValue.Database.Size = oldDBInfo.Size()
+	manifestValue.Database.SHA256 = oldDBInfo.hash
+	delete(manifestValue.Counts, "order_custom_dishes")
+	delete(manifestValue.Counts, "order_custom_dish_ingredients")
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{
+		"manifest.json":      manifestData,
+		"database/orders.db": oldDBData,
+	}, nil)
+
+	// The live installation has custom rows that must be cleared by the old
+	// archive, which knows nothing about this feature.
+	if _, err := env.db.Exec(
+		`INSERT INTO order_custom_dishes (order_id, name, quantity)
+		 VALUES (?, 'Текущее блюдо', 1)`,
+		orderID,
+	); err != nil {
+		t.Fatalf("insert current custom dish: %v", err)
+	}
+
+	summary := validateArchive(t, env.service, archive)
+	backupSummary, err := env.service.PrepareBackup()
+	if err != nil {
+		t.Fatalf("prepare safety backup: %v", err)
+	}
+	var safety bytes.Buffer
+	if err := env.service.WriteArchive(context.Background(), backupSummary.ID, &safety); err != nil {
+		t.Fatalf("write safety backup: %v", err)
+	}
+	if _, err := env.service.ConfirmBackup(backupSummary.ID); err != nil {
+		t.Fatalf("confirm safety backup: %v", err)
+	}
+	if _, err := env.service.ApplyRestore(
+		context.Background(), summary.ID, "ЗАМЕНИТЬ ДАННЫЕ", backupSummary.ID,
+	); err != nil {
+		t.Fatalf("apply old restore: %v", err)
+	}
+
+	var count int
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM order_custom_dishes`).Scan(&count); err != nil {
+		t.Fatalf("count custom dishes after old restore: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("old archive left %d custom dishes, want 0", count)
+	}
+}

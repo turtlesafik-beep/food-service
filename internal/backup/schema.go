@@ -82,6 +82,18 @@ var businessTables = []tableSpec{
 		optional: true,
 	},
 	{
+		name: "order_custom_dishes",
+		columns: []string{
+			"id", "order_id", "name", "description", "quantity", "created_at",
+		},
+		optional: true,
+	},
+	{
+		name:     "order_custom_dish_ingredients",
+		columns:  []string{"id", "custom_dish_id", "ingredient_id", "ingredient_name", "quantity_text"},
+		optional: true,
+	},
+	{
 		name:     "gallery_photos",
 		columns:  []string{"id", "filename", "description", "created_at", "sort_order", "kind", "video_filename"},
 		optional: true,
@@ -159,6 +171,7 @@ type schemaProfile struct {
 	excludeOrderSnapshot    bool
 	excludeBuyer            bool
 	excludeIngredientChecks bool
+	excludeCustomDishes     bool
 }
 
 func (p schemaProfile) fingerprint(ctx context.Context, q interface {
@@ -170,6 +183,10 @@ func (p schemaProfile) fingerprint(ctx context.Context, q interface {
 	}
 	if p.excludeIngredientChecks {
 		excluded["order_ingredient_checks"] = true
+	}
+	if p.excludeCustomDishes {
+		excluded["order_custom_dishes"] = true
+		excluded["order_custom_dish_ingredients"] = true
 	}
 
 	var overrides map[string][]columnInfo

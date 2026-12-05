@@ -283,6 +283,94 @@ a.order-contact-notice-contact:hover {
     line-height: 1.45;
 }
 
+/* Customer-authored dishes are intentionally a separate visual block: no
+   price columns, no total, and ingredients are free-form amounts. */
+.order-custom-dishes {
+    display: grid;
+    gap: 12px;
+}
+
+.order-custom-dish {
+    padding: 15px 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--bg);
+}
+
+.order-custom-dish-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.order-custom-dish-head h3 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.order-custom-dish-quantity {
+    flex: none;
+    color: var(--text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.order-custom-dish-description {
+    margin: 6px 0 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.order-custom-ingredients-wrap {
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+}
+
+.order-custom-ingredients-label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--text-faint);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.order-custom-ingredients {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.order-custom-ingredient {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 3px 14px;
+    font-size: 12.5px;
+}
+
+.order-custom-ingredient-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.order-custom-ingredient-quantity {
+    color: var(--text-muted);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
 .order-total {
     display: flex;
     align-items: baseline;

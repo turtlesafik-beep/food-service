@@ -53,30 +53,58 @@ func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string, s
 		blocks = append(blocks, "💬 Комментарий: "+escapeText(comment))
 	}
 
-	blocks = append(blocks, "", "<b>Блюда:</b>")
-	if len(order.Items) == 0 {
-		blocks = append(blocks, "• Нет позиций")
-	}
-	for _, item := range order.Items {
-		line := "• " + escapeText(item.DishName)
-		if item.WeightGrams != nil && *item.WeightGrams > 0 {
-			line += fmt.Sprintf(" (%d г)", *item.WeightGrams)
+	hasRegularDishes := len(order.Items) > 0 || len(order.CustomDishes) == 0
+
+	if hasRegularDishes {
+		blocks = append(blocks, "", "<b>Блюда:</b>")
+		if len(order.Items) == 0 {
+			blocks = append(blocks, "• Нет позиций")
 		}
-		if showPrices {
-			if item.UnitPrice != nil && item.LineTotal != nil {
-				line += fmt.Sprintf(
-					" — %d порц. × %s = %s",
-					item.Quantity,
-					formatMoney(*item.UnitPrice, currency),
-					formatMoney(*item.LineTotal, currency),
-				)
-			} else {
-				line += fmt.Sprintf(" — %d порц. · %s", item.Quantity, undefinedPriceText)
+		for _, item := range order.Items {
+			line := "• " + escapeText(item.DishName)
+			if item.WeightGrams != nil && *item.WeightGrams > 0 {
+				line += fmt.Sprintf(" (%d г)", *item.WeightGrams)
 			}
-		} else {
-			line += fmt.Sprintf(" — %d порц.", item.Quantity)
+			if showPrices {
+				if item.UnitPrice != nil && item.LineTotal != nil {
+					line += fmt.Sprintf(
+						" — %d порц. × %s = %s",
+						item.Quantity,
+						formatMoney(*item.UnitPrice, currency),
+						formatMoney(*item.LineTotal, currency),
+					)
+				} else {
+					line += fmt.Sprintf(" — %d порц. · %s", item.Quantity, undefinedPriceText)
+				}
+			} else {
+				line += fmt.Sprintf(" — %d порц.", item.Quantity)
+			}
+			blocks = append(blocks, line)
 		}
-		blocks = append(blocks, line)
+	}
+
+	// Customer-authored dishes form their own block. Their ingredients are
+	// free-form shopping notes and never join the catalog ingredient list
+	// below, so they cannot affect shopping statistics or prices.
+	if len(order.CustomDishes) > 0 {
+		blocks = append(blocks, "", "<b>Блюда клиента:</b>")
+		for _, dish := range order.CustomDishes {
+			blocks = append(blocks, fmt.Sprintf(
+				"• %s — %d порц.",
+				escapeText(dish.Name),
+				dish.Quantity,
+			))
+			if description := singleLine(dish.Description); description != "" {
+				blocks = append(blocks, "  "+escapeText(description))
+			}
+			for _, ingredient := range dish.Ingredients {
+				blocks = append(blocks, fmt.Sprintf(
+					"  ◦ %s — %s",
+					escapeText(ingredient.Name),
+					escapeText(ingredient.QuantityText),
+				))
+			}
+		}
 	}
 
 	blocks = append(blocks, "", "<b>Ингредиенты:</b>")
@@ -104,7 +132,7 @@ func BuildOrderMessages(order orders.AdminOrderResponse, publicBaseURL string, s
 		blocks = append(blocks, line)
 	}
 
-	if showPrices {
+	if showPrices && hasRegularDishes {
 		total := undefinedPriceText
 		if order.Total != nil {
 			total = formatMoney(*order.Total, currency)

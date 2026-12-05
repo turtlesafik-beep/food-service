@@ -13,14 +13,14 @@
     <meta name="description" content="Домашняя кухня с понятным составом. Выберите блюда, отправьте заказ и получите ссылку со списком продуктов.">
     <link rel="preload" href="/fonts/manrope-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/cormorant-garamond-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/menu.css?v=20261204-buyer2">
+    <link rel="stylesheet" href="/menu.css?v=20261205-custom-dishes-edit2">
     <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
     <script src="/vendor/libphonenumber-js.min.js?v=20261202-phone" defer></script>
     <script src="/phone-input.js?v=20261204-mobile-checkout" defer></script>
     <script src="/checkout-viewport.js?v=20261204-mobile-checkout" defer></script>
     <script src="/cart-core.js?v=20261203-es-ar" defer></script>
-    <script src="/menu.js?v=20261204-buyer" defer></script>
+    <script src="/menu.js?v=20261205-custom-dishes-edit2" defer></script>
 </head>
 <body>
     <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
@@ -290,33 +290,120 @@
                 <div class="menu-status" id="menu-status" role="status" aria-live="polite"></div>
                 <div class="menu-filters" id="menu-filters" role="group" aria-label="Фильтр по категориям" data-i18n-aria-label="menuFilters" hidden></div>
                 <div class="menu-search" id="menu-search" hidden>
-                    <div class="menu-search-field">
-                        <svg class="menu-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                            <circle cx="11" cy="11" r="6.5"></circle>
-                            <path d="m16 16 4.5 4.5"></path>
-                        </svg>
-                        <input
-                            class="menu-search-input"
-                            id="menu-search-input"
-                            type="search"
-                            autocomplete="off"
-                            spellcheck="false"
-                            aria-controls="menu-list"
-                            aria-label="Поиск блюд"
-                            data-i18n-aria-label="searchLabel"
-                            placeholder="Найти блюдо или ингредиент"
-                            data-i18n-placeholder="searchPlaceholder"
-                        >
+                    <div class="menu-search-row">
+                        <div class="menu-search-field">
+                            <svg class="menu-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <circle cx="11" cy="11" r="6.5"></circle>
+                                <path d="m16 16 4.5 4.5"></path>
+                            </svg>
+                            <input
+                                class="menu-search-input"
+                                id="menu-search-input"
+                                type="search"
+                                autocomplete="off"
+                                spellcheck="false"
+                                aria-controls="menu-list"
+                                aria-label="Поиск блюд"
+                                data-i18n-aria-label="searchLabel"
+                                placeholder="Найти блюдо или ингредиент"
+                                data-i18n-placeholder="searchPlaceholder"
+                            >
+                            <button
+                                class="menu-search-clear"
+                                id="menu-search-clear"
+                                type="button"
+                                aria-label="Очистить поиск"
+                                data-i18n-aria-label="searchClear"
+                                hidden
+                            >×</button>
+                        </div>
                         <button
-                            class="menu-search-clear"
-                            id="menu-search-clear"
+                            class="menu-custom-add"
+                            id="menu-custom-add"
                             type="button"
-                            aria-label="Очистить поиск"
-                            data-i18n-aria-label="searchClear"
-                            hidden
-                        >×</button>
+                            aria-expanded="false"
+                            aria-controls="custom-dish-panel"
+                        >
+                            <span class="menu-custom-add-icon" aria-hidden="true">+</span>
+                            <span data-i18n="customDishAddButton">Добавить своё блюдо</span>
+                        </button>
                     </div>
                 </div>
+
+                <section class="custom-dish-panel" id="custom-dish-panel" aria-labelledby="custom-dish-title" hidden>
+                    <form class="custom-dish-form" id="custom-dish-form" novalidate>
+                        <div class="custom-dish-head">
+                            <div>
+                                <p class="eyebrow" data-i18n="customDishPanelEyebrow">Своё блюдо</p>
+                                <h3 id="custom-dish-title">Блюдо, которого нет в меню</h3>
+                            </div>
+                            <button
+                                class="icon-button"
+                                id="custom-dish-close"
+                                type="button"
+                                aria-label="Закрыть форму"
+                                data-i18n-aria-label="customDishClose"
+                            >×</button>
+                        </div>
+
+                        <div class="custom-dish-grid">
+                            <div class="field">
+                                <label for="custom-dish-name" data-i18n="customDishNameLabel">Название блюда *</label>
+                                <input
+                                    id="custom-dish-name"
+                                    type="text"
+                                    maxlength="200"
+                                    autocomplete="off"
+                                    placeholder="Например, мамин плов"
+                                    data-i18n-placeholder="customDishNamePlaceholder"
+                                >
+                            </div>
+                            <div class="field">
+                                <label for="custom-dish-quantity" data-i18n="customDishQuantityLabel">Количество порций *</label>
+                                <input
+                                    id="custom-dish-quantity"
+                                    type="number"
+                                    min="1"
+                                    max="100"
+                                    step="1"
+                                    inputmode="numeric"
+                                    value="1"
+                                >
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label for="custom-dish-description" data-i18n="customDishDescriptionLabel">Описание / пожелания</label>
+                            <textarea
+                                id="custom-dish-description"
+                                rows="3"
+                                maxlength="1000"
+                                placeholder="Как приготовить, что учесть — необязательно"
+                                data-i18n-placeholder="customDishDescriptionPlaceholder"
+                            ></textarea>
+                        </div>
+
+                        <fieldset class="field custom-ingredients-field">
+                            <legend data-i18n="customDishIngredientsLabel">Ингредиенты *</legend>
+                            <div class="custom-ingredient-list" id="custom-dish-ingredients"></div>
+                            <datalist id="custom-dish-ingredient-options"></datalist>
+                            <button class="custom-ingredient-add" id="custom-dish-ingredient-add" type="button">
+                                <span aria-hidden="true">+</span>
+                                <span data-i18n="customDishAddIngredient">Добавить ингредиент</span>
+                            </button>
+                            <p class="custom-dish-hint" data-i18n="customDishIngredientHint">
+                                Выберите ингредиент из подсказок или введите свой. Количество указывается свободным текстом.
+                            </p>
+                        </fieldset>
+
+                        <p class="field-error" id="custom-dish-error" role="alert" hidden></p>
+
+                        <div class="custom-dish-actions">
+                            <button class="button button-ghost" id="custom-dish-cancel" type="button" data-i18n="customDishCancel">Отмена</button>
+                            <button class="button button-primary" id="custom-dish-submit" type="submit">Добавить блюдо</button>
+                        </div>
+                    </form>
+                </section>
                 <div class="menu-list" id="menu-list" aria-busy="true"></div>
             </div>
         </section>

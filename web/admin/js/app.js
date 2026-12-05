@@ -2546,6 +2546,60 @@ async function openOrderDetails(orderId) {
             </tr>
         `).join("");
 
+        // Customer-authored dishes are a separate order snapshot. They have no
+        // price columns and their ingredients never join the shopping list.
+        const customDishRows = (Array.isArray(order.custom_dishes) ? order.custom_dishes : [])
+            .map((dish) => {
+                const customIngredients = Array.isArray(dish.ingredients)
+                    ? dish.ingredients
+                    : [];
+                const customIngredientItems = customIngredients.map((ingredient) => `
+                    <div class="custom-dish-ingredient">
+                        <span>${escapeHtml(ingredient.name)}</span>
+                        <span>${escapeHtml(ingredient.quantity_text)}</span>
+                    </div>
+                `).join("");
+
+                return `
+                    <tr>
+                        <td class="cell-primary" data-label="Блюдо">
+                            <div class="cell-value">
+                                <div class="cell-title">${escapeHtml(dish.name)}</div>
+                                ${dish.description ? `<div class="muted small">${escapeHtml(dish.description)}</div>` : ""}
+                            </div>
+                        </td>
+                        <td data-label="Кол-во">
+                            <div class="cell-value">${dish.quantity}</div>
+                        </td>
+                        <td data-label="Ингредиенты">
+                            <div class="cell-value custom-dish-ingredients">
+                                ${customIngredientItems || `<span class="muted">—</span>`}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+
+        const customDishesBlock = customDishRows
+            ? `
+                <h3 class="details-title">Блюда клиента</h3>
+                <div class="table-container compact-container">
+                    <table class="dishes-table compact">
+                        <thead>
+                            <tr>
+                                <th>Блюдо</th>
+                                <th>Кол-во</th>
+                                <th>Ингредиенты</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${customDishRows}
+                        </tbody>
+                    </table>
+                </div>
+            `
+            : "";
+
         const linkBlock = link
             ? `<div class="order-link-block">
                    <div class="muted small">Ссылка для клиента</div>
@@ -2581,6 +2635,8 @@ async function openOrderDetails(orderId) {
                     </tbody>
                 </table>
             </div>
+
+            ${customDishesBlock}
 
             <h3 class="details-title">Продукты для закупки</h3>
             <div class="table-container compact-container">

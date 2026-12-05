@@ -20,4 +20,5 @@ var (
 	ErrCustomerNameTooLong = errors.New("customer name is too long")
 	ErrTooManyOrderItems   = errors.New("order contains too many items")
 	ErrItemQuantityTooHigh = errors.New("quantity exceeds maximum")
+	ErrTooManyCustomDishes = errors.New("order contains too many custom dishes")
 )

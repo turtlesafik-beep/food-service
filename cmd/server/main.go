@@ -141,6 +141,8 @@ func main() {
 
 	mux.HandleFunc("GET /api/categories", productHandler.GetCategories)
 
+	mux.HandleFunc("GET /api/ingredients", productHandler.GetPublicIngredients)
+
 	mux.HandleFunc("GET /api/settings", settingsHandler.GetPublic)
 
 	mux.HandleFunc("/api/admin/settings", adminAuth(func(w http.ResponseWriter, r *http.Request) {

@@ -595,6 +595,21 @@ func (s *Service) validateDatabaseFile(
 	}
 	profile.excludeIngredientChecks = !archiveHasIngredientChecks
 
+	// Customer-authored dishes are a later additive feature. An archive made
+	// before it existed has neither table and must keep restoring.
+	archiveHasCustomDishes, err := tableExists(ctx, db, "order_custom_dishes")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	archiveHasCustomIngredients, err := tableExists(ctx, db, "order_custom_dish_ingredients")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadArchive, err)
+	}
+	if archiveHasCustomDishes != archiveHasCustomIngredients {
+		return fmt.Errorf("%w: неполные таблицы блюд клиента", ErrBadArchive)
+	}
+	profile.excludeCustomDishes = !archiveHasCustomDishes
+
 	archiveHasGallery, err := tableExists(ctx, db, "gallery_photos")
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadArchive, err)

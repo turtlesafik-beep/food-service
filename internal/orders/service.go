@@ -110,7 +110,7 @@ func validateOrderRequest(request CreateOrderRequest) error {
 		return fmt.Errorf("buyer is invalid")
 	}
 
-	if len(request.Items) == 0 {
+	if len(request.Items) == 0 && len(request.CustomDishes) == 0 {
 		return fmt.Errorf("order must contain at least one item")
 	}
 
@@ -140,6 +140,132 @@ func validateOrderRequest(request CreateOrderRequest) error {
 		seenDishes[item.DishID] = true
 	}
 
+	if len(request.CustomDishes) > MaxCustomDishes {
+		return ErrTooManyCustomDishes
+	}
+
+	for index, dish := range request.CustomDishes {
+		if err := validateCustomDish(index, dish); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func validateCustomDish(index int, dish CustomDishInput) error {
+	if dish.Name == "" {
+		return fmt.Errorf("custom dish %d name is required", index+1)
+	}
+	if utf8.RuneCountInString(dish.Name) > MaxCustomDishNameLength {
+		return fmt.Errorf("custom dish %d name is too long", index+1)
+	}
+	if utf8.RuneCountInString(dish.Description) > MaxCustomDishDescriptionLength {
+		return fmt.Errorf("custom dish %d description is too long", index+1)
+	}
+	if dish.Quantity <= 0 {
+		return fmt.Errorf("custom dish %d quantity must be positive", index+1)
+	}
+	if dish.Quantity > MaxCustomDishQuantity {
+		return fmt.Errorf("custom dish %d quantity exceeds maximum", index+1)
+	}
+	if len(dish.Ingredients) == 0 {
+		return fmt.Errorf("custom dish %d must contain at least one ingredient", index+1)
+	}
+	if len(dish.Ingredients) > MaxCustomDishIngredients {
+		return fmt.Errorf("custom dish %d contains too many ingredients", index+1)
+	}
+
+	for ingredientIndex, ingredient := range dish.Ingredients {
+		position := fmt.Sprintf("custom dish %d ingredient %d", index+1, ingredientIndex+1)
+
+		if ingredient.IngredientID < 0 {
+			return fmt.Errorf("%s ID is invalid", position)
+		}
+		if ingredient.IngredientID == 0 {
+			if ingredient.Name == "" {
+				return fmt.Errorf("%s name is required", position)
+			}
+			if utf8.RuneCountInString(ingredient.Name) > MaxCustomDishIngredientName {
+				return fmt.Errorf("%s name is too long", position)
+			}
+		}
+		if ingredient.QuantityText == "" {
+			return fmt.Errorf("%s quantity is required", position)
+		}
+		if utf8.RuneCountInString(ingredient.QuantityText) > MaxCustomDishIngredientQuantity {
+			return fmt.Errorf("%s quantity is too long", position)
+		}
+	}
+
+	return nil
+}
+
+func normalizeCustomDishes(dishes []CustomDishInput) {
+	for dishIndex := range dishes {
+		dish := &dishes[dishIndex]
+		dish.Name = strings.Join(strings.Fields(dish.Name), " ")
+		dish.Description = strings.TrimSpace(dish.Description)
+
+		for ingredientIndex := range dish.Ingredients {
+			ingredient := &dish.Ingredients[ingredientIndex]
+			ingredient.Name = strings.Join(strings.Fields(ingredient.Name), " ")
+			ingredient.QuantityText = strings.Join(strings.Fields(ingredient.QuantityText), " ")
+		}
+	}
+}
+
+func saveCustomDishes(tx *sql.Tx, orderID int64, dishes []CustomDishInput) error {
+	for _, dish := range dishes {
+		result, err := tx.Exec(
+			`INSERT INTO order_custom_dishes (order_id, name, description, quantity)
+			 VALUES (?, ?, ?, ?)`,
+			orderID,
+			dish.Name,
+			dish.Description,
+			dish.Quantity,
+		)
+		if err != nil {
+			return fmt.Errorf("save custom dish: %w", err)
+		}
+
+		customDishID, err := result.LastInsertId()
+		if err != nil {
+			return fmt.Errorf("get custom dish ID: %w", err)
+		}
+
+		for _, ingredient := range dish.Ingredients {
+			ingredientName := ingredient.Name
+			var ingredientID any
+
+			if ingredient.IngredientID > 0 {
+				err := tx.QueryRow(
+					`SELECT name FROM ingredients WHERE id = ?`,
+					ingredient.IngredientID,
+				).Scan(&ingredientName)
+				if errors.Is(err, sql.ErrNoRows) {
+					return fmt.Errorf("custom dish ingredient not found: %d", ingredient.IngredientID)
+				}
+				if err != nil {
+					return fmt.Errorf("get custom dish ingredient: %w", err)
+				}
+				ingredientID = ingredient.IngredientID
+			}
+
+			if _, err := tx.Exec(
+				`INSERT INTO order_custom_dish_ingredients (
+					custom_dish_id, ingredient_id, ingredient_name, quantity_text
+				) VALUES (?, ?, ?, ?)`,
+				customDishID,
+				ingredientID,
+				ingredientName,
+				ingredient.QuantityText,
+			); err != nil {
+				return fmt.Errorf("save custom dish ingredient: %w", err)
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -148,6 +274,7 @@ func (s *Service) CreateOrder(request CreateOrderRequest) (CreateOrderResult, er
 	request.CustomerPhone = strings.TrimSpace(request.CustomerPhone)
 	request.Buyer = strings.TrimSpace(request.Buyer)
 	request.Comment = strings.TrimSpace(request.Comment)
+	normalizeCustomDishes(request.CustomDishes)
 	if err := validateOrderRequest(request); err != nil {
 		return CreateOrderResult{}, err
 	}
@@ -376,6 +503,10 @@ func (s *Service) createOrder(request CreateOrderRequest, token, tokenHash strin
 
 	}
 
+	if err := saveCustomDishes(tx, orderID, request.CustomDishes); err != nil {
+		return CreateOrderResult{}, err
+	}
+
 	if showPrices && totalKnown {
 		if _, err := tx.Exec(`UPDATE orders SET total = ? WHERE id = ?`, orderTotal, orderID); err != nil {
 			return CreateOrderResult{}, fmt.Errorf("save order total: %w", err)
@@ -443,6 +574,12 @@ func (s *Service) GetOrder(token string) (OrderResponse, error) {
 		return OrderResponse{}, err
 	}
 	order.Ingredients = ingredients
+
+	customDishes, err := loadCustomDishes(s.DB, order.OrderID)
+	if err != nil {
+		return OrderResponse{}, err
+	}
+	order.CustomDishes = customDishes
 
 	return order, nil
 }
@@ -521,6 +658,84 @@ func loadOrderItems(db *sql.DB, orderID int64, showPrices bool) ([]OrderItem, *i
 	}
 
 	return items, &total, nil
+}
+
+// loadCustomDishes reads only the customer-authored snapshots. It never joins
+// dish_ingredients or order_items, so these rows stay out of catalog pricing,
+// portions and ingredient statistics.
+func loadCustomDishes(db *sql.DB, orderID int64) ([]CustomDish, error) {
+	rows, err := db.Query(
+		`SELECT cd.id, cd.name, cd.description, cd.quantity,
+		        ci.ingredient_id, ci.ingredient_name, ci.quantity_text
+		FROM order_custom_dishes cd
+		LEFT JOIN order_custom_dish_ingredients ci ON ci.custom_dish_id = cd.id
+		WHERE cd.order_id = ?
+		ORDER BY cd.id, ci.id`,
+		orderID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("get custom dishes: %w", err)
+	}
+	defer rows.Close()
+
+	dishes := make([]CustomDish, 0)
+	indexByID := make(map[int64]int)
+
+	for rows.Next() {
+		var (
+			dishesID     int64
+			name         string
+			description  string
+			quantity     int
+			ingredientID sql.NullInt64
+			ingredient   sql.NullString
+			quantityText sql.NullString
+		)
+
+		if err := rows.Scan(
+			&dishesID,
+			&name,
+			&description,
+			&quantity,
+			&ingredientID,
+			&ingredient,
+			&quantityText,
+		); err != nil {
+			return nil, fmt.Errorf("read custom dish: %w", err)
+		}
+
+		index, exists := indexByID[dishesID]
+		if !exists {
+			dishes = append(dishes, CustomDish{
+				Name:        name,
+				Description: description,
+				Quantity:    quantity,
+				Ingredients: make([]CustomDishIngredient, 0),
+			})
+			index = len(dishes) - 1
+			indexByID[dishesID] = index
+		}
+
+		if !ingredient.Valid {
+			continue
+		}
+
+		item := CustomDishIngredient{
+			Name:         ingredient.String,
+			QuantityText: quantityText.String,
+		}
+		if ingredientID.Valid {
+			value := ingredientID.Int64
+			item.IngredientID = &value
+		}
+		dishes[index].Ingredients = append(dishes[index].Ingredients, item)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate custom dishes: %w", err)
+	}
+
+	return dishes, nil
 }
 
 func loadOrderIngredients(db *sql.DB, orderID int64) ([]OrderIngredient, error) {
@@ -805,6 +1020,21 @@ func (s *Service) DeleteOrder(id int64) error {
 		return fmt.Errorf("delete order items: %w", err)
 	}
 
+	// Customer-authored rows are independent from order_items. Delete the
+	// ingredient snapshots first, then the custom dishes themselves.
+	if _, err := tx.Exec(`
+		DELETE FROM order_custom_dish_ingredients
+		WHERE custom_dish_id IN (
+			SELECT id FROM order_custom_dishes WHERE order_id = ?
+		)
+	`, id); err != nil {
+		return fmt.Errorf("delete custom dish ingredients: %w", err)
+	}
+
+	if _, err := tx.Exec(`DELETE FROM order_custom_dishes WHERE order_id = ?`, id); err != nil {
+		return fmt.Errorf("delete custom dishes: %w", err)
+	}
+
 	result, err := tx.Exec(`DELETE FROM orders WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("delete order: %w", err)
@@ -878,6 +1108,12 @@ func (s *Service) GetAdminOrder(id int64) (AdminOrderResponse, error) {
 		return AdminOrderResponse{}, err
 	}
 	order.Ingredients = ingredients
+
+	customDishes, err := loadCustomDishes(s.DB, order.OrderID)
+	if err != nil {
+		return AdminOrderResponse{}, err
+	}
+	order.CustomDishes = customDishes
 
 	return order, nil
 }

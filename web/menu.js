@@ -3,7 +3,15 @@
 const cartCore = window.FoodServiceCart;
 const langCore = window.FoodServiceLang;
 const CART_STORAGE_KEY = cartCore.key;
+const CUSTOM_DISHES_STORAGE_KEY = "food-service-custom-dishes-v1";
 const CHECKOUT_NAME_MAX_LENGTH = 100;
+const CUSTOM_DISH_MAX_COUNT = 20;
+const CUSTOM_DISH_MAX_INGREDIENTS = 30;
+const CUSTOM_DISH_MAX_NAME_LENGTH = 200;
+const CUSTOM_DISH_MAX_DESCRIPTION_LENGTH = 1000;
+const CUSTOM_DISH_MAX_QUANTITY = 100;
+const CUSTOM_DISH_INGREDIENT_NAME_MAX_LENGTH = 200;
+const CUSTOM_DISH_INGREDIENT_QUANTITY_MAX_LENGTH = 100;
 
 function normalizeCurrency(value) {
     return cartCore.normalizeCurrency(value);
@@ -112,6 +120,7 @@ const STATIC_TEXT = {
         cartPricePerPortion: "за порцию",
         cartTotalPortions: "Всего порций",
         cartRemove: "Удалить",
+        cartEdit: "Редактировать",
         cartFootHintPrices: "Стоимость и наличие проверим при отправке.",
         cartFootHint: "Наличие проверим при отправке.",
         portionOne: "порция",
@@ -186,6 +195,44 @@ const STATIC_TEXT = {
         searchEmptyText: "Попробуйте изменить запрос или посмотрите всё меню.",
         searchReset: "Очистить поиск",
         searchNoDishes: "По запросу «{query}» ничего не найдено.",
+        customDishAddButton: "Добавить своё блюдо",
+        customDishPanelEyebrow: "Своё блюдо",
+        customDishPanelTitle: "Блюдо, которого нет в меню",
+        customDishEditTitle: "Редактирование блюда",
+        customDishClose: "Закрыть форму",
+        customDishNameLabel: "Название блюда *",
+        customDishNamePlaceholder: "Например, мамин плов",
+        customDishDescriptionLabel: "Описание / пожелания",
+        customDishDescriptionPlaceholder: "Как приготовить, что учесть — необязательно",
+        customDishQuantityLabel: "Количество порций *",
+        customDishIngredientsLabel: "Ингредиенты *",
+        customDishIngredientNameLabel: "Ингредиент",
+        customDishIngredientNamePlaceholder: "Найдите или введите ингредиент",
+        customDishIngredientQuantityLabel: "Количество",
+        customDishIngredientQuantityPlaceholder: "300 г, 2 штуки, по вкусу",
+        customDishIngredientHint: "Выберите ингредиент из подсказок или введите свой. Количество указывается свободным текстом.",
+        customDishIngredientNoResults: "Ничего не найдено. Можно ввести ингредиент вручную.",
+        customDishAddIngredient: "Добавить ингредиент",
+        customDishRemoveIngredient: "Удалить ингредиент",
+        customDishSubmit: "Добавить блюдо",
+        customDishSave: "Сохранить изменения",
+        customDishCancel: "Отмена",
+        customDishErrorName: "Укажите название блюда.",
+        customDishErrorQuantity: "Укажите количество порций от 1 до 100.",
+        customDishErrorIngredients: "Добавьте хотя бы один ингредиент.",
+        customDishErrorIngredientName: "Укажите название ингредиента.",
+        customDishErrorIngredientQuantity: "Укажите количество ингредиента.",
+        customDishErrorLimit: "Можно добавить не больше 20 своих блюд.",
+        customDishErrorIngredientsLimit: "В одном блюде может быть не больше 30 ингредиентов.",
+        customDishErrorText: "Слишком длинный текст.",
+        customDishAdded: "Своё блюдо добавлено",
+        customDishUpdated: "Своё блюдо обновлено",
+        customDishRemoved: "Своё блюдо удалено из корзины",
+        customDishesCartTitle: "Ваши блюда",
+        customDishesSummaryTitle: "Свои блюда",
+        customDishSummary: "свои блюда: {count}",
+        customDishCartPortions: "Порций своих блюд",
+        checkoutErrorCustomDish: "Проверьте данные своих блюд.",
         cartClose: "Закрыть корзину",
         noscript: "Для работы сайта включите JavaScript.",
         backHome: "на главную",
@@ -277,6 +324,7 @@ const STATIC_TEXT = {
         cartPricePerPortion: "por porción",
         cartTotalPortions: "Total de porciones",
         cartRemove: "Eliminar",
+        cartEdit: "Editar",
         cartFootHintPrices: "Verificaremos el precio y la disponibilidad al enviar el pedido.",
         cartFootHint: "Confirmaremos la disponibilidad al enviar el pedido.",
         portionOne: "porción",
@@ -351,6 +399,44 @@ const STATIC_TEXT = {
         searchEmptyText: "Probá con otra búsqueda o consultá todo el menú.",
         searchReset: "Borrar búsqueda",
         searchNoDishes: "No se encontraron platos para «{query}».",
+        customDishAddButton: "Agregar mi plato",
+        customDishPanelEyebrow: "Tu plato",
+        customDishPanelTitle: "Un plato que no está en el menú",
+        customDishEditTitle: "Editar plato",
+        customDishClose: "Cerrar formulario",
+        customDishNameLabel: "Nombre del plato *",
+        customDishNamePlaceholder: "Por ejemplo, el arroz de mamá",
+        customDishDescriptionLabel: "Descripción / indicaciones",
+        customDishDescriptionPlaceholder: "Cómo prepararlo, qué tener en cuenta (opcional)",
+        customDishQuantityLabel: "Cantidad de porciones *",
+        customDishIngredientsLabel: "Ingredientes *",
+        customDishIngredientNameLabel: "Ingrediente",
+        customDishIngredientNamePlaceholder: "Buscá o escribí un ingrediente",
+        customDishIngredientQuantityLabel: "Cantidad",
+        customDishIngredientQuantityPlaceholder: "300 g, 2 unidades, a gusto",
+        customDishIngredientHint: "Elegí un ingrediente de las sugerencias o escribí el tuyo. La cantidad es texto libre.",
+        customDishIngredientNoResults: "No se encontró nada. Podés escribir el ingrediente a mano.",
+        customDishAddIngredient: "Agregar ingrediente",
+        customDishRemoveIngredient: "Quitar ingrediente",
+        customDishSubmit: "Agregar plato",
+        customDishSave: "Guardar cambios",
+        customDishCancel: "Cancelar",
+        customDishErrorName: "Indicá el nombre del plato.",
+        customDishErrorQuantity: "Indicá una cantidad de porciones entre 1 y 100.",
+        customDishErrorIngredients: "Agregá al menos un ingrediente.",
+        customDishErrorIngredientName: "Indicá el nombre del ingrediente.",
+        customDishErrorIngredientQuantity: "Indicá la cantidad del ingrediente.",
+        customDishErrorLimit: "Podés agregar como máximo 20 platos propios.",
+        customDishErrorIngredientsLimit: "Un plato puede tener como máximo 30 ingredientes.",
+        customDishErrorText: "El texto es demasiado largo.",
+        customDishAdded: "Plato propio agregado",
+        customDishUpdated: "Plato propio actualizado",
+        customDishRemoved: "Plato propio eliminado del carrito",
+        customDishesCartTitle: "Tus platos",
+        customDishesSummaryTitle: "Platos propios",
+        customDishSummary: "platos propios: {count}",
+        customDishCartPortions: "Porciones de platos propios",
+        checkoutErrorCustomDish: "Revisá los datos de tus platos.",
         cartClose: "Cerrar el carrito",
         noscript: "Activá JavaScript para usar el sitio.",
         backHome: "al inicio",
@@ -538,6 +624,20 @@ const menuList = document.querySelector("#menu-list");
 const menuStatus = document.querySelector("#menu-status");
 const menuFilters = document.querySelector("#menu-filters");
 const menuSearch = document.querySelector("#menu-search");
+const menuCustomAdd = document.querySelector("#menu-custom-add");
+const customDishPanel = document.querySelector("#custom-dish-panel");
+const customDishForm = document.querySelector("#custom-dish-form");
+const customDishClose = document.querySelector("#custom-dish-close");
+const customDishCancel = document.querySelector("#custom-dish-cancel");
+const customDishTitle = document.querySelector("#custom-dish-title");
+const customDishSubmit = document.querySelector("#custom-dish-submit");
+const customDishName = document.querySelector("#custom-dish-name");
+const customDishDescription = document.querySelector("#custom-dish-description");
+const customDishQuantity = document.querySelector("#custom-dish-quantity");
+const customDishIngredients = document.querySelector("#custom-dish-ingredients");
+const customDishIngredientAdd = document.querySelector("#custom-dish-ingredient-add");
+const customDishIngredientOptions = document.querySelector("#custom-dish-ingredient-options");
+const customDishError = document.querySelector("#custom-dish-error");
 const menuSearchInput = document.querySelector("#menu-search-input");
 const menuSearchClear = document.querySelector("#menu-search-clear");
 const menuHeading = document.querySelector("#menu-heading");
@@ -608,6 +708,11 @@ const state = {
     catalogLoading: false,
     menuError: null,
     cart: [],
+    customDishes: [],
+    ingredients: [],
+    ingredientIndex: new Map(),
+    isCustomDishOpen: false,
+    editingCustomDishId: null,
     isCartOpen: false,
     isCheckoutOpen: false,
     isSubmitting: false,
@@ -627,9 +732,11 @@ let menuRequestId = 0;
 let categoryRequestId = 0;
 let settingsRequestId = 0;
 let catalogRequestId = 0;
+let ingredientRequestId = 0;
 let languageSwitchId = 0;
 let cartBumpAnimation = null;
 let hashScrollFrame = 0;
+let customIngredientRowSeq = 0;
 
 // The public language is resolved once from localStorage with the browser
 // language as a first-visit fallback. It localizes the home page welcome block
@@ -1057,6 +1164,8 @@ function applyStaticCopy() {
         renderCartDrawer();
     }
 
+    applyCustomDishCopy();
+
     // Same for an open checkout modal. Only static copy changes; the draft
     // values in the fields are left as the visitor typed them.
     applyCheckoutCopy();
@@ -1370,6 +1479,127 @@ function saveCart() {
     cartCore.writeCart(state.cart);
 }
 
+function normalizeCustomDishes(value) {
+    let parsed = value;
+
+    if (typeof value === "string") {
+        try {
+            parsed = JSON.parse(value || "[]");
+        } catch (error) {
+            return [];
+        }
+    }
+
+    if (!Array.isArray(parsed)) {
+        return [];
+    }
+
+    const dishes = [];
+
+    parsed.slice(0, CUSTOM_DISH_MAX_COUNT).forEach((item, index) => {
+        const name = typeof item?.name === "string" ? item.name.trim() : "";
+        const description = typeof item?.description === "string"
+            ? item.description.trim()
+            : "";
+        const quantity = Number(item?.quantity);
+        const ingredients = Array.isArray(item?.ingredients)
+            ? item.ingredients.slice(0, CUSTOM_DISH_MAX_INGREDIENTS).map((ingredient) => {
+                const ingredientName = typeof ingredient?.name === "string"
+                    ? ingredient.name.trim()
+                    : "";
+                const quantityText = typeof ingredient?.quantityText === "string"
+                    ? ingredient.quantityText.trim()
+                    : (typeof ingredient?.quantity_text === "string" ? ingredient.quantity_text.trim() : "");
+                const ingredientId = Number(ingredient?.ingredientId ?? ingredient?.ingredient_id);
+                return ingredientName && quantityText
+                    ? {
+                        ingredientId: Number.isInteger(ingredientId) && ingredientId > 0 ? ingredientId : 0,
+                        name: ingredientName,
+                        quantityText
+                    }
+                    : null;
+            }).filter(Boolean)
+            : [];
+
+        if (!name || !Number.isInteger(quantity) || quantity <= 0 || ingredients.length === 0) {
+            return;
+        }
+
+        const id = typeof item?.id === "string" && item.id !== ""
+            ? item.id
+            : `custom-${Date.now()}-${index}`;
+
+        dishes.push({
+            id,
+            name,
+            description,
+            quantity,
+            ingredients
+        });
+    });
+
+    return dishes;
+}
+
+function loadCustomDishes() {
+    try {
+        return normalizeCustomDishes(localStorage.getItem(CUSTOM_DISHES_STORAGE_KEY));
+    } catch (error) {
+        return [];
+    }
+}
+
+function saveCustomDishes() {
+    state.customDishes = normalizeCustomDishes(state.customDishes);
+    try {
+        localStorage.setItem(CUSTOM_DISHES_STORAGE_KEY, JSON.stringify(state.customDishes));
+    } catch (error) {
+        // Private mode or a full storage quota: the in-memory list still works.
+    }
+}
+
+function customDishPortionCount() {
+    return state.customDishes.reduce((sum, dish) => sum + dish.quantity, 0);
+}
+
+function customDishById(id) {
+    return state.customDishes.find((dish) => dish.id === id) || null;
+}
+
+function changeCustomDishQuantity(id, delta) {
+    const dish = customDishById(id);
+    if (!dish) {
+        return;
+    }
+
+    const next = dish.quantity + delta;
+    if (next <= 0) {
+        removeCustomDish(id, { notify: false });
+        return;
+    }
+    if (next > CUSTOM_DISH_MAX_QUANTITY) {
+        return;
+    }
+
+    dish.quantity = next;
+    saveCustomDishes();
+    updateCartUI();
+}
+
+function removeCustomDish(id, { notify = true } = {}) {
+    const before = state.customDishes.length;
+    state.customDishes = state.customDishes.filter((dish) => dish.id !== id);
+    if (state.customDishes.length === before) {
+        return;
+    }
+
+    saveCustomDishes();
+    updateCartUI();
+    if (notify) {
+        toast(staticText("customDishRemoved"), "info");
+    }
+}
+
 function getDish(dishId) {
     return state.dishIndex.get(dishId) || null;
 }
@@ -1401,10 +1631,13 @@ function reconcileCart() {
 
 function updateCartUI() {
     const details = getCartDetails();
-    const lineCount = state.menuLoaded ? details.items.length : state.cart.length;
-    const totalQuantity = state.menuLoaded
+    const customPortions = customDishPortionCount();
+    const normalLineCount = state.menuLoaded ? details.items.length : state.cart.length;
+    const lineCount = normalLineCount + state.customDishes.length;
+    const normalQuantity = state.menuLoaded
         ? details.totalQuantity
         : state.cart.reduce((sum, item) => sum + item.quantity, 0);
+    const totalQuantity = normalQuantity + customPortions;
 
     cartCounters.forEach((counter) => {
         counter.textContent = String(totalQuantity);
@@ -1416,11 +1649,21 @@ function updateCartUI() {
     } else {
         floatingCart.hidden = false;
         document.body.classList.add("has-floating-cart");
-        const portions = portionCountLabel(totalQuantity);
-        const pricePart = showPrices()
+
+        const summaryParts = [];
+        if (normalQuantity > 0) {
+            summaryParts.push(portionCountLabel(normalQuantity));
+        }
+        if (customPortions > 0) {
+            summaryParts.push(textWith("customDishSummary", {
+                count: portionCountLabel(customPortions)
+            }));
+        }
+
+        const pricePart = showPrices() && normalLineCount > 0
             ? ` · ${state.menuLoaded ? formatPrice(details.total) : "—"}`
             : "";
-        floatingCartSummary.textContent = `${portions}${pricePart}`;
+        floatingCartSummary.textContent = `${summaryParts.join(" · ")}${pricePart}`;
     }
 
     if (state.isCartOpen) {
@@ -1514,6 +1757,546 @@ function removeFromCart(dishId) {
     saveCart();
     updateCartUI();
     toast(staticText("cartDishRemoved"), "info");
+}
+
+function customIngredientRowHtml(ingredient = {}) {
+    const ingredientId = Number(ingredient.ingredientId) > 0 ? Number(ingredient.ingredientId) : 0;
+    const name = typeof ingredient.name === "string" ? ingredient.name : "";
+    const quantityText = typeof ingredient.quantityText === "string" ? ingredient.quantityText : "";
+    const suggestionsId = `custom-dish-ingredient-suggestions-${++customIngredientRowSeq}`;
+
+    return `
+        <div class="custom-ingredient-row" data-custom-ingredient-row data-ingredient-id="${ingredientId}">
+            <div class="custom-ingredient-field custom-ingredient-name-field">
+                <span class="custom-ingredient-label" data-custom-ingredient-name-label>${escapeHtml(staticText("customDishIngredientNameLabel"))}</span>
+                <input
+                    class="custom-ingredient-name"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    maxlength="${CUSTOM_DISH_INGREDIENT_NAME_MAX_LENGTH}"
+                    value="${escapeHtml(name)}"
+                    placeholder="${escapeHtml(staticText("customDishIngredientNamePlaceholder"))}"
+                    aria-label="${escapeHtml(staticText("customDishIngredientNameLabel"))}"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="${suggestionsId}"
+                    data-custom-ingredient-name
+                >
+                <div
+                    class="custom-ingredient-suggestions"
+                    id="${suggestionsId}"
+                    role="listbox"
+                    aria-label="${escapeHtml(staticText("customDishIngredientNameLabel"))}"
+                    data-custom-ingredient-suggestions
+                    hidden
+                ></div>
+            </div>
+            <div class="custom-ingredient-field custom-ingredient-quantity-field">
+                <span class="custom-ingredient-label" data-custom-ingredient-quantity-label>${escapeHtml(staticText("customDishIngredientQuantityLabel"))}</span>
+                <input
+                    class="custom-ingredient-quantity"
+                    type="text"
+                    autocomplete="off"
+                    maxlength="${CUSTOM_DISH_INGREDIENT_QUANTITY_MAX_LENGTH}"
+                    value="${escapeHtml(quantityText)}"
+                    placeholder="${escapeHtml(staticText("customDishIngredientQuantityPlaceholder"))}"
+                    aria-label="${escapeHtml(staticText("customDishIngredientQuantityLabel"))}"
+                    data-custom-ingredient-quantity
+                >
+            </div>
+            <button
+                class="custom-ingredient-remove"
+                type="button"
+                data-custom-ingredient-remove
+                aria-label="${escapeHtml(staticText("customDishRemoveIngredient"))}"
+            >×</button>
+        </div>
+    `;
+}
+
+function syncCustomIngredientSelection(row) {
+    if (!row) {
+        return;
+    }
+
+    const input = row.querySelector("[data-custom-ingredient-name]");
+    if (!input) {
+        return;
+    }
+
+    const ingredient = state.ingredientIndex.get(normalizeSearchText(input.value));
+    row.dataset.ingredientId = ingredient ? String(ingredient.id) : "0";
+}
+
+function hideIngredientSuggestions(row) {
+    if (!row) {
+        return;
+    }
+
+    const input = row.querySelector("[data-custom-ingredient-name]");
+    const list = row.querySelector("[data-custom-ingredient-suggestions]");
+    if (!input || !list) {
+        return;
+    }
+
+    list.hidden = true;
+    list.innerHTML = "";
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    row.dataset.activeSuggestion = "-1";
+}
+
+function ingredientSuggestionsFor(query) {
+    const tokens = normalizeSearchText(query).split(/\s+/).filter(Boolean);
+    const seen = new Set();
+    const matches = [];
+
+    for (const ingredient of state.ingredients) {
+        const name = typeof ingredient?.name === "string" ? ingredient.name.trim() : "";
+        const key = normalizeSearchText(name);
+        if (!key || seen.has(key)) {
+            continue;
+        }
+
+        const searchText = key;
+        if (!tokens.every((token) => searchText.includes(token))) {
+            continue;
+        }
+
+        seen.add(key);
+        matches.push(ingredient);
+    }
+
+    if (tokens.length === 0) {
+        return matches;
+    }
+
+    const queryText = tokens.join(" ");
+    return matches.sort((left, right) => {
+        const leftName = normalizeSearchText(left.name);
+        const rightName = normalizeSearchText(right.name);
+        const leftStarts = leftName.startsWith(queryText) ? 0 : 1;
+        const rightStarts = rightName.startsWith(queryText) ? 0 : 1;
+        return leftStarts - rightStarts || leftName.localeCompare(rightName, currentLanguage);
+    });
+}
+
+function renderIngredientSuggestions(row) {
+    if (!row) {
+        return;
+    }
+
+    const input = row.querySelector("[data-custom-ingredient-name]");
+    const list = row.querySelector("[data-custom-ingredient-suggestions]");
+    if (!input || !list) {
+        return;
+    }
+
+    if (state.ingredients.length === 0) {
+        hideIngredientSuggestions(row);
+        return;
+    }
+
+    const matches = ingredientSuggestionsFor(input.value);
+    row.dataset.activeSuggestion = "-1";
+    input.setAttribute("aria-expanded", "true");
+    input.removeAttribute("aria-activedescendant");
+
+    if (matches.length === 0) {
+        list.innerHTML = `
+            <p class="custom-ingredient-suggestion-empty">${escapeHtml(staticText("customDishIngredientNoResults"))}</p>
+        `;
+        list.hidden = false;
+        return;
+    }
+
+    list.innerHTML = matches.map((ingredient, index) => {
+        const optionId = `${list.id}-option-${index}`;
+        const unit = unitLabel(ingredient.unit);
+        return `
+            <button
+                class="custom-ingredient-suggestion"
+                type="button"
+                id="${optionId}"
+                role="option"
+                aria-selected="false"
+                data-custom-ingredient-option
+                data-ingredient-id="${escapeHtml(ingredient.id)}"
+                data-suggestion-index="${index}"
+            >
+                <span class="custom-ingredient-suggestion-name">${escapeHtml(ingredient.name)}</span>
+                ${unit ? `<span class="custom-ingredient-suggestion-unit">${escapeHtml(unit)}</span>` : ""}
+            </button>
+        `;
+    }).join("");
+    list.hidden = false;
+}
+
+function setActiveIngredientSuggestion(row, index) {
+    if (!row) {
+        return;
+    }
+
+    const input = row.querySelector("[data-custom-ingredient-name]");
+    const list = row.querySelector("[data-custom-ingredient-suggestions]");
+    if (!input || !list) {
+        return;
+    }
+
+    const options = Array.from(list.querySelectorAll("[data-custom-ingredient-option]"));
+    if (options.length === 0) {
+        return;
+    }
+
+    const nextIndex = Math.max(0, Math.min(index, options.length - 1));
+    options.forEach((option, optionIndex) => {
+        const active = optionIndex === nextIndex;
+        option.classList.toggle("is-active", active);
+        option.setAttribute("aria-selected", String(active));
+    });
+
+    const activeOption = options[nextIndex];
+    row.dataset.activeSuggestion = String(nextIndex);
+    input.setAttribute("aria-activedescendant", activeOption.id);
+    activeOption.scrollIntoView({ block: "nearest" });
+}
+
+function moveIngredientSuggestion(row, delta) {
+    if (!row) {
+        return;
+    }
+
+    const list = row.querySelector("[data-custom-ingredient-suggestions]");
+    if (!list) {
+        return;
+    }
+
+    if (list.hidden) {
+        renderIngredientSuggestions(row);
+    }
+
+    const options = Array.from(list.querySelectorAll("[data-custom-ingredient-option]"));
+    if (options.length === 0) {
+        return;
+    }
+
+    const current = Number(row.dataset.activeSuggestion || "-1");
+    const start = current < 0
+        ? (delta > 0 ? -1 : 0)
+        : current;
+    setActiveIngredientSuggestion(row, start + delta);
+}
+
+function selectIngredientSuggestion(row, option) {
+    if (!row || !option) {
+        return;
+    }
+
+    const input = row.querySelector("[data-custom-ingredient-name]");
+    if (!input) {
+        return;
+    }
+
+    const ingredientId = Number(option.dataset.ingredientId);
+    const ingredient = state.ingredients.find((item) => Number(item.id) === ingredientId);
+    if (!ingredient) {
+        return;
+    }
+
+    input.value = ingredient.name;
+    row.dataset.ingredientId = String(ingredient.id);
+    hideIngredientSuggestions(row);
+    input.focus({ preventScroll: true });
+}
+
+function resetCustomDishForm() {
+    state.editingCustomDishId = null;
+    if (customDishName) {
+        customDishName.value = "";
+    }
+    if (customDishDescription) {
+        customDishDescription.value = "";
+    }
+    if (customDishQuantity) {
+        customDishQuantity.value = "1";
+    }
+    if (customDishIngredients) {
+        customDishIngredients.innerHTML = customIngredientRowHtml();
+    }
+    updateCustomDishModeCopy();
+    clearCustomDishError();
+}
+
+function updateCustomDishModeCopy() {
+    const editing = state.editingCustomDishId !== null;
+    if (customDishTitle) {
+        customDishTitle.textContent = staticText(editing ? "customDishEditTitle" : "customDishPanelTitle");
+    }
+    if (customDishSubmit) {
+        customDishSubmit.textContent = staticText(editing ? "customDishSave" : "customDishSubmit");
+    }
+}
+
+function clearCustomDishError() {
+    if (!customDishError) {
+        return;
+    }
+    customDishError.hidden = true;
+    customDishError.textContent = "";
+    delete customDishError.dataset.textKey;
+}
+
+function setCustomDishError(textKey, field = null) {
+    if (customDishError) {
+        customDishError.hidden = false;
+        customDishError.dataset.textKey = textKey;
+        customDishError.textContent = staticText(textKey);
+    }
+    if (field) {
+        field.focus({ preventScroll: false });
+    }
+}
+
+function openCustomDishPanel(dishId = null) {
+    if (!customDishPanel || !menuCustomAdd) {
+        return;
+    }
+
+    const dish = dishId ? customDishById(dishId) : null;
+
+    if (!dish && state.customDishes.length >= CUSTOM_DISH_MAX_COUNT) {
+        toast(staticText("customDishErrorLimit"), "error");
+        return;
+    }
+
+    if (dish) {
+        state.editingCustomDishId = dish.id;
+        if (customDishName) {
+            customDishName.value = dish.name;
+        }
+        if (customDishDescription) {
+            customDishDescription.value = dish.description;
+        }
+        if (customDishQuantity) {
+            customDishQuantity.value = String(dish.quantity);
+        }
+        if (customDishIngredients) {
+            customDishIngredients.innerHTML = (dish.ingredients.length > 0
+                ? dish.ingredients
+                : [{}]).map(customIngredientRowHtml).join("");
+        }
+        updateCustomDishModeCopy();
+        clearCustomDishError();
+    } else {
+        resetCustomDishForm();
+        if (customDishIngredients && customDishIngredients.children.length === 0) {
+            customDishIngredients.innerHTML = customIngredientRowHtml();
+        }
+    }
+
+    state.isCustomDishOpen = true;
+    customDishPanel.hidden = false;
+    menuCustomAdd.setAttribute("aria-expanded", "true");
+
+    if (!state.ingredients.length) {
+        loadIngredients();
+    }
+
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+        customDishName?.focus({ preventScroll: true });
+    }
+}
+
+function closeCustomDishPanel({ restoreFocus = true } = {}) {
+    if (!customDishPanel || !state.isCustomDishOpen) {
+        return;
+    }
+
+    state.isCustomDishOpen = false;
+    customDishPanel.hidden = true;
+    menuCustomAdd?.setAttribute("aria-expanded", "false");
+
+    if (restoreFocus) {
+        menuCustomAdd?.focus({ preventScroll: true });
+    }
+}
+
+function applyCustomDishCopy() {
+    if (customDishIngredients) {
+        customDishIngredients.querySelectorAll("[data-custom-ingredient-row]").forEach((row) => {
+            const nameInput = row.querySelector("[data-custom-ingredient-name]");
+            const quantityInput = row.querySelector("[data-custom-ingredient-quantity]");
+            const removeButton = row.querySelector("[data-custom-ingredient-remove]");
+            const nameLabel = row.querySelector("[data-custom-ingredient-name-label]");
+            const quantityLabel = row.querySelector("[data-custom-ingredient-quantity-label]");
+            const suggestionList = row.querySelector("[data-custom-ingredient-suggestions]");
+
+            if (nameInput) {
+                nameInput.placeholder = staticText("customDishIngredientNamePlaceholder");
+                nameInput.setAttribute("aria-label", staticText("customDishIngredientNameLabel"));
+            }
+            if (suggestionList) {
+                suggestionList.setAttribute("aria-label", staticText("customDishIngredientNameLabel"));
+            }
+            if (quantityInput) {
+                quantityInput.placeholder = staticText("customDishIngredientQuantityPlaceholder");
+                quantityInput.setAttribute("aria-label", staticText("customDishIngredientQuantityLabel"));
+            }
+            if (removeButton) {
+                removeButton.setAttribute("aria-label", staticText("customDishRemoveIngredient"));
+            }
+            if (nameLabel) {
+                nameLabel.textContent = staticText("customDishIngredientNameLabel");
+            }
+            if (quantityLabel) {
+                quantityLabel.textContent = staticText("customDishIngredientQuantityLabel");
+            }
+        });
+    }
+
+    if (customDishError && !customDishError.hidden && customDishError.dataset.textKey) {
+        customDishError.textContent = staticText(customDishError.dataset.textKey);
+    }
+
+    updateCustomDishModeCopy();
+}
+
+function collectCustomDish() {
+    const name = customDishName ? customDishName.value.trim() : "";
+    const description = customDishDescription ? customDishDescription.value.trim() : "";
+    const quantity = customDishQuantity ? Number(customDishQuantity.value) : 0;
+
+    if (!name) {
+        setCustomDishError("customDishErrorName", customDishName);
+        return null;
+    }
+    if (Array.from(name).length > CUSTOM_DISH_MAX_NAME_LENGTH) {
+        setCustomDishError("customDishErrorText", customDishName);
+        return null;
+    }
+    if (Array.from(description).length > CUSTOM_DISH_MAX_DESCRIPTION_LENGTH) {
+        setCustomDishError("customDishErrorText", customDishDescription);
+        return null;
+    }
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > CUSTOM_DISH_MAX_QUANTITY) {
+        setCustomDishError("customDishErrorQuantity", customDishQuantity);
+        return null;
+    }
+
+    const rows = customDishIngredients
+        ? Array.from(customDishIngredients.querySelectorAll("[data-custom-ingredient-row]"))
+        : [];
+    const ingredients = [];
+
+    for (const row of rows) {
+        const nameInput = row.querySelector("[data-custom-ingredient-name]");
+        const quantityInput = row.querySelector("[data-custom-ingredient-quantity]");
+        const ingredientName = nameInput ? nameInput.value.trim() : "";
+        const quantityText = quantityInput ? quantityInput.value.trim() : "";
+
+        if (ingredientName === "" && quantityText === "") {
+            continue;
+        }
+        if (!ingredientName) {
+            setCustomDishError("customDishErrorIngredientName", nameInput);
+            return null;
+        }
+        if (!quantityText) {
+            setCustomDishError("customDishErrorIngredientQuantity", quantityInput);
+            return null;
+        }
+        if (Array.from(ingredientName).length > CUSTOM_DISH_INGREDIENT_NAME_MAX_LENGTH ||
+            Array.from(quantityText).length > CUSTOM_DISH_INGREDIENT_QUANTITY_MAX_LENGTH) {
+            setCustomDishError("customDishErrorText", nameInput);
+            return null;
+        }
+
+        syncCustomIngredientSelection(row);
+        const ingredientId = Number(row.dataset.ingredientId);
+        const catalogIngredient = state.ingredientIndex.get(normalizeSearchText(ingredientName));
+
+        ingredients.push({
+            ingredientId: Number.isInteger(ingredientId) && ingredientId > 0
+                ? ingredientId
+                : (catalogIngredient ? Number(catalogIngredient.id) : 0),
+            name: ingredientName,
+            quantityText
+        });
+    }
+
+    if (ingredients.length === 0) {
+        const firstRow = rows[0] || null;
+        setCustomDishError(
+            "customDishErrorIngredients",
+            firstRow?.querySelector("[data-custom-ingredient-name]")
+        );
+        return null;
+    }
+    if (ingredients.length > CUSTOM_DISH_MAX_INGREDIENTS) {
+        setCustomDishError("customDishErrorIngredientsLimit");
+        return null;
+    }
+
+    return {
+        id: state.editingCustomDishId
+            || `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name,
+        description,
+        quantity,
+        ingredients
+    };
+}
+
+function handleCustomDishSubmit(event) {
+    event.preventDefault();
+
+    const editingId = state.editingCustomDishId;
+
+    if (editingId === null && state.customDishes.length >= CUSTOM_DISH_MAX_COUNT) {
+        setCustomDishError("customDishErrorLimit");
+        return;
+    }
+
+    const dish = collectCustomDish();
+    if (!dish) {
+        return;
+    }
+
+    if (editingId !== null) {
+        const index = state.customDishes.findIndex((item) => item.id === editingId);
+        if (index >= 0) {
+            state.customDishes[index] = dish;
+        } else {
+            state.customDishes.push(dish);
+        }
+    } else {
+        state.customDishes.push(dish);
+    }
+
+    saveCustomDishes();
+    updateCartUI();
+    bumpFloatingCart();
+    toast(staticText(editingId !== null ? "customDishUpdated" : "customDishAdded"), "success");
+    resetCustomDishForm();
+    closeCustomDishPanel();
+}
+
+function editCustomDish(id) {
+    const dish = customDishById(id);
+    if (!dish) {
+        return;
+    }
+
+    closeCart({ restoreFocus: false });
+    openCustomDishPanel(id);
+    customDishPanel?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => {
+        if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+            customDishName?.focus({ preventScroll: true });
+        }
+    }, 0);
 }
 
 function dishAddButtonHtml(dish) {
@@ -1974,6 +2757,79 @@ function indexDishes(dishes, { reset = false } = {}) {
     }
 }
 
+function indexIngredients(ingredients) {
+    state.ingredients = ingredients;
+    state.ingredientIndex = new Map();
+
+    for (const ingredient of ingredients) {
+        const key = normalizeSearchText(ingredient.name);
+        if (key && !state.ingredientIndex.has(key)) {
+            state.ingredientIndex.set(key, ingredient);
+        }
+    }
+}
+
+function renderIngredientOptions() {
+    if (customDishIngredientOptions) {
+        customDishIngredientOptions.innerHTML = state.ingredients.map((ingredient) => `
+            <option value="${escapeHtml(ingredient.name)}">${escapeHtml(unitLabel(ingredient.unit))}</option>
+        `).join("");
+    }
+
+    if (!customDishIngredients) {
+        return;
+    }
+
+    // Keep a selected catalog link while updating its displayed name after a
+    // language switch. Custom typed names are left exactly as entered.
+    customDishIngredients.querySelectorAll("[data-custom-ingredient-row]").forEach((row) => {
+        const ingredientId = Number(row.dataset.ingredientId);
+        if (!Number.isInteger(ingredientId) || ingredientId <= 0) {
+            return;
+        }
+
+        const ingredient = state.ingredients.find((item) => Number(item.id) === ingredientId);
+        if (!ingredient) {
+            return;
+        }
+
+        const input = row.querySelector("[data-custom-ingredient-name]");
+        if (input) {
+            input.value = ingredient.name;
+        }
+    });
+}
+
+async function loadIngredients(language = currentLanguage) {
+    const requestId = ++ingredientRequestId;
+
+    try {
+        const response = await fetch(
+            `/api/ingredients?lang=${encodeURIComponent(language)}`,
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            return;
+        }
+
+        const ingredients = await response.json();
+        if (!Array.isArray(ingredients) || requestId !== ingredientRequestId) {
+            return;
+        }
+
+        indexIngredients(ingredients.filter((ingredient) =>
+            Number.isInteger(Number(ingredient?.id)) &&
+            Number(ingredient.id) > 0 &&
+            typeof ingredient?.name === "string" &&
+            ingredient.name.trim() !== ""
+        ));
+        renderIngredientOptions();
+    } catch (error) {
+        // Справочник недоступен: клиент всё равно может ввести свой ингредиент.
+    }
+}
+
 async function fetchDishes(menu, language = currentLanguage) {
     const params = new URLSearchParams();
     if (menu) {
@@ -2391,6 +3247,60 @@ function handleMenuClick(event) {
     }
 }
 
+function customDishCartHtml(dish) {
+    const ingredients = dish.ingredients.map((ingredient) => `
+        <li>
+            <span>${escapeHtml(ingredient.name)}</span>
+            <span>${escapeHtml(ingredient.quantityText)}</span>
+        </li>
+    `).join("");
+
+    return `
+        <div class="cart-item cart-item-custom" data-custom-dish-id="${escapeHtml(dish.id)}">
+            <div>
+                <h3 class="cart-item-title">${escapeHtml(dish.name)}</h3>
+                ${dish.description ? `<p class="cart-item-meta cart-item-custom-description">${escapeHtml(dish.description)}</p>` : ""}
+                <ul class="cart-custom-ingredients">${ingredients}</ul>
+            </div>
+
+            <div class="cart-item-controls">
+                <div class="quantity-control" aria-label="${escapeHtml(textWith("dishQuantityAria", { name: dish.name }))}">
+                    <button
+                        class="quantity-button"
+                        type="button"
+                        data-custom-action="decrease"
+                        data-custom-dish-id="${escapeHtml(dish.id)}"
+                        aria-label="${escapeHtml(textWith("decreaseDishAria", { name: dish.name }))}"
+                    >−</button>
+                    <span class="quantity-value">${dish.quantity}</span>
+                    <button
+                        class="quantity-button"
+                        type="button"
+                        data-custom-action="increase"
+                        data-custom-dish-id="${escapeHtml(dish.id)}"
+                        aria-label="${escapeHtml(textWith("increaseDishAria", { name: dish.name }))}"
+                    >+</button>
+                </div>
+
+                <div class="cart-custom-actions">
+                    <button
+                        class="cart-edit"
+                        type="button"
+                        data-custom-action="edit"
+                        data-custom-dish-id="${escapeHtml(dish.id)}"
+                    >${staticText("cartEdit")}</button>
+                    <button
+                        class="cart-remove"
+                        type="button"
+                        data-custom-action="remove"
+                        data-custom-dish-id="${escapeHtml(dish.id)}"
+                    >${staticText("cartRemove")}</button>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
 function cartItemHtml(item) {
     const dish = item.dish;
     const metaParts = [];
@@ -2474,8 +3384,10 @@ function renderCartDrawer() {
     }
 
     const details = getCartDetails();
+    const customDishes = state.customDishes;
+    const customPortions = customDishPortionCount();
 
-    if (details.items.length === 0) {
+    if (details.items.length === 0 && customDishes.length === 0) {
         cartBody.innerHTML = `
             <div class="cart-empty">
                 <div class="cart-empty-icon" aria-hidden="true">🌿</div>
@@ -2488,12 +3400,30 @@ function renderCartDrawer() {
         return;
     }
 
-    cartBody.innerHTML = details.items.map(cartItemHtml).join("");
+    const regularItems = details.items.map(cartItemHtml).join("");
+    const customItems = customDishes.length > 0
+        ? `
+            <div class="cart-custom-group">
+                <p class="cart-group-title">${escapeHtml(staticText("customDishesCartTitle"))}</p>
+                ${customDishes.map(customDishCartHtml).join("")}
+            </div>
+        `
+        : "";
+
+    cartBody.innerHTML = regularItems + customItems;
+
+    const portionParts = [];
+    if (details.items.length > 0) {
+        portionParts.push(`${escapeHtml(staticText("cartTotalPortions"))}: ${details.totalQuantity}`);
+    }
+    if (customPortions > 0) {
+        portionParts.push(`${escapeHtml(staticText("customDishCartPortions"))}: ${customPortions}`);
+    }
 
     cartFoot.innerHTML = `
         <div class="cart-total">
-            <span class="cart-total-label">${staticText("cartTotalPortions")}: ${details.totalQuantity}</span>
-            ${showPrices() ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
+            <span class="cart-total-label">${portionParts.join(" · ")}</span>
+            ${showPrices() && details.items.length > 0 ? `<span class="cart-total-value">${formatPrice(details.total)}</span>` : ""}
         </div>
         <button class="button button-primary" type="button" data-cart-action="checkout">
             ${staticText("cartSubmit")}
@@ -2508,27 +3438,49 @@ function renderCartDrawer() {
 
 function renderCheckoutSummary() {
     const details = getCartDetails();
+    const customDishes = state.customDishes;
+    const customPortions = customDishPortionCount();
 
-    if (details.items.length === 0) {
+    if (details.items.length === 0 && customDishes.length === 0) {
         checkoutSummary.innerHTML = `<p class="checkout-summary-title">${escapeHtml(staticText("checkoutEmpty"))}</p>`;
         return;
     }
 
-    const portionLabel = portionCountLabel(details.totalQuantity);
+    const regularSummary = details.items.length > 0
+        ? `
+            <p class="checkout-summary-title">
+                ${escapeHtml(staticText("checkoutSummaryTitle"))} · ${portionCountLabel(details.totalQuantity)}
+            </p>
+            <ul class="checkout-summary-list">
+                ${details.items.map((item) => `
+                    <li class="checkout-summary-row">
+                        <span>${escapeHtml(item.dish.name)} × ${item.quantity}</span>
+                        ${showPrices() ? `<strong>${formatPrice(item.lineTotal)}</strong>` : ""}
+                    </li>
+                `).join("")}
+            </ul>
+        `
+        : "";
+
+    const customSummary = customDishes.length > 0
+        ? `
+            <p class="checkout-summary-title checkout-summary-custom-title">
+                ${escapeHtml(staticText("customDishesSummaryTitle"))} · ${portionCountLabel(customPortions)}
+            </p>
+            <ul class="checkout-summary-list">
+                ${customDishes.map((dish) => `
+                    <li class="checkout-summary-row">
+                        <span>${escapeHtml(dish.name)} × ${dish.quantity}</span>
+                    </li>
+                `).join("")}
+            </ul>
+        `
+        : "";
 
     checkoutSummary.innerHTML = `
-        <p class="checkout-summary-title">
-            ${escapeHtml(staticText("checkoutSummaryTitle"))} · ${portionLabel}
-        </p>
-        <ul class="checkout-summary-list">
-            ${details.items.map((item) => `
-                <li class="checkout-summary-row">
-                    <span>${escapeHtml(item.dish.name)} × ${item.quantity}</span>
-                    ${showPrices() ? `<strong>${formatPrice(item.lineTotal)}</strong>` : ""}
-                </li>
-            `).join("")}
-        </ul>
-        ${showPrices() ? `
+        ${regularSummary}
+        ${customSummary}
+        ${showPrices() && details.items.length > 0 ? `
             <div class="checkout-summary-total">
                 <span>${escapeHtml(staticText("checkoutTotal"))}</span>
                 <span>${formatPrice(details.total)}</span>
@@ -2626,7 +3578,7 @@ function setSubmitting(submitting) {
 }
 
 function openCheckout() {
-    if (state.cart.length === 0) {
+    if (state.cart.length === 0 && state.customDishes.length === 0) {
         toast(staticText("checkoutToastEmpty"), "error");
         renderCartDrawer();
         return;
@@ -2705,6 +3657,9 @@ function orderErrorMessage(message, status) {
     if (/^dish (is unavailable|not found|has no ingredients):/.test(message)) {
         return "checkoutErrorDishUnavailable";
     }
+    if (/^custom dish/.test(message) || message === "order contains too many custom dishes") {
+        return "checkoutErrorCustomDish";
+    }
     if (/^duplicate dish ID:/.test(message) || message === "quantity must be positive") {
         return "checkoutErrorQuantity";
     }
@@ -2764,7 +3719,7 @@ async function handleCheckoutSubmit(event) {
         return;
     }
 
-    if (state.cart.length === 0) {
+    if (state.cart.length === 0 && state.customDishes.length === 0) {
         setCheckoutError("checkoutErrorCartEmpty");
         return;
     }
@@ -2779,6 +3734,16 @@ async function handleCheckoutSubmit(event) {
         items: state.cart.map((item) => ({
             dish_id: item.dishId,
             quantity: item.quantity
+        })),
+        custom_dishes: state.customDishes.map((dish) => ({
+            name: dish.name,
+            description: dish.description,
+            quantity: dish.quantity,
+            ingredients: dish.ingredients.map((ingredient) => ({
+                ingredient_id: ingredient.ingredientId || 0,
+                name: ingredient.name,
+                quantity_text: ingredient.quantityText
+            }))
         }))
     };
 
@@ -2821,8 +3786,10 @@ async function handleCheckoutSubmit(event) {
         }
 
         state.cart = [];
+        state.customDishes = [];
         state.checkoutDraft = { name: "", phone: "", buyer: "", comment: "" };
         saveCart();
+        saveCustomDishes();
         updateCartUI();
         setSubmitting(false);
         closeCheckout({ restoreFocus: false });
@@ -2888,6 +3855,7 @@ function bindEvents() {
         // restores this page from the back/forward cache, storage events are not
         // fired, so refresh the in-memory cart here as well.
         state.cart = loadCart();
+        state.customDishes = loadCustomDishes();
         if (state.menuLoaded) {
             reconcileCart();
         }
@@ -2929,6 +3897,164 @@ function bindEvents() {
         });
     }
 
+    if (menuCustomAdd) {
+        menuCustomAdd.addEventListener("click", () => {
+            if (state.isCustomDishOpen) {
+                closeCustomDishPanel();
+            } else {
+                openCustomDishPanel();
+            }
+        });
+    }
+
+    if (customDishClose) {
+        customDishClose.addEventListener("click", () => closeCustomDishPanel());
+    }
+
+    if (customDishCancel) {
+        customDishCancel.addEventListener("click", () => closeCustomDishPanel());
+    }
+
+    if (customDishForm) {
+        customDishForm.addEventListener("submit", handleCustomDishSubmit);
+    }
+
+    if (customDishIngredientAdd) {
+        customDishIngredientAdd.addEventListener("click", () => {
+            if (!customDishIngredients) {
+                return;
+            }
+
+            if (customDishIngredients.children.length >= CUSTOM_DISH_MAX_INGREDIENTS) {
+                setCustomDishError("customDishErrorIngredientsLimit");
+                return;
+            }
+
+            customDishIngredients.insertAdjacentHTML("beforeend", customIngredientRowHtml());
+            customDishIngredients
+                .lastElementChild
+                ?.querySelector("[data-custom-ingredient-name]")
+                ?.focus();
+        });
+    }
+
+    if (customDishIngredients) {
+        customDishIngredients.addEventListener("input", (event) => {
+            const input = event.target.closest("[data-custom-ingredient-name]");
+            if (!input) {
+                return;
+            }
+
+            const row = input.closest("[data-custom-ingredient-row]");
+            syncCustomIngredientSelection(row);
+            renderIngredientSuggestions(row);
+        });
+
+        customDishIngredients.addEventListener("focusin", (event) => {
+            const input = event.target.closest("[data-custom-ingredient-name]");
+            if (!input) {
+                return;
+            }
+
+            renderIngredientSuggestions(input.closest("[data-custom-ingredient-row]"));
+        });
+
+        customDishIngredients.addEventListener("focusout", (event) => {
+            const row = event.target.closest("[data-custom-ingredient-row]");
+            if (!row) {
+                return;
+            }
+
+            window.setTimeout(() => {
+                if (!row.isConnected) {
+                    return;
+                }
+
+                const active = document.activeElement;
+                const input = row.querySelector("[data-custom-ingredient-name]");
+                const activeIsOption = active instanceof Element
+                    && active.closest("[data-custom-ingredient-option]") !== null;
+                if (active === input || activeIsOption) {
+                    return;
+                }
+
+                hideIngredientSuggestions(row);
+            }, 180);
+        });
+
+        customDishIngredients.addEventListener("keydown", (event) => {
+            const input = event.target.closest("[data-custom-ingredient-name]");
+            if (!input) {
+                return;
+            }
+
+            const row = input.closest("[data-custom-ingredient-row]");
+            const list = row?.querySelector("[data-custom-ingredient-suggestions]");
+            if (!row || !list) {
+                return;
+            }
+
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                moveIngredientSuggestion(row, event.key === "ArrowDown" ? 1 : -1);
+                return;
+            }
+
+            if (event.key === "Enter" && !list.hidden) {
+                const options = Array.from(list.querySelectorAll("[data-custom-ingredient-option]"));
+                if (options.length === 0) {
+                    return;
+                }
+
+                event.preventDefault();
+                const activeIndex = Number(row.dataset.activeSuggestion || "-1");
+                selectIngredientSuggestion(row, options[activeIndex >= 0 ? activeIndex : 0]);
+                return;
+            }
+
+            if (event.key === "Escape" && !list.hidden) {
+                event.preventDefault();
+                event.stopPropagation();
+                hideIngredientSuggestions(row);
+                return;
+            }
+
+            if (event.key === "Tab") {
+                hideIngredientSuggestions(row);
+            }
+        });
+
+        customDishIngredients.addEventListener("click", (event) => {
+            const option = event.target.closest("[data-custom-ingredient-option]");
+            if (option) {
+                const row = option.closest("[data-custom-ingredient-row]");
+                selectIngredientSuggestion(row, option);
+                return;
+            }
+
+            const button = event.target.closest("[data-custom-ingredient-remove]");
+            if (!button) {
+                return;
+            }
+
+            const row = button.closest("[data-custom-ingredient-row]");
+            if (!row) {
+                return;
+            }
+
+            if (customDishIngredients.children.length <= 1) {
+                row.querySelector("[data-custom-ingredient-name]").value = "";
+                row.querySelector("[data-custom-ingredient-quantity]").value = "";
+                row.dataset.ingredientId = "0";
+                hideIngredientSuggestions(row);
+                row.querySelector("[data-custom-ingredient-name]").focus();
+                return;
+            }
+
+            row.remove();
+        });
+    }
+
     menuChoiceButtons.forEach((button) => {
         button.addEventListener("click", () => {
             selectMenu(button.dataset.menuChoice);
@@ -2959,6 +4085,32 @@ function bindEvents() {
     cartBackdrop.addEventListener("click", () => closeCart());
 
     cartBody.addEventListener("click", (event) => {
+        const customButton = event.target.closest("[data-custom-action]");
+        if (customButton) {
+            const customDishId = customButton.dataset.customDishId;
+            const action = customButton.dataset.customAction;
+            if (!customDishId) {
+                return;
+            }
+
+            if (action === "increase") {
+                changeCustomDishQuantity(customDishId, 1);
+            } else if (action === "decrease") {
+                changeCustomDishQuantity(customDishId, -1);
+            } else if (action === "remove") {
+                removeCustomDish(customDishId);
+            } else if (action === "edit") {
+                editCustomDish(customDishId);
+                return;
+            }
+
+            const nextButton = cartBody.querySelector(
+                `[data-custom-action="${action}"][data-custom-dish-id="${CSS.escape(customDishId)}"]`
+            );
+            (nextButton || cartClose).focus();
+            return;
+        }
+
         const button = event.target.closest("[data-cart-action]");
         if (!button) {
             return;
@@ -3054,6 +4206,9 @@ function bindEvents() {
         } else if (state.isCheckoutOpen) {
             event.preventDefault();
             closeCheckout();
+        } else if (state.isCustomDishOpen) {
+            event.preventDefault();
+            closeCustomDishPanel();
         } else if (state.isCartOpen) {
             event.preventDefault();
             closeCart();
@@ -3061,6 +4216,11 @@ function bindEvents() {
     });
 
     window.addEventListener("storage", (event) => {
+        if (event.key === CUSTOM_DISHES_STORAGE_KEY) {
+            state.customDishes = loadCustomDishes();
+            updateCartUI();
+            return;
+        }
         if (event.key !== CART_STORAGE_KEY) {
             return;
         }
@@ -3077,6 +4237,7 @@ function bindEvents() {
 
 async function init() {
     state.cart = loadCart();
+    state.customDishes = loadCustomDishes();
     initPhoneInput();
     applyStaticCopy();
 
@@ -3113,7 +4274,8 @@ async function init() {
         // keeps only dish IDs and quantities, so it is never rewritten here.
         const updates = [
             loadSettings(language, { preserveScroll: true }),
-            refreshCatalogAndMenu(language)
+            refreshCatalogAndMenu(language),
+            loadIngredients(language)
         ];
         if (state.activeMenu) {
             updates.push(loadCategories(state.activeMenu, language));
@@ -3136,6 +4298,7 @@ async function init() {
     renderMenuPlaceholder();
     scheduleHashScroll();
     loadCatalog();
+    loadIngredients();
 }
 
 init();

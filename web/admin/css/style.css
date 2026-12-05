@@ -1309,6 +1309,23 @@ body.modal-open {
     border-radius: var(--radius-sm);
 }
 
+.custom-dish-ingredients {
+    display: grid;
+    gap: 5px;
+    overflow-wrap: anywhere;
+}
+
+.custom-dish-ingredient {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 14px;
+}
+
+.custom-dish-ingredient span:last-child {
+    color: var(--text-muted);
+}
+
 .order-total {
     margin-top: 18px;
     color: var(--text-secondary);
@@ -2219,6 +2236,10 @@ body.modal-open {
 
     .dishes-table.compact td.cell-primary {
         padding-bottom: 8px;
+    }
+
+    .dishes-table td .cell-value.custom-dish-ingredients {
+        text-align: left;
     }
 }
 
