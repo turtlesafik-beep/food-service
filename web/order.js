@@ -127,12 +127,13 @@ function hasCyrillic(value) {
 }
 
 // The order response is an immutable snapshot of the values that were stored
-// when the order was placed. Some of those values use the public site's
-// explicit "Russian | Spanish" format, so only the displayed copy is localized
-// here. A lone "|" inside a normal name is not treated as a translation
-// separator: the delimiter must be " | " and the two parts must look like the
-// Russian/Spanish pair used by the site. The response object, the database row
-// and the historical prices stay intact.
+// when the order was placed. Dish and ingredient names are always shown exactly
+// as stored, without RU/ES localization. This helper stays for the remaining
+// localized snapshot copy (descriptions and the selected contact). A lone "|"
+// inside a normal name is not treated as a translation separator: the delimiter
+// must be " | " and the two parts must look like the Russian/Spanish pair used
+// by the site. The response object, the database row and the historical prices
+// stay intact.
 function localizeStoredText(value) {
     const text = String(value ?? "");
     const separator = text.indexOf(" | ");
@@ -494,7 +495,7 @@ function renderOrder(order, token) {
     const items = order.items.map((item) => `
         <tr>
             <td>
-                <div class="order-item-name">${escapeHtml(localizeStoredText(item.dish_name))}</div>
+                <div class="order-item-name">${escapeHtml(item.dish_name)}</div>
                 ${item.description ? `<div class="order-item-description">${escapeHtml(localizeStoredText(item.description))}</div>` : ""}
                 ${item.weight_grams ? `<div class="order-item-weight">${item.weight_grams} ${escapeHtml(orderText("weightGrams"))}</div>` : ""}
             </td>
@@ -528,7 +529,7 @@ function renderOrder(order, token) {
     const legacyPendingSet = new Set(legacyPending);
 
     const sortedIngredients = [...order.ingredients].sort((a, b) =>
-        localizeStoredText(a.name).localeCompare(localizeStoredText(b.name), currentLocale())
+        a.name.localeCompare(b.name, currentLocale())
     );
 
     const ingredients = sortedIngredients.map((ingredient) => {
@@ -539,7 +540,7 @@ function renderOrder(order, token) {
             <li class="shopping-item">
                 <label>
                     <input type="checkbox" data-name="${escapeHtml(ingredient.name)}" data-unit="${escapeHtml(ingredient.unit)}" ${isChecked ? "checked" : ""}>
-                    <span class="shopping-name">${escapeHtml(localizeStoredText(ingredient.name))}</span>
+                    <span class="shopping-name">${escapeHtml(ingredient.name)}</span>
                     <span class="shopping-quantity">${formatQuantity(ingredient.quantity)} ${unitLabel(ingredient.unit)}</span>
                 </label>
             </li>
