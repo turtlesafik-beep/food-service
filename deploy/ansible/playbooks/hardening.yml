@@ -7,6 +7,8 @@
 
   roles:
     - common
+    - role: swap
+      tags: [swap]
     - security
     - docker
     - security_check

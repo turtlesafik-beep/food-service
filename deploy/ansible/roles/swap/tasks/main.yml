@@ -1,0 +1,126 @@
+---
+# Настройка SWAP-файла и vm.swappiness.
+#
+# Роль безопасна для повторных запусков:
+#   * существующий файл ожидаемого размера не пересоздаётся;
+#   * mkswap выполняется только для только что созданного файла;
+#   * повторное добавление записи в /etc/fstab не создаёт дубликатов;
+#   * уже активный swap повторно не включается.
+
+- name: Validate SWAP configuration
+  ansible.builtin.assert:
+    that:
+      - swap_file_path | default('') | length > 0
+      - swap_file_size_mb | int > 0
+      - swap_swappiness | int >= 0
+      - swap_swappiness | int <= 100
+    fail_msg: "Некорректные параметры SWAP в роли swap."
+    quiet: true
+
+- name: Check whether swap file already exists
+  ansible.builtin.stat:
+    path: "{{ swap_file_path }}"
+  register: swap_file_stat
+
+- name: Refuse to modify an existing swap file of a different size
+  ansible.builtin.assert:
+    that:
+      - swap_file_stat.stat.size == (swap_file_size_mb | int * 1024 * 1024)
+    fail_msg: >-
+      Файл {{ swap_file_path }} уже существует, но его размер
+      ({{ swap_file_stat.stat.size }} байт) не совпадает с ожидаемым
+      ({{ swap_file_size_mb | int * 1024 * 1024 }} байт).
+      Роль не изменяет существующий файл. Проверьте его вручную.
+    quiet: true
+  when: swap_file_stat.stat.exists
+
+- name: Create swap file
+  ansible.builtin.command:
+    cmd: "fallocate -l {{ swap_file_size_mb }}M {{ swap_file_path }}"
+    creates: "{{ swap_file_path }}"
+  register: swap_file_create
+
+- name: Set swap file permissions
+  ansible.builtin.file:
+    path: "{{ swap_file_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  # В check-mode файл ещё реально не создан, поэтому пропускаем задачу.
+  when: swap_file_stat.stat.exists or not ansible_check_mode
+
+- name: Initialize newly created swap file
+  ansible.builtin.command:
+    cmd: "mkswap {{ swap_file_path }}"
+  when: swap_file_create.changed | bool
+
+- name: Read currently active swap devices
+  ansible.builtin.command:
+    cmd: swapon --show=NAME --noheadings
+  register: swap_active_devices
+  changed_when: false
+  check_mode: false
+
+- name: Activate swap file
+  ansible.builtin.command:
+    cmd: "swapon {{ swap_file_path }}"
+  when: swap_file_path not in swap_active_devices.stdout.split()
+
+- name: Persist swap file in /etc/fstab
+  ansible.posix.mount:
+    path: none
+    src: "{{ swap_file_path }}"
+    fstype: swap
+    opts: sw
+    dump: "0"
+    passno: "0"
+    state: present
+  register: swap_fstab
+
+- name: Reload systemd after fstab update
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: swap_fstab.changed | bool
+
+- name: Set vm.swappiness
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ swap_swappiness }}"
+    sysctl_file: "{{ swap_sysctl_file }}"
+    sysctl_set: true
+    state: present
+    reload: true
+
+- name: Verify active swap
+  ansible.builtin.command:
+    cmd: swapon --show=NAME --noheadings
+  register: swap_verify
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Assert swap file is active
+  ansible.builtin.assert:
+    that:
+      - swap_file_path in swap_verify.stdout.split()
+    fail_msg: "Swap-файл {{ swap_file_path }} не активен."
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Verify vm.swappiness
+  ansible.builtin.command:
+    cmd: sysctl -n vm.swappiness
+  register: swap_swappiness_check
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Assert vm.swappiness value
+  ansible.builtin.assert:
+    that:
+      - swap_swappiness_check.stdout | trim == swap_swappiness | string
+    fail_msg: >-
+      vm.swappiness имеет значение {{ swap_swappiness_check.stdout | trim }},
+      ожидалось {{ swap_swappiness }}.
+    quiet: true
+  when: not ansible_check_mode
