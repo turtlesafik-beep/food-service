@@ -648,6 +648,77 @@ function toast(message, type = "info") {
     }, 3800);
 }
 
+// Показывает то же изображение крупнее, не запрашивая новую копию с сервера:
+// используется уже загруженный URL миниатюры, поэтому нагрузка не растёт.
+function openPhotoLightbox(src, alt = "") {
+    const photoURL = String(src || "").trim();
+    if (!photoURL) {
+        return;
+    }
+
+    const previousFocus = document.activeElement;
+
+    const overlay = document.createElement("div");
+    overlay.className = "photo-lightbox";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Просмотр фотографии");
+
+    const figure = document.createElement("figure");
+    figure.className = "photo-lightbox-figure";
+
+    const image = document.createElement("img");
+    image.className = "photo-lightbox-image";
+    image.src = photoURL;
+    image.alt = alt || "Фотография блюда";
+
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "photo-lightbox-close";
+    closeButton.setAttribute("aria-label", "Закрыть");
+    closeButton.textContent = "×";
+
+    figure.appendChild(image);
+    overlay.appendChild(figure);
+    overlay.appendChild(closeButton);
+    document.body.appendChild(overlay);
+    document.body.classList.add("modal-open");
+
+    const close = () => {
+        overlay.remove();
+        document.removeEventListener("keydown", onKeyDown, true);
+        if (!document.querySelector(".modal-overlay, .photo-lightbox")) {
+            document.body.classList.remove("modal-open");
+        }
+        if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+            previousFocus.focus({ preventScroll: true });
+        }
+    };
+
+    const onKeyDown = (event) => {
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+        }
+    };
+
+    document.addEventListener("keydown", onKeyDown, true);
+
+    overlay.addEventListener("click", (event) => {
+        if (event.target === overlay || event.target.closest(".photo-lightbox-close")) {
+            close();
+        }
+    });
+
+    image.addEventListener("error", () => {
+        toast("Не удалось открыть фотографию", "error");
+        close();
+    }, { once: true });
+
+    closeButton.focus({ preventScroll: true });
+}
+
 function openModal({ title, body, submitLabel = "Сохранить", onSubmit = null, wide = false, footer = "" }) {
     closeModal();
 
@@ -921,6 +992,26 @@ function renderDishesTable() {
             image.closest(".dish-list-photo")?.classList.remove("has-image");
             image.remove();
         }, { once: true });
+    });
+
+    tbody.querySelectorAll(".dish-list-photo.has-image").forEach((photo) => {
+        const image = photo.querySelector("img");
+        if (!image) {
+            return;
+        }
+
+        const openPhoto = () => openPhotoLightbox(image.getAttribute("src"), image.alt);
+
+        photo.setAttribute("role", "button");
+        photo.tabIndex = 0;
+        photo.setAttribute("aria-label", "Открыть фотографию блюда крупнее");
+        photo.addEventListener("click", openPhoto);
+        photo.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                openPhoto();
+            }
+        });
     });
 }
 

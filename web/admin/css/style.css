@@ -719,17 +719,17 @@ select:focus-visible {
 
 .dish-list-photo {
     position: relative;
-    flex: 0 0 44px;
-    width: 44px;
-    height: 44px;
+    flex: 0 0 56px;
+    width: 56px;
+    height: 56px;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
     border: 1px solid var(--border-subtle);
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--surface-2);
-    font-size: 20px;
+    font-size: 24px;
     line-height: 1;
 }
 
@@ -747,6 +747,15 @@ select:focus-visible {
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+.dish-list-photo.has-image {
+    cursor: zoom-in;
+}
+
+.dish-list-photo.has-image:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 .muted {
@@ -968,6 +977,87 @@ body.modal-open {
 
 .modal-error[hidden] {
     display: none;
+}
+
+/* ---------- Photo lightbox ---------- */
+
+.photo-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    background: var(--modal-overlay-bg);
+    backdrop-filter: blur(6px);
+}
+
+.photo-lightbox-figure {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: min(92vw, 1400px);
+    max-height: 86vh;
+    margin: 0;
+}
+
+.photo-lightbox-image {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 86vh;
+    object-fit: contain;
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow-modal);
+}
+
+.photo-lightbox-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: var(--shadow-toast);
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.photo-lightbox-close:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent-border);
+}
+
+@media (max-width: 600px) {
+    .photo-lightbox {
+        padding: 12px;
+    }
+
+    .photo-lightbox-figure,
+    .photo-lightbox-image {
+        max-height: 82vh;
+        max-height: 82dvh;
+    }
+
+    .photo-lightbox-close {
+        top: 10px;
+        right: 10px;
+        width: 44px;
+        height: 44px;
+        font-size: 24px;
+    }
 }
 
 /* ---------- Forms ---------- */
@@ -2145,11 +2235,11 @@ body.modal-open {
     }
 
     .dishes-table .dish-list-photo {
-        flex-basis: 40px;
-        width: 40px;
-        height: 40px;
-        border-radius: 8px;
-        font-size: 18px;
+        flex-basis: 48px;
+        width: 48px;
+        height: 48px;
+        border-radius: 9px;
+        font-size: 21px;
     }
 
     .dishes-table .dish-list-copy .muted.small {
