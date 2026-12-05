@@ -305,6 +305,9 @@ func (s *Service) extractAndValidate(
 	if err := validateCoverageCopy(archiveManifest.CoverageCopy); err != nil {
 		return nil, err
 	}
+	if err := validateSiteSettings(archiveManifest.SiteSettings); err != nil {
+		return nil, err
+	}
 
 	if err := s.validateDatabaseFile(ctx, dbPath, photos, galleryPhotos, archiveManifest); err != nil {
 		return nil, err
@@ -512,6 +515,30 @@ func validateCoverageCopy(coverageCopy *settings.CoverageCopyOverrides) error {
 	}
 	if err := settings.ValidateCoverageCopyOverrides(*coverageCopy); err != nil {
 		return fmt.Errorf("%w: некорректный текст приветственного блока страницы зон работы: %v", ErrBadArchive, err)
+	}
+	return nil
+}
+
+// validateSiteSettings accepts a missing object for archives created before
+// global storefront settings were archived. When the object is present, the
+// same validation rules as the settings editor apply, so a hand-edited archive
+// cannot inject unsupported values.
+func validateSiteSettings(value *siteSettingsInfo) error {
+	if value == nil {
+		return nil
+	}
+	if value.ShowPrices == nil || value.Currency == nil || value.BrandName == nil {
+		return fmt.Errorf("%w: неполные глобальные настройки сайта", ErrBadArchive)
+	}
+	if !settings.IsValidCurrency(*value.Currency) {
+		return fmt.Errorf("%w: неверная валюта в настройках сайта", ErrBadArchive)
+	}
+	if value.CoverageConfigured {
+		if _, err := settings.NormalizeCoverageZones(value.CoverageZones); err != nil {
+			return fmt.Errorf("%w: некорректные зоны обслуживания: %v", ErrBadArchive, err)
+		}
+	} else if len(value.CoverageZones) > 0 {
+		return fmt.Errorf("%w: зоны обслуживания без флага конфигурации", ErrBadArchive)
 	}
 	return nil
 }

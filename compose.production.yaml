@@ -52,3 +52,8 @@ services:
     volumes:
       - "${FOOD_SERVICE_LETSENCRYPT_DIR:?FOOD_SERVICE_LETSENCRYPT_DIR is not set}:/etc/letsencrypt"
       - "${FOOD_SERVICE_CERTBOT_WEBROOT:?FOOD_SERVICE_CERTBOT_WEBROOT is not set}:/var/www/certbot"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"

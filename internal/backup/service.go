@@ -550,6 +550,11 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		return nil, err
 	}
 
+	siteSettings, err := s.siteSettingsForBackup(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	counts, fingerprint, version, err := s.inspectSnapshot(ctx, dbPath)
 	if err != nil {
 		return nil, err
@@ -596,6 +601,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		HeroCopy:     heroCopy,
 		GalleryCopy:  galleryCopy,
 		CoverageCopy: coverageCopy,
+		SiteSettings: siteSettings,
 	}
 
 	success = true
@@ -728,6 +734,44 @@ func (s *Service) galleryCopyForBackup(ctx context.Context) (*settings.GalleryCo
 		return nil, nil
 	}
 	return &overrides, nil
+}
+
+// siteSettingsForBackup archives the global storefront values that are not
+// represented by the other manifest blocks. It mirrors the values the public
+// settings endpoint uses, so a restore into a fresh installation can recreate
+// the same storefront without changing any business data.
+func (s *Service) siteSettingsForBackup(ctx context.Context) (*siteSettingsInfo, error) {
+	var (
+		showPrices   int
+		currency     string
+		brandName    string
+		coverageJSON string
+	)
+
+	err := s.cfg.DB.QueryRowContext(ctx, `
+		SELECT show_prices, currency, brand_name, coverage_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&showPrices, &currency, &brandName, &coverageJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read site settings for backup: %w", err)
+	}
+
+	showPricesValue := showPrices != 0
+	currencyValue := settings.NormalizeCurrency(currency)
+	brandNameValue := settings.NormalizeBrandName(brandName)
+	coverageZones := settings.ParseCoverageZones(coverageJSON)
+
+	return &siteSettingsInfo{
+		ShowPrices:         &showPricesValue,
+		Currency:           &currencyValue,
+		BrandName:          &brandNameValue,
+		CoverageConfigured: coverageZones != nil,
+		CoverageZones:      coverageZones,
+	}, nil
 }
 
 // coverageCopyForBackup archives only the administrator layer of the coverage

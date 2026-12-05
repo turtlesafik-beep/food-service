@@ -683,6 +683,19 @@ func TestValidateOrderRequestEnforcesLimits(t *testing.T) {
 			wantErr: ErrCustomerNameTooLong,
 		},
 		{
+			name: "comment at limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Comment = strings.Repeat("я", MaxCommentLength)
+			},
+		},
+		{
+			name: "comment over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Comment = strings.Repeat("я", MaxCommentLength+1)
+			},
+			wantErr: ErrCommentTooLong,
+		},
+		{
 			name: "items at limit",
 			mutate: func(request *CreateOrderRequest) {
 				request.Items = items(MaxOrderItems)
@@ -737,6 +750,13 @@ func TestCreateOrderRejectsLimitsBeforeWriting(t *testing.T) {
 				request.CustomerName = strings.Repeat("я", MaxCustomerNameLength+1)
 			},
 			wantErr: ErrCustomerNameTooLong,
+		},
+		{
+			name: "comment over limit",
+			mutate: func(request *CreateOrderRequest) {
+				request.Comment = strings.Repeat("я", MaxCommentLength+1)
+			},
+			wantErr: ErrCommentTooLong,
 		},
 		{
 			name: "items over limit",

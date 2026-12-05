@@ -475,6 +475,197 @@ func TestRestoreRoundTripClearsOutboxAndAllowsNewOrders(t *testing.T) {
 	}
 }
 
+func TestBackupAndRestoreIncludesGlobalSiteSettings(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	if _, err := env.db.Exec(`
+		UPDATE site_settings
+		SET show_prices = 0,
+		    currency = 'USD',
+		    brand_name = 'Шеф на кухне',
+		    coverage_json = '["palermo","belgrano"]'
+		WHERE id = 1
+	`); err != nil {
+		t.Fatalf("update site settings: %v", err)
+	}
+
+	archive := buildArchive(t, env.service)
+
+	var archived manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &archived); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if archived.SiteSettings == nil {
+		t.Fatal("manifest has no global site settings")
+	}
+	if archived.SiteSettings.ShowPrices == nil || *archived.SiteSettings.ShowPrices {
+		t.Fatalf("archived show_prices = %#v, want false", archived.SiteSettings.ShowPrices)
+	}
+	if archived.SiteSettings.Currency == nil || *archived.SiteSettings.Currency != "USD" {
+		t.Fatalf("archived currency = %#v, want USD", archived.SiteSettings.Currency)
+	}
+	if archived.SiteSettings.BrandName == nil || *archived.SiteSettings.BrandName != "Шеф на кухне" {
+		t.Fatalf("archived brand name = %#v", archived.SiteSettings.BrandName)
+	}
+	if !archived.SiteSettings.CoverageConfigured {
+		t.Fatal("archived coverage should be marked as configured")
+	}
+	if !reflect.DeepEqual(archived.SiteSettings.CoverageZones, []string{"palermo", "belgrano"}) {
+		t.Fatalf("archived coverage zones = %#v", archived.SiteSettings.CoverageZones)
+	}
+
+	// Simulate a fresh installation that still has only schema defaults.
+	if _, err := env.db.Exec(`
+		UPDATE site_settings
+		SET show_prices = 1,
+		    currency = 'RUB',
+		    brand_name = ?,
+		    coverage_json = ''
+		WHERE id = 1
+	`, settings.DefaultBrandName); err != nil {
+		t.Fatalf("reset site settings to defaults: %v", err)
+	}
+
+	applyArchive(t, env, archive)
+
+	var (
+		showPrices   int
+		currency     string
+		brandName    string
+		coverageJSON string
+	)
+	if err := env.db.QueryRow(`
+		SELECT show_prices, currency, brand_name, coverage_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&showPrices, &currency, &brandName, &coverageJSON); err != nil {
+		t.Fatalf("read restored site settings: %v", err)
+	}
+	if showPrices != 0 || currency != "USD" {
+		t.Fatalf("restored display settings = show %d, currency %q", showPrices, currency)
+	}
+	if brandName != "Шеф на кухне" {
+		t.Fatalf("restored brand name = %q", brandName)
+	}
+	if zones := settings.ParseCoverageZones(coverageJSON); !reflect.DeepEqual(zones, []string{"palermo", "belgrano"}) {
+		t.Fatalf("restored coverage zones = %#v", zones)
+	}
+}
+
+func TestRestoreKeepsCustomizedGlobalSiteSettings(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	if _, err := env.db.Exec(`
+		UPDATE site_settings
+		SET show_prices = 0,
+		    currency = 'USD',
+		    brand_name = 'Архивный бренд',
+		    coverage_json = '["palermo"]'
+		WHERE id = 1
+	`); err != nil {
+		t.Fatalf("update archived site settings: %v", err)
+	}
+	archive := buildArchive(t, env.service)
+
+	// The live site was customised differently after the archive was created.
+	if _, err := env.db.Exec(`
+		UPDATE site_settings
+		SET show_prices = 1,
+		    currency = 'ARS',
+		    brand_name = 'Текущий бренд',
+		    coverage_json = '["belgrano"]'
+		WHERE id = 1
+	`); err != nil {
+		t.Fatalf("update current site settings: %v", err)
+	}
+
+	applyArchive(t, env, archive)
+
+	var (
+		showPrices   int
+		currency     string
+		brandName    string
+		coverageJSON string
+	)
+	if err := env.db.QueryRow(`
+		SELECT show_prices, currency, brand_name, coverage_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&showPrices, &currency, &brandName, &coverageJSON); err != nil {
+		t.Fatalf("read site settings after restore: %v", err)
+	}
+	if showPrices != 1 || currency != "ARS" {
+		t.Fatalf("customized display settings were overwritten: show %d, currency %q", showPrices, currency)
+	}
+	if brandName != "Текущий бренд" {
+		t.Fatalf("customized brand name was overwritten: %q", brandName)
+	}
+	if zones := settings.ParseCoverageZones(coverageJSON); !reflect.DeepEqual(zones, []string{"belgrano"}) {
+		t.Fatalf("customized coverage zones were overwritten: %#v", zones)
+	}
+}
+
+func TestRestoreOldArchiveWithoutSiteSettingsKeepsCurrentSettings(t *testing.T) {
+	env := newTestEnv(t, 0)
+	seedData(t, env, "photo.jpg")
+	writePhoto(t, env.uploadDir, "photo.jpg", []byte("jpeg-data"))
+
+	archive := buildArchive(t, env.service)
+
+	// Simulate an archive created before global settings were added to the
+	// manifest.
+	var manifestValue manifest
+	if err := json.Unmarshal(readArchiveEntry(t, archive, "manifest.json"), &manifestValue); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	manifestValue.SiteSettings = nil
+	manifestData, err := json.Marshal(manifestValue)
+	if err != nil {
+		t.Fatalf("encode old manifest: %v", err)
+	}
+	archive = rewriteZip(t, archive, map[string][]byte{"manifest.json": manifestData}, nil)
+
+	if _, err := env.db.Exec(`
+		UPDATE site_settings
+		SET show_prices = 0,
+		    currency = 'ARS',
+		    brand_name = 'Текущий бренд',
+		    coverage_json = '["belgrano"]'
+		WHERE id = 1
+	`); err != nil {
+		t.Fatalf("update current site settings: %v", err)
+	}
+
+	applyArchive(t, env, archive)
+
+	var (
+		showPrices   int
+		currency     string
+		brandName    string
+		coverageJSON string
+	)
+	if err := env.db.QueryRow(`
+		SELECT show_prices, currency, brand_name, coverage_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&showPrices, &currency, &brandName, &coverageJSON); err != nil {
+		t.Fatalf("read site settings after old restore: %v", err)
+	}
+	if showPrices != 0 || currency != "ARS" {
+		t.Fatalf("old archive changed display settings: show %d, currency %q", showPrices, currency)
+	}
+	if brandName != "Текущий бренд" {
+		t.Fatalf("old archive changed brand name: %q", brandName)
+	}
+	if zones := settings.ParseCoverageZones(coverageJSON); !reflect.DeepEqual(zones, []string{"belgrano"}) {
+		t.Fatalf("old archive changed coverage zones: %#v", zones)
+	}
+}
+
 func TestBackupAndRestoreIncludesSiteLogo(t *testing.T) {
 	env := newTestEnv(t, 0)
 	seedData(t, env, "photo.jpg")
@@ -1100,6 +1291,7 @@ func TestRecoverAfterCommitBeforeJournalCleanup(t *testing.T) {
 		session.Manifest.HeroCopy,
 		session.Manifest.GalleryCopy,
 		session.Manifest.CoverageCopy,
+		session.Manifest.SiteSettings,
 	); err != nil {
 		t.Fatalf("commit database: %v", err)
 	}

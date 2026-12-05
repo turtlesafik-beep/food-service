@@ -7,6 +7,7 @@ const (
 	MaxOrderItems         = 500
 	MaxItemQuantity       = 1000
 	MaxCustomerNameLength = 100
+	MaxCommentLength      = 1000
 
 	// Customer-authored dishes are optional and independent from the catalog.
 	// Their limits are deliberately smaller because they are typed by hand.

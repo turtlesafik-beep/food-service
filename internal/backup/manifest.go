@@ -47,6 +47,24 @@ type manifest struct {
 	// A nil value (including archives created before this field existed)
 	// restores the code defaults.
 	CoverageCopy *settings.CoverageCopyOverrides `json:"coverage_copy,omitempty"`
+	// SiteSettings carries the global storefront settings that are not part of
+	// the database snapshot. It is optional so archives created before this
+	// field existed stay valid: a nil value keeps the live settings unchanged.
+	SiteSettings *siteSettingsInfo `json:"site_settings,omitempty"`
+}
+
+// siteSettingsInfo archives the global site_settings values that are not
+// already represented by the branding, contacts, hero, gallery and coverage
+// copy blocks above. Pointers and the explicit coverage flag let restore tell
+// an absent value (old archive) from a real zero value.
+type siteSettingsInfo struct {
+	ShowPrices *bool   `json:"show_prices,omitempty"`
+	Currency   *string `json:"currency,omitempty"`
+	BrandName  *string `json:"brand_name,omitempty"`
+	// CoverageConfigured distinguishes the "not configured yet" state (all
+	// zones served) from an explicitly empty list (no zones served).
+	CoverageConfigured bool     `json:"coverage_configured"`
+	CoverageZones      []string `json:"coverage_zones,omitempty"`
 }
 
 // brandingInfo carries the site logo and home page photo settings with their

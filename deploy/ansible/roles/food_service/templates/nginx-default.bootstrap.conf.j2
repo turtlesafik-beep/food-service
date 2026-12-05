@@ -1,5 +1,7 @@
 # Временная HTTP-only конфигурация для первоначального выпуска сертификата.
 # Файл создаётся Ansible из шаблона. Домен берётся из deploy/config.yml.
+server_tokens off;
+
 server {
     listen 80;
     server_name {{ food_service_domain }};

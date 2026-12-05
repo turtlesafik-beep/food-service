@@ -98,6 +98,10 @@ func validateOrderRequest(request CreateOrderRequest) error {
 		return ErrCustomerNameTooLong
 	}
 
+	if utf8.RuneCountInString(request.Comment) > MaxCommentLength {
+		return ErrCommentTooLong
+	}
+
 	if request.CustomerPhone == "" {
 		return fmt.Errorf("customer phone is required")
 	}

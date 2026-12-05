@@ -271,6 +271,7 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		session.Manifest.HeroCopy,
 		session.Manifest.GalleryCopy,
 		session.Manifest.CoverageCopy,
+		session.Manifest.SiteSettings,
 	); err != nil {
 		if errors.Is(err, errRestoreCommitUnknown) {
 			gateHeld = false
@@ -385,6 +386,7 @@ func (s *Service) replaceDatabase(
 	heroCopy *settings.HeroCopyOverrides,
 	galleryCopy *settings.GalleryCopyOverrides,
 	coverageCopy *settings.CoverageCopyOverrides,
+	siteSettings *siteSettingsInfo,
 ) error {
 	db, err := sql.Open("sqlite", database.DSN(s.cfg.DBPath))
 	if err != nil {
@@ -497,6 +499,10 @@ func (s *Service) replaceDatabase(
 		return err
 	}
 
+	if err := s.restoreSiteSettings(ctx, conn, siteSettings); err != nil {
+		return err
+	}
+
 	if _, err := conn.ExecContext(ctx, `
 		INSERT INTO main.restore_state (id, restore_id, applied_at)
 		VALUES (1, ?, CURRENT_TIMESTAMP)
@@ -553,6 +559,100 @@ func restoreStateApplied(ctx context.Context, dbPath, operationID string) (bool,
 		return false, err
 	}
 	return applied == operationID, nil
+}
+
+// restoreSiteSettings restores the global storefront values that are not
+// carried by the dedicated branding, contacts and copy blocks. Archives created
+// before this block existed have no value and keep the live settings exactly as
+// before.
+//
+// To keep same-server restores safe, a value is applied only while the live
+// setting is still at its factory default. Settings the administrator changed
+// after the backup therefore survive a restore, while a fresh installation can
+// rebuild the archived storefront after a disaster.
+func (s *Service) restoreSiteSettings(
+	ctx context.Context,
+	conn *sql.Conn,
+	snapshot *siteSettingsInfo,
+) error {
+	if snapshot == nil {
+		return nil
+	}
+
+	var (
+		currentShowPrices   int
+		currentCurrency     string
+		currentBrandName    string
+		currentCoverageJSON string
+	)
+	err := conn.QueryRowContext(ctx, `
+		SELECT show_prices, currency, brand_name, coverage_json
+		FROM main.site_settings
+		WHERE id = 1
+	`).Scan(
+		&currentShowPrices,
+		&currentCurrency,
+		&currentBrandName,
+		&currentCoverageJSON,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read live site settings before restore: %w", err)
+	}
+
+	sets := make([]string, 0, 4)
+	args := make([]any, 0, 4)
+
+	// Price visibility and currency form one display pair. Apply the archived
+	// pair only when both live values still match the installation defaults.
+	if currentShowPrices != 0 && settings.NormalizeCurrency(currentCurrency) == settings.DefaultCurrency {
+		if snapshot.ShowPrices != nil {
+			value := 0
+			if *snapshot.ShowPrices {
+				value = 1
+			}
+			sets = append(sets, "show_prices = ?")
+			args = append(args, value)
+		}
+		if snapshot.Currency != nil {
+			sets = append(sets, "currency = ?")
+			args = append(args, settings.NormalizeCurrency(*snapshot.Currency))
+		}
+	}
+
+	if settings.NormalizeBrandName(currentBrandName) == settings.DefaultBrandName &&
+		snapshot.BrandName != nil {
+		sets = append(sets, "brand_name = ?")
+		args = append(args, settings.NormalizeBrandName(*snapshot.BrandName))
+	}
+
+	// An empty column means "not configured yet" (all zones served). Preserve
+	// a configured list, including an explicitly empty one, exactly as before.
+	if strings.TrimSpace(currentCoverageJSON) == "" && snapshot.CoverageConfigured {
+		zones, err := settings.NormalizeCoverageZones(snapshot.CoverageZones)
+		if err != nil {
+			return fmt.Errorf("restore coverage zones: %w", err)
+		}
+		encoded, err := settings.MarshalCoverageZones(zones)
+		if err != nil {
+			return fmt.Errorf("encode restored coverage zones: %w", err)
+		}
+		sets = append(sets, "coverage_json = ?")
+		args = append(args, encoded)
+	}
+
+	if len(sets) == 0 {
+		return nil
+	}
+
+	sets = append(sets, "updated_at = CURRENT_TIMESTAMP")
+	query := "UPDATE main.site_settings SET " + strings.Join(sets, ", ") + " WHERE id = 1"
+	if _, err := conn.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("restore global site settings: %w", err)
+	}
+	return nil
 }
 
 // restoreBranding updates only the logo and home page photo fields of the
