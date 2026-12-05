@@ -4877,8 +4877,8 @@ function renderSettingsPageContent(settings) {
                             Нажатие на контакт копирует его значение в буфер обмена.
                             QR-код для отмеченных записей строится из значения контакта
                             и показывается только на широких экранах.
-                            Отметьте один контакт галочкой «В уведомлении о заказе» —
-                            он появится на странице подтверждения заказа. Если ни один
+                            Отметьте до двух контактов галочкой «В уведомлении о заказе» —
+                            они появятся на странице подтверждения заказа. Если ни один
                             контакт не отмечен, уведомление не показывается.
                             Порядок записей сохраняется.
                         </p>
@@ -5051,6 +5051,7 @@ function renderSettingsPageContent(settings) {
     const contactsListEditor = pageContent.querySelector("#settings-contacts-list");
     const contactsEmpty = pageContent.querySelector("#settings-contacts-empty");
     const contactAddButton = pageContent.querySelector("#settings-contact-add");
+    const maxOrderNoticeContacts = 2;
     let contactDraft = Array.isArray(settings.contacts)
         ? settings.contacts.map((contact) => ({
             name: String(contact?.name ?? ""),
@@ -5187,18 +5188,24 @@ function renderSettingsPageContent(settings) {
                 ? "orderNotice"
                 : fieldName;
 
-        // Only one contact can feed the order notification, so checking a row
-        // clears every other mark without rerendering and losing focus.
+        // Up to two contacts can feed the order notification. Checking a third
+        // row is refused with a toast; unchecking is always allowed.
         if (field === "orderNotice") {
             const checked = input.checked;
-            contactDraft.forEach((item, itemIndex) => {
-                item.orderNotice = itemIndex === index ? checked : false;
-            });
-            contactsListEditor
-                .querySelectorAll('[data-contact-field="order_notice"]')
-                .forEach((checkbox, checkboxIndex) => {
-                    checkbox.checked = checkboxIndex === index ? checked : false;
-                });
+            if (checked) {
+                const selectedElsewhere = contactDraft.reduce(
+                    (count, item, itemIndex) => (
+                        count + (itemIndex !== index && item.orderNotice ? 1 : 0)
+                    ),
+                    0
+                );
+                if (selectedElsewhere >= maxOrderNoticeContacts) {
+                    input.checked = false;
+                    toast("В уведомлении о заказе можно отметить не больше двух контактов.", "error");
+                    return;
+                }
+            }
+            contactDraft[index].orderNotice = checked;
             return;
         }
 

@@ -656,24 +656,26 @@ func TestContactShowQRDefaultsToFalseAndPersists(t *testing.T) {
 	}
 }
 
-func TestOrderNoticeContactIsKeptOnOneContactAndPersists(t *testing.T) {
+func TestOrderNoticeIsKeptOnTwoContactsAndPersists(t *testing.T) {
 	service := newTestService(t)
 
 	contacts := []Contact{
 		{Name: "Instagram", Value: "https://instagram.com/example"},
 		{Name: "Телефон", Value: "+5491112345678", OrderNotice: true},
 		{Name: "Email", Value: "example@mail.com", OrderNotice: true},
+		{Name: "WhatsApp", Value: "https://wa.me/5491112345678", OrderNotice: true},
 	}
 	value, err := service.Update(UpdateInput{Contacts: &contacts})
 	if err != nil {
 		t.Fatalf("save contacts with order notice: %v", err)
 	}
 
-	if len(value.Contacts) != 3 {
-		t.Fatalf("saved contacts = %#v, want three entries", value.Contacts)
+	if len(value.Contacts) != 4 {
+		t.Fatalf("saved contacts = %#v, want four entries", value.Contacts)
 	}
-	if value.Contacts[0].OrderNotice || !value.Contacts[1].OrderNotice || value.Contacts[2].OrderNotice {
-		t.Errorf("order notice flags = %#v, want only the first marked contact", value.Contacts)
+	if value.Contacts[0].OrderNotice || !value.Contacts[1].OrderNotice ||
+		!value.Contacts[2].OrderNotice || value.Contacts[3].OrderNotice {
+		t.Errorf("order notice flags = %#v, want the first two marked contacts", value.Contacts)
 	}
 
 	// A fresh service instance reads the selection back from SQLite.
@@ -682,19 +684,25 @@ func TestOrderNoticeContactIsKeptOnOneContactAndPersists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload contacts: %v", err)
 	}
-	if len(reloaded.Contacts) != 3 || !reloaded.Contacts[1].OrderNotice ||
-		reloaded.Contacts[0].OrderNotice || reloaded.Contacts[2].OrderNotice {
-		t.Fatalf("reloaded contacts = %#v, want the order notice on Телефон", reloaded.Contacts)
+	if len(reloaded.Contacts) != 4 ||
+		reloaded.Contacts[0].OrderNotice || !reloaded.Contacts[1].OrderNotice ||
+		!reloaded.Contacts[2].OrderNotice || reloaded.Contacts[3].OrderNotice {
+		t.Fatalf("reloaded contacts = %#v, want order notices on Телефон and Email", reloaded.Contacts)
 	}
 
-	// Moving the selected row keeps the mark attached to the contact itself.
-	reordered := []Contact{reloaded.Contacts[1], reloaded.Contacts[0], reloaded.Contacts[2]}
+	// Moving the selected rows keeps the marks attached to the contacts.
+	reordered := []Contact{
+		reloaded.Contacts[1], reloaded.Contacts[0],
+		reloaded.Contacts[2], reloaded.Contacts[3],
+	}
 	value, err = service.Update(UpdateInput{Contacts: &reordered})
 	if err != nil {
 		t.Fatalf("reorder contacts: %v", err)
 	}
-	if !value.Contacts[0].OrderNotice || value.Contacts[0].Name != "Телефон" {
-		t.Errorf("reordered contacts = %#v, want the mark to follow its contact", value.Contacts)
+	if !value.Contacts[0].OrderNotice || value.Contacts[0].Name != "Телефон" ||
+		value.Contacts[1].OrderNotice || !value.Contacts[2].OrderNotice ||
+		value.Contacts[3].OrderNotice {
+		t.Errorf("reordered contacts = %#v, want the marks to follow their contacts", value.Contacts)
 	}
 
 	// An unrelated settings update must not lose the selection.
@@ -703,7 +711,8 @@ func TestOrderNoticeContactIsKeptOnOneContactAndPersists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update brand name: %v", err)
 	}
-	if len(value.Contacts) != 3 || !value.Contacts[0].OrderNotice {
+	if len(value.Contacts) != 4 || !value.Contacts[0].OrderNotice ||
+		!value.Contacts[2].OrderNotice {
 		t.Errorf("contacts after unrelated update = %#v", value.Contacts)
 	}
 

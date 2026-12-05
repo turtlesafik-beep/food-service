@@ -129,6 +129,12 @@
     min-width: 0;
 }
 
+.order-contact-notice-contacts {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+}
+
 .order-contact-notice h2 {
     margin: 0;
     font-family: var(--font-display);

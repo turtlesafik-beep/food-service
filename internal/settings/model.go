@@ -16,6 +16,10 @@ const (
 	// never grow without limit. The admin editor follows the same limit.
 	MaxContacts = 50
 
+	// MaxOrderNoticeContacts bounds how many contacts appear in the order
+	// confirmation notice. The admin editor enforces the same limit.
+	MaxOrderNoticeContacts = 2
+
 	MaxContactNameLength  = 120
 	MaxContactValueLength = 500
 
@@ -77,10 +81,10 @@ const MaxCoverageZoneIDLength = 80
 // ShowQR is optional: older rows and archives without the field decode to
 // false, which keeps every existing contact unchanged.
 //
-// OrderNotice marks the single contact shown in the notification on the order
+// OrderNotice marks a contact shown in the notification on the order
 // confirmation page. It lives on the contact itself so selecting it does not
-// need a second settings store; at most one contact may carry the mark, and no
-// mark means the notification is hidden.
+// need a second settings store; up to MaxOrderNoticeContacts contacts may
+// carry the mark, and no mark means the notification is hidden.
 type Contact struct {
 	Name        string `json:"name"`
 	Value       string `json:"value"`
@@ -160,7 +164,7 @@ func NormalizeBrandName(name string) string {
 // where only one of the two values was filled in.
 func NormalizeContacts(input []Contact) ([]Contact, error) {
 	contacts := make([]Contact, 0, len(input))
-	noticeSelected := false
+	noticeSelected := 0
 	for _, item := range input {
 		name := strings.TrimSpace(item.Name)
 		value := strings.TrimSpace(item.Value)
@@ -168,12 +172,12 @@ func NormalizeContacts(input []Contact) ([]Contact, error) {
 			continue
 		}
 
-		// The order notification shows at most one contact. If a malformed
-		// request marks several, the first one wins instead of failing the
-		// whole settings update.
-		orderNotice := item.OrderNotice && !noticeSelected
+		// The order notification shows at most MaxOrderNoticeContacts
+		// contacts. If a malformed request marks more, the first ones win
+		// instead of failing the whole settings update.
+		orderNotice := item.OrderNotice && noticeSelected < MaxOrderNoticeContacts
 		if orderNotice {
-			noticeSelected = true
+			noticeSelected++
 		}
 
 		contacts = append(contacts, Contact{
@@ -227,7 +231,7 @@ func ParseContacts(raw string) []Contact {
 	}
 
 	contacts := make([]Contact, 0, len(stored))
-	noticeSelected := false
+	noticeSelected := 0
 	for _, item := range stored {
 		name := strings.TrimSpace(item.Name)
 		value := strings.TrimSpace(item.Value)
@@ -238,9 +242,9 @@ func ParseContacts(raw string) []Contact {
 			continue
 		}
 
-		orderNotice := item.OrderNotice && !noticeSelected
+		orderNotice := item.OrderNotice && noticeSelected < MaxOrderNoticeContacts
 		if orderNotice {
-			noticeSelected = true
+			noticeSelected++
 		}
 
 		contacts = append(contacts, Contact{

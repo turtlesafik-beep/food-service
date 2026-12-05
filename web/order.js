@@ -46,6 +46,7 @@ const ORDER_TEXT = {
         contactActionWrite: "Написать",
         contactActionOpen: "Открыть",
         contactActionTelegram: "Написать в Telegram",
+        contactActionWhatsApp: "Написать в WhatsApp",
         linkTitle: "Ссылка на заказ",
         copy: "Копировать",
         linkNote: "Сохраните эту ссылку — по ней заказ можно открыть снова.",
@@ -107,6 +108,7 @@ const ORDER_TEXT = {
         contactActionWrite: "Escribir",
         contactActionOpen: "Abrir",
         contactActionTelegram: "Escribir en Telegram",
+        contactActionWhatsApp: "Escribir en WhatsApp",
         linkTitle: "Enlace del pedido",
         copy: "Copiar",
         linkNote: "Guardá este enlace para volver a abrir el pedido.",
@@ -130,6 +132,10 @@ const ORDER_TEXT = {
         errorLoadNetwork: "Revisá tu conexión a internet y actualizá la página."
     }
 };
+
+// Matches settings.MaxOrderNoticeContacts on the server. The order page keeps
+// the same safety cap even if an older or hand-edited response carries more.
+const MAX_ORDER_NOTICE_CONTACTS = 2;
 
 let currentLanguage = langCore.current();
 langCore.applyDocument(currentLanguage);
@@ -179,19 +185,62 @@ function localizeStoredText(value) {
     return currentLanguage === "es" ? spanish : russian;
 }
 
-function selectedOrderContact() {
-    return state.settings.contacts.find((contact) => contact.orderNotice) || null;
+function selectedOrderContacts() {
+    return state.settings.contacts
+        .filter((contact) => contact.orderNotice)
+        .slice(0, MAX_ORDER_NOTICE_CONTACTS);
 }
 
 // contactTarget maps a free-form contact value to the safe action it can
 // perform. Only explicit web links, e-mail addresses and phone numbers become
 // links; anything else is displayed as plain text instead of an unsafe href.
 // Telegram values become a single clickable card: hideAction tells the renderer
-// not to show a separate label, because the whole block is the action.
-function contactTarget(value) {
+// not to show a separate label, because the whole block is the action. WhatsApp
+// click-to-chat links behave the same way.
+function contactTarget(value, contactName = "") {
     const raw = String(value ?? "").trim();
     if (!raw) {
         return null;
+    }
+
+    // WhatsApp is matched before the generic http rule so wa.me and
+    // api.whatsapp.com links become a single clickable card instead of an
+    // "Открыть" link.
+    if (/^(https?:\/\/)?(www\.)?wa\.me\//i.test(raw)) {
+        const href = /^https?:\/\//i.test(raw)
+            ? raw
+            : `https://${raw.replace(/^www\./i, "")}`;
+        return {
+            href,
+            actionKey: "contactActionWhatsApp",
+            external: true,
+            hideAction: true
+        };
+    }
+    if (/^https?:\/\/(www\.)?api\.whatsapp\.com\/send/i.test(raw)) {
+        return {
+            href: raw,
+            actionKey: "contactActionWhatsApp",
+            external: true,
+            hideAction: true
+        };
+    }
+    if (/^whatsapp:\/\//i.test(raw)) {
+        // The app scheme cannot be encoded into a scannable QR, so it is
+        // normalized to the equivalent https click-to-chat link.
+        const query = raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : "";
+        const params = new URLSearchParams(query);
+        const phone = (params.get("phone") || "").replace(/\D/g, "");
+        const text = params.get("text");
+        const href = phone
+            ? `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ""}`
+            : raw;
+        return {
+            href,
+            actionKey: "contactActionWhatsApp",
+            external: true,
+            hideAction: true
+        };
     }
 
     // Telegram is matched before the generic http rule so t.me and
@@ -234,6 +283,21 @@ function contactTarget(value) {
         const href = /^mailto:/i.test(raw) ? raw : `mailto:${raw}`;
         return { href, actionKey: "contactActionWrite", external: false };
     }
+    // A contact named WhatsApp that stores a plain phone number is still a
+    // chat link: convert the number to click-to-chat so the block and its QR
+    // open WhatsApp instead of the dialer.
+    const whatsappDigits = raw.replace(/\D/g, "");
+    const phoneLike = /^tel:/i.test(raw) || /^[+()\d\s.\-]+$/.test(raw);
+    if (phoneLike && whatsappDigits.length >= 5 &&
+        /whatsapp|ватсап|вотсап|вацап/i.test(contactName)) {
+        return {
+            href: `https://wa.me/${whatsappDigits}`,
+            actionKey: "contactActionWhatsApp",
+            external: true,
+            hideAction: true
+        };
+    }
+
     if (/^tel:/i.test(raw)) {
         return { href: raw, actionKey: "contactActionCall", external: false };
     }
@@ -248,8 +312,9 @@ function contactTarget(value) {
 }
 
 // contactQrMarkup draws the QR locally as a scalable SVG. The payload is the
-// action the contact performs (a t.me link for Telegram, tel: for phones), so
-// scanning it on a phone opens the same thing a click opens on a desktop.
+// action the contact performs (a t.me link for Telegram, a wa.me link for
+// WhatsApp, tel: for phones), so scanning it on a phone opens the same thing a
+// click opens on a desktop.
 function contactQrMarkup(value) {
     if (typeof qrcode !== "function") {
         return "";
@@ -574,13 +639,11 @@ function showError(title, message) {
     }
 }
 
-// renderOrderContactNotice builds the callout between the order header and the
-// dish list. It is returned only when the administrator selected a contact, so
-// an unselected contact list leaves no empty block on the page.
-function renderOrderContactNotice(contact) {
+// renderOrderContactCard builds one clickable contact row for the callout.
+function renderOrderContactCard(contact) {
     const name = localizeStoredText(contact.name);
     const value = localizeStoredText(contact.value);
-    const target = contactTarget(contact.value);
+    const target = contactTarget(contact.value, contact.name);
     const qr = contact.showQr === true
         ? contactQrMarkup(target ? target.href : contact.value)
         : "";
@@ -606,7 +669,7 @@ function renderOrderContactNotice(contact) {
     const className = classes.join(" ");
     const content = `${details}${actionMarkup}${qr}`;
 
-    const contactMarkup = target
+    return target
         ? `<a
                 class="${className}"
                 href="${escapeHtml(target.href)}"${target.external ? ' target="_blank" rel="noopener noreferrer"' : ""}
@@ -614,6 +677,13 @@ function renderOrderContactNotice(contact) {
                 ${content}
             </a>`
         : `<div class="${className}">${content}</div>`;
+}
+
+// renderOrderContactNotice builds the callout between the order header and the
+// dish list. It is returned only when the administrator selected at least one
+// contact, so an unselected contact list leaves no empty block on the page.
+function renderOrderContactNotice(contacts) {
+    const contactMarkup = contacts.map(renderOrderContactCard).join("");
 
     return `
         <section class="order-contact-notice" aria-labelledby="order-contact-notice-title">
@@ -625,7 +695,7 @@ function renderOrderContactNotice(contact) {
             <div class="order-contact-notice-body">
                 <h2 id="order-contact-notice-title">${escapeHtml(orderText("contactNoticeTitle"))}</h2>
                 <p>${escapeHtml(orderText("contactNoticeText"))}</p>
-                ${contactMarkup}
+                <div class="order-contact-notice-contacts">${contactMarkup}</div>
             </div>
         </section>
     `;
@@ -734,8 +804,10 @@ function renderOrder(order, token) {
 
     const currentLink = window.location.href.split("#")[0];
     const buyer = buyerLabel(order.buyer);
-    const noticeContact = selectedOrderContact();
-    const contactNotice = noticeContact ? renderOrderContactNotice(noticeContact) : "";
+    const noticeContacts = selectedOrderContacts();
+    const contactNotice = noticeContacts.length > 0
+        ? renderOrderContactNotice(noticeContacts)
+        : "";
 
     root.innerHTML = `
         <article class="order-card">
