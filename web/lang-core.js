@@ -44,7 +44,10 @@
     }
 
     function applyDocument(language) {
-        document.documentElement.lang = normalize(language) || DEFAULT_LANGUAGE;
+        const value = normalize(language) || DEFAULT_LANGUAGE;
+        // The Spanish storefront is Argentine, so give assistive technology
+        // and spellcheckers the exact regional tag.
+        document.documentElement.lang = value === "es" ? "es-AR" : value;
     }
 
     function save(language) {

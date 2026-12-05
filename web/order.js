@@ -200,7 +200,7 @@ function contactTarget(value) {
 }
 
 function applyStaticCopy() {
-    document.documentElement.lang = currentLanguage;
+    document.documentElement.lang = currentLanguage === "es" ? "es-AR" : currentLanguage;
     document.title = `${orderText("pageTitle")} — Tatiana al sabor`;
 
     document.querySelectorAll("[data-order-text]").forEach((element) => {

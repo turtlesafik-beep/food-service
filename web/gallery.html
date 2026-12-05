@@ -224,13 +224,13 @@
 
             <form class="checkout-form" id="checkout-form" novalidate>
                 <div class="field">
-                    <label for="customer-name">Имя *</label>
-                    <input id="customer-name" name="name" type="text" maxlength="100" autocomplete="name" placeholder="Как к вам обращаться" required>
+                    <label for="customer-name">Имя * и/или логин Telegram (необязательно)</label>
+                    <input id="customer-name" name="name" type="text" maxlength="100" autocomplete="name" placeholder="Имя и/или логин Telegram" required>
                     <p class="field-error" id="name-error" hidden></p>
                 </div>
 
                 <div class="field phone-field">
-                    <label for="customer-phone">Телефон / WhatsApp *</label>
+                    <label for="customer-phone">Телефон, привязанный к Telegram или WhatsApp *</label>
                     <div class="phone-input-group">
                         <button class="phone-country-button" id="phone-country-button" type="button" aria-haspopup="listbox" aria-expanded="false">
                             <span class="phone-country-flag" id="phone-country-flag" aria-hidden="true">🇦🇷</span>
