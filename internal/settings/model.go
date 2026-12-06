@@ -71,6 +71,10 @@ type SiteSettings struct {
 	// Original texts come from DefaultSteps; only administrator-defined lists
 	// are stored in SQLite.
 	Steps []Step `json:"steps"`
+	// StepsCopy is the effective heading of the "how it works" block on the
+	// public home page. Original texts come from DefaultStepsCopy; only
+	// administrator overrides are stored in SQLite.
+	StepsCopy StepsCopy `json:"steps_copy"`
 
 	// stepsConfigured distinguishes the built-in three steps from a list saved
 	// by the administrator. It is internal: the public endpoint uses it to keep
@@ -138,6 +142,14 @@ type UpdateInput struct {
 	// Steps replaces the whole ordered step list when present. A pointer keeps
 	// "not sent" distinct from a list that was explicitly sent.
 	Steps *[]Step `json:"steps"`
+	// StepsCopy updates the heading overrides of the "how it works" block.
+	// Omitted fields keep their current override; explicitly blank fields hide
+	// that element until reset.
+	StepsCopy *StepsCopyInput `json:"steps_copy"`
+	// ResetStepsCopy removes every heading override of the "how it works"
+	// block in one request. The original texts are never touched: they live in
+	// DefaultStepsCopy.
+	ResetStepsCopy *bool `json:"reset_steps_copy"`
 }
 
 func IsValidCurrency(currency string) bool {

@@ -59,7 +59,9 @@ func writeSettingsError(w http.ResponseWriter, err error) {
 		errors.Is(err, ErrInvalidSteps) ||
 		errors.Is(err, ErrStepsRequired) ||
 		errors.Is(err, ErrTooManySteps) ||
-		errors.Is(err, ErrStepTextTooLong) {
+		errors.Is(err, ErrStepTextTooLong) ||
+		errors.Is(err, ErrInvalidStepsCopy) ||
+		errors.Is(err, ErrStepsCopyTextTooLong) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -245,6 +247,7 @@ func (h *Handler) GetPublic(w http.ResponseWriter, r *http.Request) {
 	value.HeroCopy = LocalizeHeroCopy(value.HeroCopy, language)
 	value.GalleryCopy = LocalizeGalleryCopy(value.GalleryCopy, language)
 	value.CoverageCopy = LocalizeCoverageCopy(value.CoverageCopy, language)
+	value.StepsCopy = LocalizeStepsCopy(value.StepsCopy, language)
 	// The built-in block keeps its historical price-free wording while no
 	// administrator steps are saved and prices are hidden.
 	if !value.stepsConfigured && !value.ShowPrices {

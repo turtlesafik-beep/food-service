@@ -555,6 +555,11 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		return nil, err
 	}
 
+	stepsCopy, err := s.stepsCopyForBackup(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	siteSettings, err := s.siteSettingsForBackup(ctx)
 	if err != nil {
 		return nil, err
@@ -607,6 +612,7 @@ func (s *Service) buildExport(ctx context.Context, id string) (*exportArtifacts,
 		GalleryCopy:  galleryCopy,
 		CoverageCopy: coverageCopy,
 		Steps:        steps,
+		StepsCopy:    stepsCopy,
 		SiteSettings: siteSettings,
 	}
 
@@ -828,6 +834,31 @@ func (s *Service) stepsForBackup(ctx context.Context) ([]settings.Step, error) {
 		return nil, nil
 	}
 	return steps, nil
+}
+
+// stepsCopyForBackup archives only the administrator overrides of the "how it
+// works" block heading. DefaultStepsCopy is application code and must not
+// depend on the archive contents. A site without overrides produces nil, which
+// the manifest omits.
+func (s *Service) stepsCopyForBackup(ctx context.Context) (*settings.StepsCopyOverrides, error) {
+	var raw string
+	err := s.cfg.DB.QueryRowContext(ctx, `
+		SELECT steps_copy_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read steps copy overrides: %w", err)
+	}
+
+	overrides := settings.ParseStepsCopyOverrides(raw)
+	if overrides.IsZero() {
+		return nil, nil
+	}
+	return &overrides, nil
 }
 
 type fileDigest struct {

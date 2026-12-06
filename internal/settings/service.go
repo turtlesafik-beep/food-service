@@ -27,18 +27,19 @@ func (s *Service) Get() (SiteSettings, error) {
 		coverageCopyJSON string
 		coverageJSON     string
 		stepsJSON        string
+		stepsCopyJSON    string
 	)
 
 	err := s.DB.QueryRow(`
 		SELECT show_prices, currency, brand_name, logo_url, show_logo,
 		       hero_photo_url, contacts_json, hero_copy_json, gallery_copy_json,
-		       coverage_copy_json, coverage_json, steps_json
+		       coverage_copy_json, coverage_json, steps_json, steps_copy_json
 		FROM site_settings
 		WHERE id = 1
 	`).Scan(
 		&showPrices, &currency, &brandName, &logoURL, &showLogo,
 		&heroPhotoURL, &contactsJSON, &heroCopyJSON, &galleryCopyJSON,
-		&coverageCopyJSON, &coverageJSON, &stepsJSON,
+		&coverageCopyJSON, &coverageJSON, &stepsJSON, &stepsCopyJSON,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -57,6 +58,7 @@ func (s *Service) Get() (SiteSettings, error) {
 			GalleryCopy:  DefaultGalleryCopy,
 			CoverageCopy: DefaultCoverageCopy,
 			Steps:        cloneSteps(DefaultSteps),
+			StepsCopy:    DefaultStepsCopy,
 		}, nil
 	}
 	if err != nil {
@@ -86,6 +88,7 @@ func (s *Service) Get() (SiteSettings, error) {
 		CoverageCopy:    ResolveCoverageCopy(ParseCoverageCopyOverrides(coverageCopyJSON)),
 		CoverageZones:   ParseCoverageZones(coverageJSON),
 		Steps:           ResolveSteps(storedSteps),
+		StepsCopy:       ResolveStepsCopy(ParseStepsCopyOverrides(stepsCopyJSON)),
 		stepsConfigured: storedSteps != nil,
 	}, nil
 }
@@ -146,6 +149,25 @@ func (s *Service) coverageCopyOverrides() (CoverageCopyOverrides, error) {
 	return ParseCoverageCopyOverrides(raw), nil
 }
 
+// stepsCopyOverrides reads only the administrator layer of the "how it works"
+// block heading. The original texts are code constants and are never read from
+// or written to the database.
+func (s *Service) stepsCopyOverrides() (StepsCopyOverrides, error) {
+	var raw string
+	err := s.DB.QueryRow(`
+		SELECT steps_copy_json
+		FROM site_settings
+		WHERE id = 1
+	`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return StepsCopyOverrides{}, nil
+	}
+	if err != nil {
+		return StepsCopyOverrides{}, fmt.Errorf("read steps copy overrides: %w", err)
+	}
+	return ParseStepsCopyOverrides(raw), nil
+}
+
 func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 	current, err := s.Get()
 	if err != nil {
@@ -163,6 +185,7 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		coverageCopyJSON any
 		coverageJSON     any
 		stepsJSON        any
+		stepsCopyJSON    any
 	)
 
 	if input.ShowPrices != nil {
@@ -292,6 +315,26 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		stepsJSON = encoded
 	}
 
+	if input.ResetStepsCopy != nil && *input.ResetStepsCopy {
+		// Clearing the override column restores every original heading text at
+		// once. DefaultStepsCopy itself is never modified.
+		stepsCopyJSON = ""
+	} else if input.StepsCopy != nil {
+		currentOverrides, err := s.stepsCopyOverrides()
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		merged, err := ApplyStepsCopyInput(currentOverrides, *input.StepsCopy)
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		encoded, err := MarshalStepsCopyOverrides(merged)
+		if err != nil {
+			return SiteSettings{}, fmt.Errorf("encode steps copy: %w", err)
+		}
+		stepsCopyJSON = encoded
+	}
+
 	_, err = s.DB.Exec(`
 		UPDATE site_settings
 		SET show_prices = COALESCE(?, show_prices),
@@ -304,9 +347,10 @@ func (s *Service) Update(input UpdateInput) (SiteSettings, error) {
 		    coverage_copy_json = COALESCE(?, coverage_copy_json),
 		    coverage_json = COALESCE(?, coverage_json),
 		    steps_json = COALESCE(?, steps_json),
+		    steps_copy_json = COALESCE(?, steps_copy_json),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1
-	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON, galleryCopyJSON, coverageCopyJSON, coverageJSON, stepsJSON)
+	`, showPrices, currency, brandName, showLogo, contactsJSON, heroCopyJSON, galleryCopyJSON, coverageCopyJSON, coverageJSON, stepsJSON, stepsCopyJSON)
 	if err != nil {
 		return SiteSettings{}, fmt.Errorf("update site settings: %w", err)
 	}

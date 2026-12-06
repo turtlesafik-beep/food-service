@@ -308,6 +308,9 @@ func (s *Service) extractAndValidate(
 	if err := validateSteps(archiveManifest.Steps); err != nil {
 		return nil, err
 	}
+	if err := validateStepsCopy(archiveManifest.StepsCopy); err != nil {
+		return nil, err
+	}
 	if err := validateSiteSettings(archiveManifest.SiteSettings); err != nil {
 		return nil, err
 	}
@@ -531,6 +534,20 @@ func validateSteps(steps []settings.Step) error {
 	}
 	if err := settings.ValidateSteps(steps); err != nil {
 		return fmt.Errorf("%w: некорректный список шагов: %v", ErrBadArchive, err)
+	}
+	return nil
+}
+
+// validateStepsCopy accepts a missing object for archives created before the
+// "how it works" heading became editable. When overrides are present, the same
+// limits as the admin editor apply so a hand-edited archive cannot inject
+// oversized data.
+func validateStepsCopy(stepsCopy *settings.StepsCopyOverrides) error {
+	if stepsCopy == nil {
+		return nil
+	}
+	if err := settings.ValidateStepsCopyOverrides(*stepsCopy); err != nil {
+		return fmt.Errorf("%w: некорректный заголовок блока «Как это работает»: %v", ErrBadArchive, err)
 	}
 	return nil
 }

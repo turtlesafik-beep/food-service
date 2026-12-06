@@ -266,13 +266,14 @@ func TestInitSchemaAddsGalleryCopyColumnToExistingSettings(t *testing.T) {
 		galleryCopy  string
 		coverageJSON string
 		stepsJSON    string
+		stepsCopy    string
 	)
 	if err := db.QueryRow(`
 		SELECT brand_name, contacts_json, hero_copy_json, gallery_copy_json,
-		       coverage_json, steps_json
+		       coverage_json, steps_json, steps_copy_json
 		FROM site_settings
 		WHERE id = 1
-	`).Scan(&brandName, &contactsJSON, &heroCopyJSON, &galleryCopy, &coverageJSON, &stepsJSON); err != nil {
+	`).Scan(&brandName, &contactsJSON, &heroCopyJSON, &galleryCopy, &coverageJSON, &stepsJSON, &stepsCopy); err != nil {
 		t.Fatalf("read migrated settings: %v", err)
 	}
 
@@ -293,5 +294,8 @@ func TestInitSchemaAddsGalleryCopyColumnToExistingSettings(t *testing.T) {
 	}
 	if stepsJSON != "" {
 		t.Fatalf("steps json = %q, want an empty default", stepsJSON)
+	}
+	if stepsCopy != "" {
+		t.Fatalf("steps copy json = %q, want an empty default", stepsCopy)
 	}
 }

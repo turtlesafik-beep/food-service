@@ -178,6 +178,9 @@ func InitSchema(db *sql.DB) error {
 		-- Ordered administrator steps of the public "how it works" block.
 		-- An empty value means the built-in three steps are used.
 		steps_json TEXT NOT NULL DEFAULT '',
+		-- Only administrator overrides of the "how it works" heading are
+		-- stored here. The original texts are code constants as well.
+		steps_copy_json TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -360,6 +363,14 @@ func InitSchema(db *sql.DB) error {
 		"TEXT NOT NULL DEFAULT ''",
 	); err != nil {
 		return fmt.Errorf("add site_settings.steps_json column: %w", err)
+	}
+	if err := ensureColumn(
+		db,
+		"site_settings",
+		"steps_copy_json",
+		"TEXT NOT NULL DEFAULT ''",
+	); err != nil {
+		return fmt.Errorf("add site_settings.steps_copy_json column: %w", err)
 	}
 
 	// Gallery videos reuse the photo table. The two columns are additive:

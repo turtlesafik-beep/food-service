@@ -26,4 +26,7 @@ var (
 	ErrStepsRequired   = errors.New("Добавьте хотя бы один шаг.")
 	ErrTooManySteps    = errors.New("Можно добавить не больше 5 шагов.")
 	ErrStepTextTooLong = errors.New("Текст шага слишком длинный.")
+
+	ErrInvalidStepsCopy     = errors.New("Некорректный заголовок блока «Как это работает».")
+	ErrStepsCopyTextTooLong = errors.New("Заголовок блока «Как это работает» слишком длинный.")
 )

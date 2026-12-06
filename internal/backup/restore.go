@@ -272,6 +272,7 @@ func (s *Service) ApplyRestore(ctx context.Context, restoreID, confirmation, saf
 		session.Manifest.GalleryCopy,
 		session.Manifest.CoverageCopy,
 		session.Manifest.Steps,
+		session.Manifest.StepsCopy,
 		session.Manifest.SiteSettings,
 	); err != nil {
 		if errors.Is(err, errRestoreCommitUnknown) {
@@ -388,6 +389,7 @@ func (s *Service) replaceDatabase(
 	galleryCopy *settings.GalleryCopyOverrides,
 	coverageCopy *settings.CoverageCopyOverrides,
 	steps []settings.Step,
+	stepsCopy *settings.StepsCopyOverrides,
 	siteSettings *siteSettingsInfo,
 ) error {
 	db, err := sql.Open("sqlite", database.DSN(s.cfg.DBPath))
@@ -502,6 +504,10 @@ func (s *Service) replaceDatabase(
 	}
 
 	if err := s.restoreSteps(ctx, conn, steps); err != nil {
+		return err
+	}
+
+	if err := s.restoreStepsCopy(ctx, conn, stepsCopy); err != nil {
 		return err
 	}
 
@@ -826,6 +832,35 @@ func (s *Service) restoreSteps(ctx context.Context, conn *sql.Conn, steps []sett
 		WHERE id = 1
 	`, encoded); err != nil {
 		return fmt.Errorf("restore steps: %w", err)
+	}
+	return nil
+}
+
+// restoreStepsCopy replaces only the administrator overrides of the "how it
+// works" block heading. Missing data (including every archive created before
+// this feature) clears the overrides, so the public page immediately uses the
+// original texts from settings.DefaultStepsCopy. Explicitly empty fields in the
+// archive stay empty and keep their elements hidden. The original constants are
+// never part of the archive.
+func (s *Service) restoreStepsCopy(ctx context.Context, conn *sql.Conn, stepsCopy *settings.StepsCopyOverrides) error {
+	encoded := ""
+	if stepsCopy != nil {
+		normalized, err := settings.NormalizeStepsCopyOverrides(*stepsCopy)
+		if err != nil {
+			return fmt.Errorf("normalize restored steps copy: %w", err)
+		}
+		encoded, err = settings.MarshalStepsCopyOverrides(normalized)
+		if err != nil {
+			return fmt.Errorf("encode restored steps copy: %w", err)
+		}
+	}
+
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE main.site_settings
+		SET steps_copy_json = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = 1
+	`, encoded); err != nil {
+		return fmt.Errorf("restore steps copy: %w", err)
 	}
 	return nil
 }

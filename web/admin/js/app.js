@@ -4783,14 +4783,69 @@ function renderSettingsPageContent(settings) {
                     <div class="settings-row-copy">
                         <h2>Три простых шага</h2>
                         <p class="backup-description">
-                            Блок «Как это работает» на главной странице. Для каждого шага
-                            задайте заголовок и описание на русском и аргентинском
-                            испанском. Если перевод не заполнен, на сайте показывается
-                            русский текст. Можно добавить от 1 до 5 шагов; порядок на
-                            сайте совпадает с порядком в этом списке.
+                            Блок «Как это работает» на главной странице. Здесь можно
+                            изменить подпись над заголовком и сам заголовок раздела,
+                            а также задать заголовок и описание каждого шага на русском
+                            и аргентинском испанском. Если перевод не заполнен, на сайте
+                            показывается русский текст. Можно добавить от 1 до 5 шагов;
+                            порядок на сайте совпадает с порядком в этом списке.
                         </p>
                     </div>
                     <div class="steps-editor">
+                        <div class="step-editor-card">
+                            <div class="step-editor-head">
+                                <span class="step-editor-title">Заголовок раздела</span>
+                                <div class="step-editor-actions">
+                                    <button type="button" class="secondary-button" id="settings-steps-copy-reset">
+                                        Восстановить исходные надписи
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="step-editor-fields">
+                                <div class="step-editor-language">
+                                    <p class="step-editor-language-title">Русский</p>
+                                    <div class="form-field">
+                                        <label for="setting-steps-eyebrow-ru">Подпись над заголовком</label>
+                                        <input
+                                            type="text"
+                                            id="setting-steps-eyebrow-ru"
+                                            maxlength="1000"
+                                            autocomplete="off"
+                                        >
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="setting-steps-title-ru">Заголовок раздела</label>
+                                        <input
+                                            type="text"
+                                            id="setting-steps-title-ru"
+                                            maxlength="1000"
+                                            autocomplete="off"
+                                        >
+                                    </div>
+                                </div>
+                                <div class="step-editor-language">
+                                    <p class="step-editor-language-title">Español (es-AR)</p>
+                                    <div class="form-field">
+                                        <label for="setting-steps-eyebrow-es">Подпись над заголовком</label>
+                                        <input
+                                            type="text"
+                                            id="setting-steps-eyebrow-es"
+                                            maxlength="1000"
+                                            autocomplete="off"
+                                        >
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="setting-steps-title-es">Заголовок раздела</label>
+                                        <input
+                                            type="text"
+                                            id="setting-steps-title-es"
+                                            maxlength="1000"
+                                            autocomplete="off"
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                         <div class="steps-editor-list" id="settings-steps-list"></div>
                         <div class="steps-editor-add">
                             <button type="button" class="secondary-button" id="settings-step-add">
@@ -5062,6 +5117,13 @@ function renderSettingsPageContent(settings) {
         outsideNote: pageContent.querySelector("#setting-coverage-outside-note")
     };
     const coverageCopyResetButton = pageContent.querySelector("#settings-coverage-copy-reset");
+    const stepsCopyFields = {
+        eyebrowRu: pageContent.querySelector("#setting-steps-eyebrow-ru"),
+        eyebrowEs: pageContent.querySelector("#setting-steps-eyebrow-es"),
+        titleRu: pageContent.querySelector("#setting-steps-title-ru"),
+        titleEs: pageContent.querySelector("#setting-steps-title-es")
+    };
+    const stepsCopyResetButton = pageContent.querySelector("#settings-steps-copy-reset");
     const stepsListEditor = pageContent.querySelector("#settings-steps-list");
     const stepAddButton = pageContent.querySelector("#settings-step-add");
     const maxSteps = 5;
@@ -5527,6 +5589,19 @@ function renderSettingsPageContent(settings) {
         return `${left} | ${right}`;
     }
 
+    function setStepsCopyControls(value) {
+        const copy = value && typeof value === "object" ? value : {};
+        const eyebrow = splitStepCopy(copy.eyebrow);
+        const title = splitStepCopy(copy.title);
+
+        stepsCopyFields.eyebrowRu.value = eyebrow.russian;
+        stepsCopyFields.eyebrowEs.value = eyebrow.spanish;
+        stepsCopyFields.titleRu.value = title.russian;
+        stepsCopyFields.titleEs.value = title.spanish;
+    }
+
+    setStepsCopyControls(settings.steps_copy);
+
     function stepsDraftFrom(value) {
         return Array.isArray(value)
             ? value.map((step) => {
@@ -5661,6 +5736,24 @@ function renderSettingsPageContent(settings) {
         }
 
         return prepared;
+    }
+
+    function collectStepsCopyForSave() {
+        const eyebrow = joinStepCopy(
+            stepsCopyFields.eyebrowRu.value,
+            stepsCopyFields.eyebrowEs.value
+        );
+        const title = joinStepCopy(
+            stepsCopyFields.titleRu.value,
+            stepsCopyFields.titleEs.value
+        );
+
+        if (eyebrow.length > 2000 || title.length > 2000) {
+            toast("Надписи блока «Как это работает» слишком длинные.", "error");
+            return null;
+        }
+
+        return { eyebrow, title };
     }
 
     stepsListEditor.addEventListener("input", (event) => {
@@ -5937,6 +6030,32 @@ function renderSettingsPageContent(settings) {
         }
     });
 
+    stepsCopyResetButton.addEventListener("click", async () => {
+        if (!window.confirm(
+            "Восстановить исходные надписи блока «Как это работает»? " +
+            "Все ваши изменения заголовка раздела будут удалены."
+        )) {
+            return;
+        }
+
+        stepsCopyResetButton.disabled = true;
+        stepsCopyResetButton.textContent = "Восстанавливаем…";
+
+        try {
+            const updated = await api("/api/admin/settings", {
+                method: "PUT",
+                body: JSON.stringify({ reset_steps_copy: true })
+            });
+            setStepsCopyControls(updated.steps_copy);
+            toast("Исходные надписи блока «Как это работает» восстановлены.", "success");
+        } catch (error) {
+            toast(error.message, "error");
+        } finally {
+            stepsCopyResetButton.disabled = false;
+            stepsCopyResetButton.textContent = "Восстановить исходные надписи";
+        }
+    });
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
@@ -5947,6 +6066,11 @@ function renderSettingsPageContent(settings) {
 
         const preparedSteps = collectStepsForSave();
         if (!preparedSteps) {
+            return;
+        }
+
+        const preparedStepsCopy = collectStepsCopyForSave();
+        if (!preparedStepsCopy) {
             return;
         }
 
@@ -5987,6 +6111,7 @@ function renderSettingsPageContent(settings) {
                     lead: coverageCopyFields.lead.value,
                     outside_note: coverageCopyFields.outsideNote.value
                 },
+                steps_copy: preparedStepsCopy,
                 steps: preparedSteps
             };
 
@@ -6007,6 +6132,7 @@ function renderSettingsPageContent(settings) {
             setHeroCopyControls(updated.hero_copy);
             setGalleryCopyControls(updated.gallery_copy);
             setCoverageCopyControls(updated.coverage_copy);
+            setStepsCopyControls(updated.steps_copy);
             setStepsControls(updated.steps);
             setCoverageControls(updated);
             contactDraft = Array.isArray(updated.contacts)

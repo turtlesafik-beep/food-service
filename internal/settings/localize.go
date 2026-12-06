@@ -147,6 +147,16 @@ func LocalizeCoverageCopy(value CoverageCopy, language string) CoverageCopy {
 	}
 }
 
+// LocalizeStepsCopy produces the public heading of the "how it works" block
+// for the requested language. It uses the same fallback rule as the step cards:
+// a missing translation shows the other language instead of an empty element.
+func LocalizeStepsCopy(value StepsCopy, language string) StepsCopy {
+	return StepsCopy{
+		Eyebrow: localizeStepText(value.Eyebrow, language),
+		Title:   localizeStepText(value.Title, language),
+	}
+}
+
 // LocalizeHeroCopy produces the public welcome block for the requested
 // language. The stored settings are never modified: this only builds the
 // response body of the public settings endpoint.

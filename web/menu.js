@@ -52,6 +52,17 @@ function normalizeSteps(value) {
         .filter((step) => step.title !== "" || step.description !== "");
 }
 
+function normalizeStepsCopy(value) {
+    if (!value || typeof value !== "object") {
+        return null;
+    }
+
+    return {
+        eyebrow: typeof value.eyebrow === "string" ? value.eyebrow.trim() : "",
+        title: typeof value.title === "string" ? value.title.trim() : ""
+    };
+}
+
 function normalizeContacts(value) {
     if (!Array.isArray(value)) {
         return [];
@@ -75,6 +86,7 @@ const DEFAULT_SETTINGS = {
     heroPhotoUrl: "",
     heroCopy: null,
     steps: [],
+    stepsCopy: null,
     contacts: []
 };
 
@@ -862,6 +874,7 @@ async function loadSettings(language = currentLanguage, { preserveScroll = false
                 ? normalizeHeroCopy(data.hero_copy)
                 : null,
             steps: normalizeSteps(data.steps),
+            stepsCopy: normalizeStepsCopy(data.steps_copy),
             contacts: normalizeContacts(data.contacts)
         };
     } catch (error) {
@@ -1050,6 +1063,31 @@ function renderSteps() {
     }).join("");
 }
 
+function updateStepsCopy() {
+    const copy = state.settings.stepsCopy;
+    if (!copy) {
+        return;
+    }
+
+    const head = document.querySelector("#how-it-works .section-head");
+    const eyebrow = document.querySelector("#how-it-works .section-head .eyebrow");
+    const title = document.querySelector("#how-it-works .section-head h2");
+
+    if (eyebrow) {
+        eyebrow.textContent = copy.eyebrow;
+        eyebrow.hidden = !copy.eyebrow;
+    }
+
+    if (title) {
+        title.textContent = copy.title;
+        title.hidden = !copy.title;
+    }
+
+    if (head) {
+        head.hidden = !copy.eyebrow && !copy.title;
+    }
+}
+
 function applyStaticCopy() {
     document.title = staticText("pageTitle");
     const pageDescription = document.querySelector('meta[name="description"]');
@@ -1146,14 +1184,27 @@ function applyStaticCopy() {
         element.textContent = staticText("priceOnRequest");
     });
 
-    const howEyebrow = document.querySelector("#how-it-works .section-head .eyebrow");
-    if (howEyebrow) {
-        howEyebrow.textContent = staticText("howEyebrow");
-    }
+    // The section heading is editable. The static labels are the fallback
+    // until /api/settings returns the administrator copy, and the last
+    // localized value stays in place during a language switch until the fresh
+    // response arrives.
+    if (!state.settings.stepsCopy) {
+        const howHead = document.querySelector("#how-it-works .section-head");
+        if (howHead) {
+            howHead.hidden = false;
+        }
 
-    const howTitle = document.querySelector("#how-it-works .section-head h2");
-    if (howTitle) {
-        howTitle.textContent = staticText("howTitle");
+        const howEyebrow = document.querySelector("#how-it-works .section-head .eyebrow");
+        if (howEyebrow) {
+            howEyebrow.textContent = staticText("howEyebrow");
+            howEyebrow.hidden = false;
+        }
+
+        const howTitle = document.querySelector("#how-it-works .section-head h2");
+        if (howTitle) {
+            howTitle.textContent = staticText("howTitle");
+            howTitle.hidden = false;
+        }
     }
 
     // Before the settings request finishes, the three built-in cards in the
@@ -1270,6 +1321,7 @@ function updatePublicCopy({ preserveScroll = false } = {}) {
     updateBrandLogo();
     updateHeroPhoto();
     updateHeroCopy();
+    updateStepsCopy();
     renderSteps();
 
     const pricesVisible = showPrices();
