@@ -4,22 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f8f2e8">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Tatiana al sabor">
     <link rel="icon" href="/media/site/favicon.ico" sizes="16x16 32x32 48x48">
     <link rel="icon" type="image/png" sizes="32x32" href="/media/site/favicon-32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/media/site/favicon-16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/media/site/apple-touch-icon.png">
-    <link rel="manifest" href="/manifest.webmanifest?v=20261204-logo-favicon">
+    <link rel="manifest" href="/manifest.webmanifest?v=20261208-pwa">
     <title>Зоны работы — Tatiana al sabor</title>
     <meta name="description" content="Районы Буэнос-Айреса, в которые мы доставляем домашнюю кухню Tatiana al sabor.">
     <link rel="preload" href="/fonts/manrope-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/cormorant-garamond-normal-var-cyr.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/menu.css?v=20261205-custom-dishes-mobile">
+    <link rel="stylesheet" href="/menu.css?v=20261208-pwa-sheet">
     <link rel="stylesheet" href="/coverage.css?v=20261203-zone-labels">
     <script src="/lang-core.js?v=20261130-i18n"></script>
     <script src="/vendor/qrcode-generator.min.js?v=20261129-contacts-qr" defer></script>
     <script src="/cart-core.js?v=20261203-es-ar" defer></script>
+    <script src="/pwa.js?v=20261208-pwa-sheet" defer></script>
     <script src="/coverage-map.js?v=20261203-zone-labels" defer></script>
-    <script src="/coverage.js?v=20261203-zone-labels" defer></script>
+    <script src="/coverage.js?v=20261208-pwa" defer></script>
 </head>
 <body>
     <script src="/lang-boot.js?v=20261202-i18n-boot"></script>
@@ -101,6 +105,22 @@
                     <a class="mobile-nav-link" href="/#contacts" data-mobile-nav-link data-i18n="navContacts">Контакты</a>
                     <a class="mobile-nav-link" href="/coverage" data-mobile-nav-link aria-current="page" data-i18n="navCoverage">Зоны работы</a>
                     <a class="mobile-nav-link" href="/#how-it-works" data-mobile-nav-link data-i18n="navHowItWorks">Как это работает</a>
+                    <button
+                        class="mobile-nav-link mobile-nav-install"
+                        type="button"
+                        data-pwa-install
+                        data-mobile-nav-link
+                        hidden
+                    >
+                        <span data-i18n="installApp">Установить приложение</span>
+                        <span class="mobile-nav-install-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none">
+                                <path d="M12 4v10"></path>
+                                <path d="m8 10 4 4 4-4"></path>
+                                <path d="M5 19h14"></path>
+                            </svg>
+                        </span>
+                    </button>
                     <div class="lang-switch mobile-nav-lang" role="group" aria-label="Язык сайта" data-i18n-aria-label="languageGroup">
                         <button
                             class="lang-option"

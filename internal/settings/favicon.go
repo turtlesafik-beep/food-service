@@ -38,6 +38,10 @@ const (
 	faviconCommandTimeout  = 20 * time.Second
 	faviconPNGCompression  = png.BestCompression
 	faviconApplePadding    = 0.10
+	// Maskable icons may be cropped to a circle, so the logo stays inside the
+	// central safe zone. A 0.22 padding leaves a 56% square, whose diagonal
+	// still fits the recommended 80% safe circle.
+	faviconMaskablePadding = 0.22
 )
 
 // The site theme colour keeps transparent logos readable on iOS and in the
@@ -72,6 +76,16 @@ var faviconAssets = map[string]faviconAsset{
 		Size:       512,
 		Background: faviconIconBackground,
 		Padding:    faviconApplePadding,
+	},
+	"icon-maskable-192.png": {
+		Size:       192,
+		Background: faviconIconBackground,
+		Padding:    faviconMaskablePadding,
+	},
+	"icon-maskable-512.png": {
+		Size:       512,
+		Background: faviconIconBackground,
+		Padding:    faviconMaskablePadding,
 	},
 	"favicon.ico": {
 		ICO: true,

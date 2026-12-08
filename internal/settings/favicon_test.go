@@ -104,6 +104,8 @@ func TestFaviconTouchAndPWAArtifactsUseThemeBackground(t *testing.T) {
 		{asset: "apple-touch-icon.png", size: 180},
 		{asset: "icon-192.png", size: 192},
 		{asset: "icon-512.png", size: 512},
+		{asset: "icon-maskable-192.png", size: 192},
+		{asset: "icon-maskable-512.png", size: 512},
 	}
 
 	for _, testCase := range cases {
