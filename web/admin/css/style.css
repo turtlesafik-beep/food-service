@@ -585,6 +585,11 @@ select:focus-visible {
     justify-content: flex-start;
 }
 
+.search-actions {
+    justify-content: flex-start;
+    margin-bottom: 12px;
+}
+
 .dishes-actions {
     align-items: center;
     justify-content: space-between;

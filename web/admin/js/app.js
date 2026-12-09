@@ -305,7 +305,9 @@ const state = {
     page: "dishes",
     dishes: [],
     dishesFilter: "all",
+    dishesQuery: "",
     ingredients: [],
+    ingredientsQuery: "",
     ingredientByKey: new Map(),
     categories: {
         home: [],
@@ -893,16 +895,29 @@ function isDishHidden(dish) {
     return dish.menu_type === "hidden" || !dish.is_available;
 }
 
+function matchesQuery(values, query) {
+    const normalizedQuery = normalizeName(query);
+    if (!normalizedQuery) {
+        return true;
+    }
+
+    return values.some((value) => normalizeName(value).includes(normalizedQuery));
+}
+
 function filteredDishes() {
+    const source = state.dishes.filter((dish) =>
+        matchesQuery([dish.name, dish.description], state.dishesQuery)
+    );
+
     if (state.dishesFilter === "all") {
-        return state.dishes;
+        return source;
     }
 
     if (state.dishesFilter === "hidden") {
-        return state.dishes.filter(isDishHidden);
+        return source.filter(isDishHidden);
     }
 
-    return state.dishes.filter((dish) => {
+    return source.filter((dish) => {
         const matchesMenu = dish.menu_type === state.dishesFilter
             || (dish.menu_type === "both" && ["home", "banquet"].includes(state.dishesFilter));
         return matchesMenu && isDishPublished(dish);
@@ -918,9 +933,14 @@ function renderDishesTable() {
     const dishes = filteredDishes();
 
     if (dishes.length === 0) {
-        const message = state.dishesFilter === "all"
-            ? "Блюд пока нет. Нажмите «Добавить блюдо»."
-            : "В этой категории блюд пока нет.";
+        let message;
+        if (normalizeName(state.dishesQuery)) {
+            message = `Ничего не найдено по запросу «${escapeHtml(state.dishesQuery)}».`;
+        } else if (state.dishesFilter === "all") {
+            message = "Блюд пока нет. Нажмите «Добавить блюдо».";
+        } else {
+            message = "В этой категории блюд пока нет.";
+        }
         tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${message}</td></tr>`;
         return;
     }
@@ -2070,6 +2090,19 @@ async function renderDishesPage() {
     `).join("");
 
     pageContent.innerHTML = `
+        <div class="page-actions search-actions">
+            <form id="dish-search-form" class="search-form" role="search">
+                <input
+                    id="dish-search-input"
+                    type="search"
+                    placeholder="Поиск блюд по названию или описанию"
+                    value="${escapeHtml(state.dishesQuery)}"
+                    aria-label="Поиск блюд"
+                    autocomplete="off"
+                >
+            </form>
+        </div>
+
         <div class="page-actions dishes-actions">
             <div class="dish-filters" id="dish-filters" role="tablist" aria-label="Фильтр блюд по меню">
                 ${filterButtons}
@@ -2099,6 +2132,15 @@ async function renderDishesPage() {
 
     pageContent.querySelector("#add-dish-button").addEventListener("click", () => openDishForm(null));
     pageContent.querySelector("#dishes-list").addEventListener("click", handleDishAction);
+
+    const searchInput = pageContent.querySelector("#dish-search-input");
+    pageContent.querySelector("#dish-search-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+    });
+    searchInput.addEventListener("input", () => {
+        state.dishesQuery = searchInput.value;
+        renderDishesTable();
+    });
 
     pageContent.querySelector("#dish-filters").addEventListener("click", (event) => {
         const button = event.target.closest("[data-dish-filter]");
@@ -2141,18 +2183,29 @@ async function loadIngredientsPage() {
     }
 }
 
+function filteredIngredients(ingredients) {
+    return ingredients.filter((ingredient) =>
+        matchesQuery([ingredient.name], state.ingredientsQuery)
+    );
+}
+
 function renderIngredientsTable(ingredients) {
     const tbody = document.querySelector("#ingredients-list");
     if (!tbody) {
         return;
     }
 
-    if (ingredients.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">Ингредиентов пока нет.</td></tr>`;
+    const visible = filteredIngredients(ingredients);
+
+    if (visible.length === 0) {
+        const message = normalizeName(state.ingredientsQuery)
+            ? `Ничего не найдено по запросу «${escapeHtml(state.ingredientsQuery)}».`
+            : "Ингредиентов пока нет.";
+        tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">${message}</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = ingredients.map((ingredient) => `
+    tbody.innerHTML = visible.map((ingredient) => `
         <tr>
             <td class="cell-primary" data-label="Название">
                 <div class="cell-value cell-title">${escapeHtml(ingredient.name)}</div>
@@ -2269,6 +2322,19 @@ async function deleteIngredient(ingredient) {
 
 async function renderIngredientsPage() {
     pageContent.innerHTML = `
+        <div class="page-actions search-actions">
+            <form id="ingredient-search-form" class="search-form" role="search">
+                <input
+                    id="ingredient-search-input"
+                    type="search"
+                    placeholder="Поиск ингредиентов по названию"
+                    value="${escapeHtml(state.ingredientsQuery)}"
+                    aria-label="Поиск ингредиентов"
+                    autocomplete="off"
+                >
+            </form>
+        </div>
+
         <div class="page-actions">
             <button class="primary-button" id="add-ingredient-button">+ Добавить ингредиент</button>
         </div>
@@ -2295,6 +2361,15 @@ async function renderIngredientsPage() {
 
     pageContent.querySelector("#add-ingredient-button").addEventListener("click", () => openIngredientForm(null));
     pageContent.querySelector("#ingredients-list").addEventListener("click", handleIngredientAction);
+
+    const searchInput = pageContent.querySelector("#ingredient-search-input");
+    pageContent.querySelector("#ingredient-search-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+    });
+    searchInput.addEventListener("input", () => {
+        state.ingredientsQuery = searchInput.value;
+        renderIngredientsTable(state.ingredients);
+    });
 
     await loadIngredientsPage();
 }
