@@ -96,6 +96,20 @@ func parseIngredientID(path string) (int64, error) {
 	return id, nil
 }
 
+func parseIngredientUsageID(path string) (int64, error) {
+	idValue := strings.TrimSuffix(
+		strings.TrimPrefix(path, "/api/admin/ingredients/"),
+		"/usage",
+	)
+
+	id, err := strconv.ParseInt(idValue, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("invalid ingredient ID")
+	}
+
+	return id, nil
+}
+
 func parseCategoryID(path string) (int64, error) {
 	idValue := strings.TrimPrefix(path, "/api/admin/categories/")
 
@@ -337,6 +351,31 @@ func (h *Handler) DeleteIngredient(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// GetIngredientUsage powers the admin panel's "used in dishes" dialog. It
+// returns an empty list for an unused ingredient instead of a 404.
+func (h *Handler) GetIngredientUsage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIngredientUsageID(r.URL.Path)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	dishes, err := h.Service.GetIngredientUsage(id)
+	if err != nil {
+		writeProductError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+
+	if err := json.NewEncoder(w).Encode(map[string]interface{}{
+		"dishes": dishes,
+	}); err != nil {
+		writeProductError(w, err)
+	}
 }
 
 func (h *Handler) GetCategories(w http.ResponseWriter, r *http.Request) {

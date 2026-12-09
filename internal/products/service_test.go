@@ -2,6 +2,7 @@ package products
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -658,5 +659,80 @@ func TestDishDescriptionIsOptional(t *testing.T) {
 		Description: "Описание не заменяет название",
 	}); err == nil {
 		t.Fatal("expected validation error for empty dish name")
+	}
+}
+
+func TestIngredientUsageListsDishesAndBlocksDelete(t *testing.T) {
+	service := newTestService(t)
+
+	borschtID := createTestDish(t, service, "Борщ", stringPtr(MenuTypeHome))
+	solyankaID := createTestDish(t, service, "Солянка", stringPtr(MenuTypeBanquet))
+
+	ingredients, err := service.GetIngredients()
+	if err != nil {
+		t.Fatalf("get ingredients: %v", err)
+	}
+
+	var ingredient Ingredient
+	for _, item := range ingredients {
+		if item.Name == "Test ingredient" {
+			ingredient = item
+			break
+		}
+	}
+	if ingredient.ID == 0 {
+		t.Fatal("shared test ingredient not found")
+	}
+	if ingredient.DishCount != 2 {
+		t.Fatalf("dish_count = %d, want 2", ingredient.DishCount)
+	}
+
+	usage, err := service.GetIngredientUsage(ingredient.ID)
+	if err != nil {
+		t.Fatalf("get ingredient usage: %v", err)
+	}
+	if len(usage) != 2 {
+		t.Fatalf("usage length = %d, want 2", len(usage))
+	}
+
+	usedIn := make(map[int64]string, len(usage))
+	for _, dish := range usage {
+		usedIn[dish.ID] = dish.Name
+	}
+	if usedIn[borschtID] != "Борщ" {
+		t.Errorf("usage for dish %d = %q, want %q", borschtID, usedIn[borschtID], "Борщ")
+	}
+	if usedIn[solyankaID] != "Солянка" {
+		t.Errorf("usage for dish %d = %q, want %q", solyankaID, usedIn[solyankaID], "Солянка")
+	}
+
+	err = service.DeleteIngredient(ingredient.ID)
+	if err == nil {
+		t.Fatal("expected conflict when deleting a used ingredient")
+	}
+	var conflict *ConflictError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("delete error = %T, want *ConflictError", err)
+	}
+
+	unusedID, err := service.CreateIngredient(IngredientInput{Name: "Соль", Unit: "g"})
+	if err != nil {
+		t.Fatalf("create unused ingredient: %v", err)
+	}
+
+	usage, err = service.GetIngredientUsage(unusedID)
+	if err != nil {
+		t.Fatalf("get unused ingredient usage: %v", err)
+	}
+	if usage == nil || len(usage) != 0 {
+		t.Fatalf("unused ingredient usage = %#v, want an empty slice", usage)
+	}
+
+	if err := service.DeleteIngredient(unusedID); err != nil {
+		t.Fatalf("delete unused ingredient: %v", err)
+	}
+
+	if _, err := service.GetIngredientUsage(unusedID); !errors.Is(err, ErrIngredientNotFound) {
+		t.Fatalf("usage for deleted ingredient error = %v, want ErrIngredientNotFound", err)
 	}
 }

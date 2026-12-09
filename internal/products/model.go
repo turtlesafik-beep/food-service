@@ -50,6 +50,19 @@ type Ingredient struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Unit string `json:"unit"`
+	// DishCount is the number of recipes that reference the ingredient. It is
+	// used by the admin panel to show where an ingredient is in use; the public
+	// storefront ignores the field.
+	DishCount int `json:"dish_count"`
+}
+
+// IngredientUsageDish describes a dish whose recipe contains an ingredient.
+type IngredientUsageDish struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	MenuType    string `json:"menu_type"`
+	IsAvailable bool   `json:"is_available"`
+	Emoji       string `json:"emoji"`
 }
 
 type IngredientInput struct {

@@ -251,6 +251,8 @@ func main() {
 
 	mux.HandleFunc("/api/admin/ingredients/", adminAuth(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
+		case http.MethodGet:
+			productHandler.GetIngredientUsage(w, r)
 		case http.MethodPut:
 			productHandler.UpdateIngredient(w, r)
 		case http.MethodDelete:

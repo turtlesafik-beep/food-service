@@ -384,6 +384,32 @@ function menuTypeLabel(menuType) {
     return MENU_TYPE_LABELS[menuType] || MENU_TYPE_LABELS.home;
 }
 
+// Русское склонение для счётчиков: 1 блюдо / 2 блюда / 5 блюд.
+function pluralizeRu(count, one, few, many) {
+    const value = Math.abs(Number(count) || 0);
+    const mod100 = value % 100;
+    const mod10 = value % 10;
+
+    if (mod100 > 10 && mod100 < 20) {
+        return many;
+    }
+    if (mod10 === 1) {
+        return one;
+    }
+    if (mod10 >= 2 && mod10 <= 4) {
+        return few;
+    }
+    return many;
+}
+
+function dishCountNoun(count) {
+    return pluralizeRu(count, "блюдо", "блюда", "блюд");
+}
+
+function usedInDishesLabel(count) {
+    return `в ${count} ${pluralizeRu(count, "блюде", "блюдах", "блюдах")}`;
+}
+
 function normalizeName(value) {
     return String(value || "")
         .trim()
@@ -2207,13 +2233,13 @@ async function loadIngredientsPage() {
         return;
     }
 
-    tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">Загрузка ингредиентов...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">Загрузка ингредиентов...</td></tr>`;
 
     try {
         const ingredients = await loadIngredients();
         renderIngredientsTable(ingredients);
     } catch (error) {
-        tbody.innerHTML = `<tr><td colspan="3" class="empty-cell error-text">${escapeHtml(humanizeError(error.message))}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-cell error-text">${escapeHtml(humanizeError(error.message))}</td></tr>`;
     }
 }
 
@@ -2235,17 +2261,28 @@ function renderIngredientsTable(ingredients) {
         const message = normalizeName(state.ingredientsQuery)
             ? `Ничего не найдено по запросу «${escapeHtml(state.ingredientsQuery)}».`
             : "Ингредиентов пока нет.";
-        tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">${message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">${message}</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = visible.map((ingredient) => `
+    tbody.innerHTML = visible.map((ingredient) => {
+        const dishCount = Number(ingredient.dish_count) || 0;
+        const usage = dishCount > 0
+            ? `<button class="action-button ingredient-usage-button" data-action="usage" data-id="${ingredient.id}" aria-label="Показать блюда, где используется ингредиент ${escapeHtml(ingredient.name)}">
+                   ${dishCount} ${dishCountNoun(dishCount)}
+               </button>`
+            : `<span class="muted">—</span>`;
+
+        return `
         <tr>
             <td class="cell-primary" data-label="Название">
                 <div class="cell-value cell-title">${escapeHtml(ingredient.name)}</div>
             </td>
             <td data-label="Единица">
                 <div class="cell-value">${unitLabel(ingredient.unit)}</div>
+            </td>
+            <td data-label="Блюда">
+                <div class="cell-value">${usage}</div>
             </td>
             <td class="actions-cell" data-label="Действия">
                 <div class="cell-value">
@@ -2258,7 +2295,8 @@ function renderIngredientsTable(ingredients) {
                 </div>
             </td>
         </tr>
-    `).join("");
+    `;
+    }).join("");
 }
 
 async function handleIngredientAction(event) {
@@ -2274,6 +2312,8 @@ async function handleIngredientAction(event) {
 
     if (button.dataset.action === "edit") {
         openIngredientForm(ingredient);
+    } else if (button.dataset.action === "usage") {
+        await openIngredientUsage(ingredient);
     } else if (button.dataset.action === "delete") {
         await deleteIngredient(ingredient);
     }
@@ -2339,7 +2379,100 @@ function openIngredientForm(ingredient) {
     });
 }
 
+async function fetchIngredientUsage(ingredient) {
+    const payload = await api(`/api/admin/ingredients/${ingredient.id}/usage`);
+    return Array.isArray(payload?.dishes) ? payload.dishes : [];
+}
+
+async function openIngredientUsage(ingredient) {
+    try {
+        const dishes = await fetchIngredientUsage(ingredient);
+        if (dishes.length === 0) {
+            toast(`Ингредиент «${ingredient.name}» не используется в блюдах.`, "info");
+            return;
+        }
+
+        showIngredientUsageModal(ingredient, dishes);
+    } catch (error) {
+        toast(error.message, "error");
+    }
+}
+
+function showIngredientUsageModal(ingredient, dishes) {
+    const items = dishes.map((dish) => {
+        const menuType = dish.menu_type || "home";
+        const published = Boolean(dish.is_available) && menuType !== "hidden";
+        const emoji = String(dish.emoji || "").trim() || DEFAULT_DISH_EMOJI;
+        const status = published
+            ? `<span class="status-badge status-published">Опубликовано</span>`
+            : `<span class="status-badge status-hidden">Не опубликовано</span>`;
+
+        return `
+            <li class="ingredient-usage-item">
+                <div class="ingredient-usage-main">
+                    <span class="ingredient-usage-emoji" aria-hidden="true">${escapeHtml(emoji)}</span>
+                    <div class="ingredient-usage-copy">
+                        <div class="ingredient-usage-name">${escapeHtml(dish.name)}</div>
+                        <div class="ingredient-usage-meta">
+                            <span class="menu-type-badge menu-type-${escapeHtml(menuType)}">${escapeHtml(menuTypeLabel(menuType))}</span>
+                            ${status}
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="action-button" data-open-dish="${dish.id}" aria-label="Открыть блюдо ${escapeHtml(dish.name)}">Открыть блюдо</button>
+            </li>
+        `;
+    }).join("");
+
+    const body = `
+        <p class="ingredient-usage-intro">
+            Ингредиент «<strong>${escapeHtml(ingredient.name)}</strong>» нельзя удалить,
+            пока он используется ${usedInDishesLabel(dishes.length)}.
+            Уберите его из рецепта или удалите блюдо.
+        </p>
+        <ul class="ingredient-usage-list">${items}</ul>
+    `;
+
+    const modal = openModal({
+        title: "Ингредиент используется в блюдах",
+        body
+    });
+
+    modal.overlay.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-open-dish]");
+        if (!button) {
+            return;
+        }
+
+        const dishID = Number(button.dataset.openDish);
+        button.disabled = true;
+        modal.close();
+
+        await navigate("dishes");
+
+        const dish = state.dishes.find((item) => item.id === dishID);
+        if (dish) {
+            await openDishForm(dish);
+        } else {
+            toast("Не удалось открыть блюдо. Обновите список и попробуйте ещё раз.", "error");
+        }
+    });
+}
+
 async function deleteIngredient(ingredient) {
+    // Проверяем использование заранее, чтобы вместо непонятной ошибки
+    // показать список блюд с возможностью сразу открыть нужное.
+    try {
+        const usage = await fetchIngredientUsage(ingredient);
+        if (usage.length > 0) {
+            showIngredientUsageModal(ingredient, usage);
+            return;
+        }
+    } catch (error) {
+        // Если проверка не удалась, пробуем обычное удаление и покажем
+        // серверную ошибку, как раньше.
+    }
+
     const confirmed = window.confirm(`Удалить ингредиент «${ingredient.name}»?`);
     if (!confirmed) {
         return;
@@ -2350,6 +2483,18 @@ async function deleteIngredient(ingredient) {
         toast("Ингредиент удалён", "success");
         await loadIngredientsPage();
     } catch (error) {
+        if (error.status === 409) {
+            try {
+                const dishes = await fetchIngredientUsage(ingredient);
+                if (dishes.length > 0) {
+                    showIngredientUsageModal(ingredient, dishes);
+                    return;
+                }
+            } catch (usageError) {
+                // Показываем исходную ошибку ниже.
+            }
+        }
+
         toast(error.message, "error");
     }
 }
@@ -2857,17 +3002,19 @@ async function renderIngredientsPage() {
                     <tr>
                         <th>Название</th>
                         <th>Единица</th>
+                        <th>Блюда</th>
                         <th>Действия</th>
                     </tr>
                 </thead>
                 <tbody id="ingredients-list">
-                    <tr><td colspan="3" class="empty-cell">Загрузка ингредиентов...</td></tr>
+                    <tr><td colspan="4" class="empty-cell">Загрузка ингредиентов...</td></tr>
                 </tbody>
             </table>
         </div>
 
         <p class="hint page-hint">
             Единицу измерения нельзя изменить, если ингредиент уже используется в рецептах.
+            Нажмите на количество блюд, чтобы посмотреть, где используется ингредиент.
         </p>
     `;
 

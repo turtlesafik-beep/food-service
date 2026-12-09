@@ -1248,6 +1248,102 @@ body.modal-open {
     flex-wrap: wrap;
 }
 
+.ingredient-usage-button {
+    white-space: nowrap;
+}
+
+/* ---------- Ingredient usage dialog ---------- */
+
+.ingredient-usage-intro {
+    margin: 0 0 14px;
+    line-height: 1.55;
+}
+
+.ingredient-usage-intro strong {
+    color: var(--text);
+}
+
+.ingredient-usage-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ingredient-usage-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.ingredient-usage-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ingredient-usage-emoji {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--chip-bg);
+    font-size: 19px;
+}
+
+.ingredient-usage-copy {
+    min-width: 0;
+}
+
+.ingredient-usage-name {
+    color: var(--text);
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.ingredient-usage-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+}
+
+.ingredient-usage-meta .menu-type-badge {
+    margin-top: 0;
+}
+
+.ingredient-usage-item .action-button {
+    flex: 0 0 auto;
+    margin-right: 0;
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    .ingredient-usage-item {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .ingredient-usage-item .action-button {
+        width: 100%;
+        min-height: 42px;
+        padding: 9px 12px;
+        font-size: 13px;
+    }
+}
+
 .bulk-preview-empty {
     margin-top: 4px;
 }

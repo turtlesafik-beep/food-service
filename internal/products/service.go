@@ -713,9 +713,16 @@ func (s *Service) ClearDishPhoto(id int64) (string, error) {
 
 func (s *Service) GetIngredients() ([]Ingredient, error) {
 	rows, err := s.DB.Query(`
-		SELECT id, name, unit
-		FROM ingredients
-		ORDER BY name
+		SELECT
+			i.id,
+			i.name,
+			i.unit,
+			COUNT(di.dish_id) AS dish_count
+		FROM ingredients i
+		LEFT JOIN dish_ingredients di
+			ON di.ingredient_id = i.id
+		GROUP BY i.id, i.name, i.unit
+		ORDER BY i.name
 	`)
 	if err != nil {
 		return nil, fmt.Errorf("get ingredients: %w", err)
@@ -731,6 +738,7 @@ func (s *Service) GetIngredients() ([]Ingredient, error) {
 			&ingredient.ID,
 			&ingredient.Name,
 			&ingredient.Unit,
+			&ingredient.DishCount,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scan ingredient: %w", err)
@@ -749,6 +757,62 @@ func (s *Service) GetIngredients() ([]Ingredient, error) {
 func normalizeIngredientName(name string) string {
 	name = strings.Join(strings.Fields(name), " ")
 	return strings.ToLower(name)
+}
+
+// GetIngredientUsage returns the dishes whose recipes contain the ingredient.
+// The admin panel uses it to explain why an ingredient cannot be deleted and
+// to let the operator open the affected dish.
+func (s *Service) GetIngredientUsage(id int64) ([]IngredientUsageDish, error) {
+	var exists int
+	err := s.DB.QueryRow(`SELECT 1 FROM ingredients WHERE id = ?`, id).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrIngredientNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("check ingredient: %w", err)
+	}
+
+	rows, err := s.DB.Query(`
+		SELECT
+			d.id,
+			d.name,
+			d.menu_type,
+			d.is_available,
+			d.emoji
+		FROM dish_ingredients di
+		JOIN dishes d
+			ON d.id = di.dish_id
+		WHERE di.ingredient_id = ?
+		ORDER BY d.name
+	`, id)
+	if err != nil {
+		return nil, fmt.Errorf("get ingredient usage: %w", err)
+	}
+	defer rows.Close()
+
+	dishes := make([]IngredientUsageDish, 0)
+
+	for rows.Next() {
+		var dish IngredientUsageDish
+
+		if err := rows.Scan(
+			&dish.ID,
+			&dish.Name,
+			&dish.MenuType,
+			&dish.IsAvailable,
+			&dish.Emoji,
+		); err != nil {
+			return nil, fmt.Errorf("scan ingredient usage: %w", err)
+		}
+
+		dishes = append(dishes, dish)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate ingredient usage: %w", err)
+	}
+
+	return dishes, nil
 }
 
 func (s *Service) CreateIngredient(input IngredientInput) (int64, error) {
