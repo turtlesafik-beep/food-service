@@ -121,6 +121,40 @@ const UNIT_LABELS = {
 
 const UNIT_OPTIONS = ["g", "ml", "pcs"];
 
+// Пакетный ввод: единицу пишем словами, а в API уходит только g/ml/pcs.
+const BULK_UNIT_ALIASES = new Map([
+    ["g", "g"],
+    ["gr", "g"],
+    ["gram", "g"],
+    ["grams", "g"],
+    ["г", "g"],
+    ["гр", "g"],
+    ["грамм", "g"],
+    ["грамма", "g"],
+    ["граммов", "g"],
+    ["ml", "ml"],
+    ["мл", "ml"],
+    ["миллилитр", "ml"],
+    ["миллилитра", "ml"],
+    ["миллилитров", "ml"],
+    ["pcs", "pcs"],
+    ["pc", "pcs"],
+    ["шт", "pcs"],
+    ["штука", "pcs"],
+    ["штуки", "pcs"],
+    ["штук", "pcs"],
+    ["ед", "pcs"]
+]);
+
+const BULK_INGREDIENT_EXAMPLE = [
+    "Картошка | Potato | г",
+    "Молоко | Leche | мл",
+    "Яйцо | Huevo | шт",
+    "Соль | Sal | г"
+].join("\n");
+
+const INGREDIENT_NAME_MAX_LENGTH = 120;
+
 const DEFAULT_DISH_EMOJI = "🍽️";
 
 const DISH_PHOTO_MAX_SIDE = 1600;
@@ -2320,6 +2354,483 @@ async function deleteIngredient(ingredient) {
     }
 }
 
+function bulkUnitFromToken(token) {
+    const key = String(token || "")
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .replace(/\.+$/, "");
+
+    return BULK_UNIT_ALIASES.get(key) || "";
+}
+
+// Русская часть хранимого названия "Картошка | Potato" — до первого "|",
+// ровно как это делает settings.LocalizeText на сервере.
+// В справочнике количество не хранится, поэтому числовой столбец из
+// скопированного рецепта просто отбрасываем, а не считаем переводом.
+function isBulkQuantityToken(token) {
+    return /^\d+(?:[.,]\d+)?$/.test(String(token || "").trim());
+}
+
+function bulkRussianPart(name) {
+    const value = String(name || "");
+    const index = value.indexOf("|");
+    return (index >= 0 ? value.slice(0, index) : value).trim();
+}
+
+function parseBulkIngredientLine(line) {
+    const result = {
+        ru: "",
+        translation: "",
+        unit: "",
+        nameError: "",
+        unitError: ""
+    };
+
+    let namePart = String(line || "").trim();
+    let rawUnit = "";
+
+    let columns = null;
+    if (namePart.includes("\t")) {
+        columns = namePart.split("\t");
+    } else if (namePart.includes(";")) {
+        columns = namePart.split(";");
+    }
+
+    if (columns) {
+        columns = columns.map((column) => column.trim());
+        while (columns.length > 1 && columns[columns.length - 1] === "") {
+            columns.pop();
+        }
+
+        if (columns.length > 1) {
+            const last = columns[columns.length - 1];
+            const unit = bulkUnitFromToken(last);
+
+            if (unit) {
+                result.unit = unit;
+                columns.pop();
+            } else if (columns.length >= 3) {
+                rawUnit = last;
+                columns.pop();
+            }
+        }
+
+        if (columns.length > 1 && isBulkQuantityToken(columns[columns.length - 1])) {
+            columns.pop();
+        }
+
+        namePart = columns.length > 1
+            ? `${columns[0]} | ${columns.slice(1).join(" | ")}`
+            : (columns[0] || "");
+    } else {
+        const pipeParts = namePart.split("|").map((part) => part.trim());
+        if (pipeParts.length > 1) {
+            const unit = bulkUnitFromToken(pipeParts[pipeParts.length - 1]);
+
+            if (unit) {
+                result.unit = unit;
+                pipeParts.pop();
+            }
+        }
+
+        if (pipeParts.length > 1 && isBulkQuantityToken(pipeParts[pipeParts.length - 1])) {
+            pipeParts.pop();
+        }
+
+        namePart = pipeParts.join(" | ");
+
+        if (!result.unit) {
+            const match = namePart.match(/^(.*\S)\s+(\S+)$/);
+            if (match) {
+                const unit = bulkUnitFromToken(match[2]);
+                if (unit) {
+                    result.unit = unit;
+                    namePart = match[1];
+                }
+            }
+        }
+    }
+
+    const pipeIndex = namePart.indexOf("|");
+    if (pipeIndex >= 0) {
+        result.ru = namePart.slice(0, pipeIndex).trim();
+        result.translation = namePart.slice(pipeIndex + 1).trim();
+    } else {
+        result.ru = namePart.trim();
+    }
+
+    const storedName = result.translation
+        ? `${result.ru} | ${result.translation}`
+        : result.ru;
+
+    if (!result.ru) {
+        result.nameError = "Укажите название ингредиента.";
+    } else if (storedName.length > INGREDIENT_NAME_MAX_LENGTH) {
+        result.nameError = `Название длиннее ${INGREDIENT_NAME_MAX_LENGTH} символов.`;
+    }
+
+    if (!result.unit) {
+        result.unitError = rawUnit
+            ? `Неизвестная единица «${rawUnit}». Выберите г, мл или шт.`
+            : "Укажите единицу: г, мл или шт.";
+    }
+
+    return result;
+}
+
+function findSimilarIngredient(ruKey) {
+    return state.ingredients.find((ingredient) =>
+        normalizeName(bulkRussianPart(ingredient.name)) === ruKey
+    ) || null;
+}
+
+// Пересчитывает статусы строк: новый / уже есть / похожий / повтор / ошибка.
+function refreshBulkRows(rows) {
+    const seenExact = new Set();
+    const seenRu = new Set();
+
+    for (const row of rows) {
+        row.name = row.translation
+            ? `${row.ru} | ${row.translation}`
+            : row.ru;
+
+        const error = row.nameError || row.unitError;
+        if (error) {
+            row.status = "error";
+            row.statusLabel = error;
+            continue;
+        }
+
+        const exactKey = normalizeName(row.name);
+        const ruKey = normalizeName(row.ru);
+        const existing = state.ingredientByKey.get(exactKey);
+
+        if (existing) {
+            row.status = "existing";
+            row.statusLabel = existing.unit === row.unit
+                ? "уже есть"
+                : `уже есть с единицей «${unitLabel(existing.unit)}»`;
+        } else if (seenExact.has(exactKey)) {
+            row.status = "duplicate";
+            row.statusLabel = "повтор строки в списке";
+        } else if (seenRu.has(ruKey)) {
+            row.status = "duplicate";
+            row.statusLabel = "похожее название уже есть в списке";
+        } else {
+            const similar = findSimilarIngredient(ruKey);
+
+            if (similar) {
+                row.status = "similar";
+                row.statusLabel = `похожий ингредиент: «${similar.name}»`;
+            } else {
+                row.status = "new";
+                row.statusLabel = row.translation
+                    ? "новый"
+                    : "новый, без перевода";
+            }
+        }
+
+        seenExact.add(exactKey);
+        seenRu.add(ruKey);
+    }
+}
+
+function parseBulkIngredients(text) {
+    const rows = [];
+    let nextId = 1;
+
+    for (const line of String(text || "").split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("#")) {
+            continue;
+        }
+
+        const parsed = parseBulkIngredientLine(line);
+
+        rows.push({
+            id: nextId,
+            ru: parsed.ru,
+            translation: parsed.translation,
+            unit: parsed.unit,
+            nameError: parsed.nameError,
+            unitError: parsed.unitError,
+            name: "",
+            status: "",
+            statusLabel: ""
+        });
+        nextId += 1;
+    }
+
+    refreshBulkRows(rows);
+    return rows;
+}
+
+function bulkStatusBadge(row) {
+    const statusClass = {
+        new: "bulk-status-new",
+        existing: "bulk-status-muted",
+        similar: "bulk-status-warning",
+        duplicate: "bulk-status-warning",
+        error: "bulk-status-error"
+    }[row.status] || "bulk-status-muted";
+
+    return `<span class="bulk-status ${statusClass}">${escapeHtml(row.statusLabel)}</span>`;
+}
+
+function bulkPreviewHtml(rows) {
+    if (rows.length === 0) {
+        return `<p class="hint bulk-preview-empty">Вставьте список — здесь появится предпросмотр.</p>`;
+    }
+
+    const unitOptions = (selected) => ["", ...UNIT_OPTIONS].map((unit) => {
+        const label = unit ? unitLabel(unit) : "—";
+        const isSelected = unit === selected ? "selected" : "";
+        return `<option value="${unit}" ${isSelected}>${label}</option>`;
+    }).join("");
+
+    const body = rows.map((row) => `
+        <tr class="bulk-preview-row${row.status === "error" ? " is-error" : ""}">
+            <td class="bulk-preview-name">${escapeHtml(row.ru || "—")}</td>
+            <td class="bulk-preview-translation">${row.translation
+                ? escapeHtml(row.translation)
+                : `<span class="bulk-preview-empty-value">—</span>`}</td>
+            <td class="bulk-preview-unit">
+                <select class="bulk-unit-select" data-id="${row.id}" aria-label="Единица измерения">
+                    ${unitOptions(row.unit)}
+                </select>
+            </td>
+            <td class="bulk-preview-status">${bulkStatusBadge(row)}</td>
+            <td class="bulk-preview-remove">
+                <button type="button" class="icon-button bulk-remove" data-id="${row.id}" title="Убрать строку" aria-label="Убрать строку">×</button>
+            </td>
+        </tr>
+    `).join("");
+
+    return `
+        <div class="table-container bulk-preview-container">
+            <table class="bulk-preview-table">
+                <thead>
+                    <tr>
+                        <th>Название</th>
+                        <th>Перевод</th>
+                        <th>Единица</th>
+                        <th>Статус</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>${body}</tbody>
+            </table>
+        </div>
+    `;
+}
+
+function bulkPreviewSummary(rows) {
+    if (rows.length === 0) {
+        return "";
+    }
+
+    let toAdd = 0;
+    let skipped = 0;
+    let errors = 0;
+
+    for (const row of rows) {
+        if (row.status === "new") {
+            toAdd += 1;
+        } else if (row.status === "error") {
+            errors += 1;
+        } else {
+            skipped += 1;
+        }
+    }
+
+    const parts = [`К добавлению: ${toAdd}`];
+    if (skipped > 0) {
+        parts.push(`пропущено: ${skipped}`);
+    }
+    if (errors > 0) {
+        parts.push(`с ошибками: ${errors}`);
+    }
+
+    return parts.join(" · ");
+}
+
+async function openBulkIngredientForm() {
+    try {
+        await loadIngredients();
+    } catch (error) {
+        toast(error.message, "error");
+        return;
+    }
+
+    let rows = [];
+
+    const body = `
+        <div class="form-grid">
+            <div class="form-field form-field-wide">
+                <label for="bulk-ingredient-text">Список ингредиентов</label>
+                <textarea
+                    id="bulk-ingredient-text"
+                    rows="7"
+                    spellcheck="false"
+                    placeholder="Одна строка — один ингредиент: Название | Перевод | Единица"
+                ></textarea>
+                <p class="hint">
+                    Формат: <code>Название | Перевод | Единица</code>. Перевод можно не указывать.
+                    Единица обязательна: <code>г</code>, <code>мл</code> или <code>шт</code>.
+                    Можно вставить из Excel — колонки «Название», «Перевод», «Единица».
+                </p>
+                <p class="hint">
+                    Пример:<br>
+                    ${escapeHtml(BULK_INGREDIENT_EXAMPLE).replaceAll("\n", "<br>")}
+                </p>
+            </div>
+
+            <div class="form-field form-field-wide">
+                <div id="bulk-ingredient-preview"></div>
+                <p class="hint" id="bulk-ingredient-summary"></p>
+            </div>
+        </div>
+    `;
+
+    const { overlay } = openModal({
+        title: "Добавить ингредиенты списком",
+        body,
+        submitLabel: "Добавить",
+        wide: true,
+        onSubmit: async (form, { setLoading }) => {
+            const toCreate = rows.filter((row) => row.status === "new");
+
+            if (toCreate.length === 0) {
+                throw new Error("Нет новых ингредиентов для добавления.");
+            }
+
+            setLoading(true);
+
+            const errors = [];
+            let created = 0;
+
+            for (const row of toCreate) {
+                try {
+                    await api("/api/admin/ingredients", {
+                        method: "POST",
+                        body: JSON.stringify({ name: row.name, unit: row.unit })
+                    });
+                    created += 1;
+                } catch (error) {
+                    errors.push(`${row.name}: ${humanizeError(error.message)}`);
+                }
+            }
+
+            if (created === 0) {
+                throw new Error(errors[0] || "Не удалось добавить ингредиенты.");
+            }
+
+            const skipped = rows.filter((row) => row.status !== "new" && row.status !== "error").length;
+            const withoutTranslation = toCreate.filter((row) => !row.translation).length;
+
+            await loadIngredientsPage();
+
+            const parts = [`Добавлено: ${created}`];
+            if (skipped > 0) {
+                parts.push(`пропущено: ${skipped}`);
+            }
+            if (withoutTranslation > 0) {
+                parts.push(`без перевода: ${withoutTranslation}`);
+            }
+
+            toast(parts.join(" · "), "success");
+
+            if (errors.length > 0) {
+                toast(`Не удалось добавить ${errors.length}: ${errors[0]}`, "error");
+            }
+        }
+    });
+
+    const textarea = overlay.querySelector("#bulk-ingredient-text");
+    const preview = overlay.querySelector("#bulk-ingredient-preview");
+    const summary = overlay.querySelector("#bulk-ingredient-summary");
+    const submitButton = overlay.querySelector("#modal-submit");
+
+    const updateControls = () => {
+        const toAdd = rows.filter((row) => row.status === "new").length;
+        const hasErrors = rows.some((row) => row.status === "error");
+
+        if (submitButton) {
+            submitButton.textContent = toAdd > 0 ? `Добавить ${toAdd}` : "Добавить";
+            submitButton.disabled = toAdd === 0 || hasErrors;
+        }
+
+        if (summary) {
+            const text = bulkPreviewSummary(rows);
+            summary.textContent = hasErrors && text
+                ? `${text} — исправьте ошибки или уберите строки`
+                : text;
+        }
+    };
+
+    const renderPreview = () => {
+        if (preview) {
+            preview.innerHTML = bulkPreviewHtml(rows);
+        }
+        updateControls();
+    };
+
+    const reparse = () => {
+        rows = parseBulkIngredients(textarea ? textarea.value : "");
+        renderPreview();
+    };
+
+    if (textarea) {
+        textarea.addEventListener("input", reparse);
+    }
+
+    if (preview) {
+        preview.addEventListener("change", (event) => {
+            const select = event.target.closest(".bulk-unit-select");
+            if (!select) {
+                return;
+            }
+
+            const row = rows.find((item) => item.id === Number(select.dataset.id));
+            if (!row) {
+                return;
+            }
+
+            row.unit = select.value;
+            row.unitError = row.unit ? "" : "Укажите единицу: г, мл или шт.";
+            refreshBulkRows(rows);
+
+            const rowElement = select.closest("tr");
+            if (rowElement) {
+                rowElement.classList.toggle("is-error", row.status === "error");
+                const statusCell = rowElement.querySelector(".bulk-preview-status");
+                if (statusCell) {
+                    statusCell.innerHTML = bulkStatusBadge(row);
+                }
+            }
+
+            updateControls();
+        });
+
+        preview.addEventListener("click", (event) => {
+            const button = event.target.closest(".bulk-remove");
+            if (!button) {
+                return;
+            }
+
+            rows = rows.filter((item) => item.id !== Number(button.dataset.id));
+            refreshBulkRows(rows);
+            renderPreview();
+        });
+    }
+
+    if (textarea) {
+        textarea.focus();
+    }
+    renderPreview();
+}
+
 async function renderIngredientsPage() {
     pageContent.innerHTML = `
         <div class="page-actions search-actions">
@@ -2335,7 +2846,8 @@ async function renderIngredientsPage() {
             </form>
         </div>
 
-        <div class="page-actions">
+        <div class="page-actions ingredient-actions">
+            <button class="secondary-button" id="add-ingredient-bulk-button">+ Добавить списком</button>
             <button class="primary-button" id="add-ingredient-button">+ Добавить ингредиент</button>
         </div>
 
@@ -2360,6 +2872,7 @@ async function renderIngredientsPage() {
     `;
 
     pageContent.querySelector("#add-ingredient-button").addEventListener("click", () => openIngredientForm(null));
+    pageContent.querySelector("#add-ingredient-bulk-button").addEventListener("click", () => openBulkIngredientForm());
     pageContent.querySelector("#ingredients-list").addEventListener("click", handleIngredientAction);
 
     const searchInput = pageContent.querySelector("#ingredient-search-input");
