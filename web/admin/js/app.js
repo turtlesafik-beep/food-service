@@ -342,6 +342,8 @@ const state = {
     dishesQuery: "",
     ingredients: [],
     ingredientsQuery: "",
+    ingredientUnusedOnly: false,
+    ingredientUntranslatedOnly: false,
     ingredientByKey: new Map(),
     categories: {
         home: [],
@@ -2243,10 +2245,75 @@ async function loadIngredientsPage() {
     }
 }
 
-function filteredIngredients(ingredients) {
+// Перевод хранится прямо в названии как "Русский | Español" — та же схема,
+// которую разбирает settings.LocalizeText на сервере. Делим по первому "|" и
+// считаем перевод заполненным, только если справа есть текст.
+function ingredientHasTranslation(name) {
+    const value = String(name || "");
+    const index = value.indexOf("|");
+    return index >= 0 && value.slice(index + 1).trim() !== "";
+}
+
+function ingredientIsUnused(ingredient) {
+    return (Number(ingredient.dish_count) || 0) === 0;
+}
+
+// Общая проверка для таблицы и для счётчиков в чипах. overrides позволяют
+// посчитать facet-значение: сколько записей покажет чип с учётом поиска и
+// второго фильтра, но без учёта самого себя.
+function filteredIngredients(ingredients, overrides = {}) {
+    const unusedOnly = overrides.unusedOnly ?? state.ingredientUnusedOnly;
+    const untranslatedOnly = overrides.untranslatedOnly ?? state.ingredientUntranslatedOnly;
+
     return ingredients.filter((ingredient) =>
         matchesQuery([ingredient.name], state.ingredientsQuery)
+        && (!unusedOnly || ingredientIsUnused(ingredient))
+        && (!untranslatedOnly || !ingredientHasTranslation(ingredient.name))
     );
+}
+
+function ingredientFilterCounts(ingredients) {
+    return {
+        unused: filteredIngredients(ingredients, {
+            unusedOnly: true,
+            untranslatedOnly: state.ingredientUntranslatedOnly
+        }).length,
+        untranslated: filteredIngredients(ingredients, {
+            unusedOnly: state.ingredientUnusedOnly,
+            untranslatedOnly: true
+        }).length
+    };
+}
+
+// Подтягивает состояние и счётчики чипов к текущим фильтрам. Вызывается из
+// renderIngredientsTable, поэтому работает и после загрузки списка, и после
+// добавления, редактирования и удаления ингредиента.
+function syncIngredientFilterChips(ingredients) {
+    const container = document.querySelector("#ingredient-filters");
+    if (!container) {
+        return;
+    }
+
+    const counts = ingredientFilterCounts(ingredients);
+
+    container.querySelectorAll("[data-ingredient-filter]").forEach((button) => {
+        const filter = button.dataset.ingredientFilter;
+        const active = filter === "unused"
+            ? state.ingredientUnusedOnly
+            : state.ingredientUntranslatedOnly;
+        const count = counts[filter] || 0;
+
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+        // Нулевой неактивный чип отключаем, чтобы не уводить в пустую таблицу.
+        // Активный чип не блокируем, иначе из фильтра нельзя будет выйти.
+        button.disabled = count === 0 && !active;
+
+        const badge = button.querySelector("[data-filter-count]");
+        if (badge) {
+            badge.textContent = String(count);
+        }
+    });
 }
 
 function renderIngredientsTable(ingredients) {
@@ -2257,10 +2324,18 @@ function renderIngredientsTable(ingredients) {
 
     const visible = filteredIngredients(ingredients);
 
+    syncIngredientFilterChips(ingredients);
+
     if (visible.length === 0) {
-        const message = normalizeName(state.ingredientsQuery)
-            ? `Ничего не найдено по запросу «${escapeHtml(state.ingredientsQuery)}».`
-            : "Ингредиентов пока нет.";
+        let message;
+        if (normalizeName(state.ingredientsQuery)) {
+            message = `Ничего не найдено по запросу «${escapeHtml(state.ingredientsQuery)}».`;
+        } else if (state.ingredientUnusedOnly || state.ingredientUntranslatedOnly) {
+            message = `Нет ингредиентов под выбранные фильтры.<br>
+                <button type="button" class="secondary-button empty-cell-action" data-action="reset-filters">Сбросить фильтры</button>`;
+        } else {
+            message = "Ингредиентов пока нет.";
+        }
         tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">${message}</td></tr>`;
         return;
     }
@@ -2302,6 +2377,13 @@ function renderIngredientsTable(ingredients) {
 async function handleIngredientAction(event) {
     const button = event.target.closest("button[data-action]");
     if (!button) {
+        return;
+    }
+
+    if (button.dataset.action === "reset-filters") {
+        state.ingredientUnusedOnly = false;
+        state.ingredientUntranslatedOnly = false;
+        renderIngredientsTable(state.ingredients);
         return;
     }
 
@@ -2991,9 +3073,26 @@ async function renderIngredientsPage() {
             </form>
         </div>
 
-        <div class="page-actions ingredient-actions">
-            <button class="secondary-button" id="add-ingredient-bulk-button">+ Добавить списком</button>
-            <button class="primary-button" id="add-ingredient-button">+ Добавить ингредиент</button>
+        <div class="page-actions ingredient-toolbar">
+            <div class="dish-filters ingredient-filters" id="ingredient-filters">
+                <button
+                    type="button"
+                    class="filter-button"
+                    data-ingredient-filter="unused"
+                    aria-pressed="${state.ingredientUnusedOnly}"
+                >Не используются <span class="filter-count" data-filter-count="unused">0</span></button>
+                <button
+                    type="button"
+                    class="filter-button"
+                    data-ingredient-filter="untranslated"
+                    aria-pressed="${state.ingredientUntranslatedOnly}"
+                >Без перевода <span class="filter-count" data-filter-count="untranslated">0</span></button>
+            </div>
+
+            <div class="ingredient-actions">
+                <button class="secondary-button" id="add-ingredient-bulk-button">+ Добавить списком</button>
+                <button class="primary-button" id="add-ingredient-button">+ Добавить ингредиент</button>
+            </div>
         </div>
 
         <div class="table-container">
@@ -3028,6 +3127,22 @@ async function renderIngredientsPage() {
     });
     searchInput.addEventListener("input", () => {
         state.ingredientsQuery = searchInput.value;
+        renderIngredientsTable(state.ingredients);
+    });
+
+    pageContent.querySelector("#ingredient-filters").addEventListener("click", (event) => {
+        const button = event.target.closest("[data-ingredient-filter]");
+        if (!button) {
+            return;
+        }
+
+        const filter = button.dataset.ingredientFilter;
+        if (filter === "unused") {
+            state.ingredientUnusedOnly = !state.ingredientUnusedOnly;
+        } else if (filter === "untranslated") {
+            state.ingredientUntranslatedOnly = !state.ingredientUntranslatedOnly;
+        }
+
         renderIngredientsTable(state.ingredients);
     });
 
