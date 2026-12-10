@@ -15,6 +15,7 @@ import (
 	"food-service/internal/database"
 	"food-service/internal/gallery"
 	"food-service/internal/maintenance"
+	"food-service/internal/monitoring"
 	"food-service/internal/notifications"
 	"food-service/internal/orders"
 	"food-service/internal/products"
@@ -87,6 +88,21 @@ func main() {
 		notifier := notifications.NewNotifier(db, orderService, telegramConfig)
 		notifier.SetGate(dataGate)
 		orderService.Notifications = notifier
+
+		if monitorConfig, err := monitoring.LoadConfig(
+			telegramConfig.BotToken,
+			telegramConfig.AllowedUserIDs,
+			telegramConfig.PublicBaseURL,
+			database.Path(),
+		); err != nil {
+			log.Printf("WARNING: server monitoring disabled: %v", err)
+		} else if monitor, err := monitoring.New(monitorConfig, db, dataGate); err != nil {
+			log.Printf("WARNING: server monitoring disabled: %v", err)
+		} else {
+			notifier.SetStartHandler(monitor.EnsurePanel)
+			go monitor.Run(context.Background())
+		}
+
 		go notifier.Run(context.Background())
 	}
 

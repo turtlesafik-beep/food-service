@@ -46,5 +46,14 @@ app_env:
   # Числовые Telegram user_id через запятую, например "123456789,987654321".
   TELEGRAM_ALLOWED_USER_IDS: ""
 
+  # Мониторинг сервера необязателен и включается автоматически, когда
+  # настроены Telegram-уведомления. Значения ниже можно оставить пустыми:
+  # используются пороги 1 час, 3 ГБ свободного диска и 200 МБ доступной RAM.
+  # TELEGRAM_MONITOR_INTERVAL: "1h"
+  # TELEGRAM_MONITOR_INTEGRITY_INTERVAL: "24h"
+  # TELEGRAM_MONITOR_DISK_FREE_MB: "3072"
+  # TELEGRAM_MONITOR_MEM_AVAILABLE_MB: "200"
+  # TELEGRAM_MONITOR_SITE_URL: ""
+
   # Максимальный размер архива резервной копии в байтах (1 ГиБ).
   BACKUP_MAX_BYTES: "1073741824"

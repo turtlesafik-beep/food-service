@@ -40,9 +40,30 @@ func NewClient(token string) *Client {
 }
 
 type sendMessageRequest struct {
-	ChatID    int64  `json:"chat_id"`
-	Text      string `json:"text"`
-	ParseMode string `json:"parse_mode,omitempty"`
+	ChatID                int64  `json:"chat_id"`
+	Text                  string `json:"text"`
+	ParseMode             string `json:"parse_mode,omitempty"`
+	DisableNotification   bool   `json:"disable_notification,omitempty"`
+	DisableWebPagePreview bool   `json:"disable_web_page_preview,omitempty"`
+}
+
+type editMessageTextRequest struct {
+	ChatID                int64  `json:"chat_id"`
+	MessageID             int64  `json:"message_id"`
+	Text                  string `json:"text"`
+	ParseMode             string `json:"parse_mode,omitempty"`
+	DisableWebPagePreview bool   `json:"disable_web_page_preview,omitempty"`
+}
+
+type pinChatMessageRequest struct {
+	ChatID              int64 `json:"chat_id"`
+	MessageID           int64 `json:"message_id"`
+	DisableNotification bool  `json:"disable_notification,omitempty"`
+}
+
+type unpinChatMessageRequest struct {
+	ChatID    int64 `json:"chat_id"`
+	MessageID int64 `json:"message_id"`
 }
 
 type apiResponse struct {
@@ -109,16 +130,163 @@ func (c *Client) redact(err error) error {
 }
 
 func (c *Client) SendMessage(ctx context.Context, chatID int64, text string) error {
+	_, err := c.sendMessage(ctx, chatID, text, false, false)
+	return err
+}
+
+// SendMessageReturningID is used by the monitoring panel, which must remember
+// the exact message it is allowed to edit later. disableNotification keeps the
+// first panel creation quiet in private chats.
+func (c *Client) SendMessageReturningID(
+	ctx context.Context,
+	chatID int64,
+	text string,
+	disableNotification bool,
+) (int64, error) {
+	response, err := c.sendMessage(ctx, chatID, text, disableNotification, true)
+	if err != nil {
+		return 0, err
+	}
+
+	var result struct {
+		MessageID int64 `json:"message_id"`
+	}
+	if err := json.Unmarshal(response.Result, &result); err != nil {
+		return 0, fmt.Errorf("decode sendMessage response: %w", err)
+	}
+	if result.MessageID == 0 {
+		return 0, errors.New("sendMessage response has no message_id")
+	}
+
+	return result.MessageID, nil
+}
+
+func (c *Client) sendMessage(
+	ctx context.Context,
+	chatID int64,
+	text string,
+	disableNotification bool,
+	disableWebPagePreview bool,
+) (*apiResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 
-	_, err := c.call(ctx, http.MethodPost, "sendMessage", nil, sendMessageRequest{
-		ChatID:    chatID,
-		Text:      text,
-		ParseMode: "HTML",
+	return c.call(ctx, http.MethodPost, "sendMessage", nil, sendMessageRequest{
+		ChatID:                chatID,
+		Text:                  text,
+		ParseMode:             "HTML",
+		DisableNotification:   disableNotification,
+		DisableWebPagePreview: disableWebPagePreview,
+	})
+}
+
+func (c *Client) EditMessageText(
+	ctx context.Context,
+	chatID, messageID int64,
+	text string,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+
+	_, err := c.call(ctx, http.MethodPost, "editMessageText", nil, editMessageTextRequest{
+		ChatID:                chatID,
+		MessageID:             messageID,
+		Text:                  text,
+		ParseMode:             "HTML",
+		DisableWebPagePreview: true,
 	})
 
 	return err
+}
+
+func (c *Client) PinChatMessage(
+	ctx context.Context,
+	chatID, messageID int64,
+	disableNotification bool,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+
+	_, err := c.call(ctx, http.MethodPost, "pinChatMessage", nil, pinChatMessageRequest{
+		ChatID:              chatID,
+		MessageID:           messageID,
+		DisableNotification: disableNotification,
+	})
+
+	return err
+}
+
+func (c *Client) UnpinChatMessage(ctx context.Context, chatID, messageID int64) error {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+
+	_, err := c.call(ctx, http.MethodPost, "unpinChatMessage", nil, unpinChatMessageRequest{
+		ChatID:    chatID,
+		MessageID: messageID,
+	})
+
+	return err
+}
+
+// IsTemporary reports whether the error is worth retrying unchanged.
+func IsTemporary(err error) bool {
+	return isTemporary(err)
+}
+
+// IsMessageNotModified means Telegram accepted the edit but the text was
+// identical. It must be treated as success, not as a panel failure.
+func IsMessageNotModified(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	return apiErr.Code == http.StatusBadRequest &&
+		strings.Contains(strings.ToLower(apiErr.Description), "message is not modified")
+}
+
+// IsMessageGone covers deleted messages and messages the bot can no longer
+// edit. The caller should create and pin a fresh panel in that case.
+func IsMessageGone(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != http.StatusBadRequest {
+		return false
+	}
+
+	description := strings.ToLower(apiErr.Description)
+	for _, marker := range []string{
+		"message to edit not found",
+		"message can't be edited",
+		"message_id_invalid",
+		"message to pin not found",
+	} {
+		if strings.Contains(description, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsChatUnavailable reports blocked bots, removed chats and invalid peers.
+// Retrying the same send will not help until the user starts the bot again.
+func IsChatUnavailable(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	if apiErr.Code == http.StatusForbidden {
+		return true
+	}
+	if apiErr.Code != http.StatusBadRequest {
+		return false
+	}
+
+	description := strings.ToLower(apiErr.Description)
+	for _, marker := range []string{"chat not found", "user not found", "peer_id_invalid"} {
+		if strings.Contains(description, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Client) GetMe(ctx context.Context) (string, error) {

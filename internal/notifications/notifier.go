@@ -99,6 +99,7 @@ type Notifier struct {
 	interval      time.Duration
 	now           func() time.Time
 	gate          *maintenance.Gate
+	startHandler  StartHandler
 }
 
 // SetGate lets the notifier pause before starting new delivery work while a
@@ -106,6 +107,13 @@ type Notifier struct {
 // network request.
 func (n *Notifier) SetGate(gate *maintenance.Gate) {
 	n.gate = gate
+}
+
+// SetStartHandler must be called before Run. It is invoked after an allowed
+// user sends /start and before the welcome reply, so the monitoring panel can
+// be created and pinned immediately.
+func (n *Notifier) SetStartHandler(handler StartHandler) {
+	n.startHandler = handler
 }
 
 func NewNotifier(db *sql.DB, orderService *orders.Service, config Config) *Notifier {
@@ -154,7 +162,10 @@ func (n *Notifier) Run(ctx context.Context) {
 	n.logger.Printf("telegram: starting notifier for %d recipient(s)", len(n.recipients))
 
 	go n.checkBot(ctx)
-	go newBot(n.client, n.recipients, n.logger).Run(ctx)
+
+	bot := newBot(n.client, n.recipients, n.logger)
+	bot.SetStartHandler(n.startHandler)
+	go bot.Run(ctx)
 
 	n.process(ctx)
 

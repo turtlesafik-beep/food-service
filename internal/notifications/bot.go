@@ -8,11 +8,14 @@ import (
 	"time"
 )
 
+type StartHandler func(ctx context.Context, userID int64) (pinned bool, err error)
+
 type Bot struct {
-	client  *Client
-	allowed map[int64]struct{}
-	logger  *log.Logger
-	offset  int64
+	client       *Client
+	allowed      map[int64]struct{}
+	logger       *log.Logger
+	offset       int64
+	startHandler StartHandler
 }
 
 func newBot(client *Client, recipients []int64, logger *log.Logger) *Bot {
@@ -26,6 +29,12 @@ func newBot(client *Client, recipients []int64, logger *log.Logger) *Bot {
 		allowed: allowed,
 		logger:  logger,
 	}
+}
+
+// SetStartHandler must be called before Run. It lets the monitoring worker
+// create or repair a user's pinned panel as soon as the user presses /start.
+func (b *Bot) SetStartHandler(handler StartHandler) {
+	b.startHandler = handler
 }
 
 // Run long-polls getUpdates. It does not start if Telegram rejects the token
@@ -89,7 +98,21 @@ func (b *Bot) handleUpdates(ctx context.Context, updates []telegramUpdate) {
 			continue
 		}
 
-		_ = b.client.SendMessage(ctx, message.Chat.ID, "✅ Вы подключены к уведомлениям о новых заказах.")
+		reply := "✅ Вы подключены к уведомлениям о новых заказах."
+		if b.startHandler != nil {
+			pinned, err := b.startHandler(ctx, message.From.ID)
+			if err != nil {
+				b.logger.Printf(
+					"telegram bot: prepare monitoring panel for user %d: %v",
+					message.From.ID,
+					err,
+				)
+			} else if pinned {
+				reply = "✅ Вы подключены к уведомлениям о новых заказах. Панель мониторинга закреплена выше."
+			}
+		}
+
+		_ = b.client.SendMessage(ctx, message.Chat.ID, reply)
 	}
 }
 
