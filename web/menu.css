@@ -193,6 +193,9 @@ textarea {
 
 button {
     cursor: pointer;
+    /* A quick second tap on a control (adding portions, stepping quantities)
+       must not be treated as double-tap zoom. Scrolling and pinch-zoom stay. */
+    touch-action: manipulation;
 }
 
 a {
@@ -1490,6 +1493,8 @@ p {
     background: var(--surface);
     box-shadow: var(--shadow-sm);
     transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+    /* Covers taps that miss a control and land on the photo or card edge. */
+    touch-action: manipulation;
 }
 
 .dish-card:hover {
