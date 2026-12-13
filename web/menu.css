@@ -1712,6 +1712,9 @@ p {
 .dish-content {
     display: flex;
     flex-direction: column;
+    /* Guarantees breathing room above the footer divider even when the
+       auto margin below collapses on the tallest card in a row. */
+    gap: 18px;
     padding: 0 18px 16px;
 }
 
@@ -3905,7 +3908,8 @@ body.pwa-sheet-open {
 
     .dish-footer {
         align-items: center;
-        margin-top: 14px;
+        /* Spacing above the divider now comes from .dish-content gap. */
+        margin-top: 0;
     }
 
     .dish-price {
