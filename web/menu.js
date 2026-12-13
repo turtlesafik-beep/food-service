@@ -2502,6 +2502,14 @@ function syncDishCardControls() {
     document.querySelectorAll(".dish-card[data-dish-id]").forEach(syncDishCardControl);
 }
 
+function dishPhotoFallbackHtml(emoji) {
+    return `
+        <span class="dish-photo-fallback" aria-hidden="true">
+            <span class="dish-photo-fallback-emoji">${escapeHtml(emoji)}</span>
+        </span>
+    `;
+}
+
 function dishCardHtml(dish) {
     const ingredients = Array.isArray(dish.ingredients) ? dish.ingredients : [];
     const photoUrl = String(dish.photo_url || "").trim();
@@ -2545,20 +2553,23 @@ function dishCardHtml(dish) {
             </div>
         `;
 
-    const photoHtml = photoUrl
-        ? `
-            <div class="dish-photo">
+    // Every card gets a media area: a photo when the administrator added one,
+    // otherwise a branded emoji plate. Broken photos are replaced by the same
+    // plate by the error handler after rendering.
+    const mediaHtml = `
+        <div class="dish-photo">
+            ${photoUrl ? `
                 <img
                     src="${escapeHtml(photoUrl)}"
                     alt="${escapeHtml(textWith("dishPhotoAlt", { name }))}"
                     loading="lazy"
                 >
-            </div>
-        `
-        : "";
+            ` : dishPhotoFallbackHtml(emoji)}
+        </div>
+    `;
 
     return `
-        <article class="dish-card${photoUrl ? " has-photo" : ""}" id="dish-card-${dish.id}" data-dish-id="${dish.id}">
+        <article class="dish-card has-media${photoUrl ? " has-photo" : ""}" id="dish-card-${dish.id}" data-dish-id="${dish.id}" data-dish-emoji="${escapeHtml(emoji)}">
             <div class="dish-head">
                 <span class="dish-emoji" aria-hidden="true">${escapeHtml(emoji)}</span>
                 <div class="dish-title-wrap">
@@ -2567,7 +2578,7 @@ function dishCardHtml(dish) {
                 </div>
             </div>
 
-            ${photoHtml}
+            ${mediaHtml}
 
             <div class="dish-content">
                 ${recipeHtml}
@@ -2680,8 +2691,13 @@ function renderMenu() {
     menuList.querySelectorAll(".dish-photo img").forEach((image) => {
         image.addEventListener("error", () => {
             const card = image.closest(".dish-card");
-            image.closest(".dish-photo")?.remove();
-            card?.classList.remove("has-photo");
+            const media = image.closest(".dish-photo");
+            if (!card || !media) {
+                return;
+            }
+
+            card.classList.remove("has-photo");
+            media.innerHTML = dishPhotoFallbackHtml(card.dataset.dishEmoji || "🍽️");
         }, { once: true });
     });
 }
